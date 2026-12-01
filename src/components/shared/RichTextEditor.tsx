@@ -24,6 +24,10 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TextSelection } from '@tiptap/pm/state';
 import { ResizableNodeView } from '@tiptap/core';
+import { Fragment, Slice } from '@tiptap/pm/model';
+import { MathNode } from './mathExtension';
+import FormulaModal from './FormulaModal';
+import { splitMathFromText } from '../../utils/mathRender';
 import ImageEditModal from './ImageEditModal';
 import ImageAnnotator, { type Annotation } from './ImageAnnotator';
 import ImageCropper from './ImageCropper';
@@ -516,6 +520,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   const [gridHover, setGridHover] = useState<{ r: number; c: number }>({ r: 3, c: 3 });
   const [showShapesMenu, setShowShapesMenu] = useState(false);
   const [shapeColor, setShapeColor] = useState(SHAPE_COLORS[0]);
+  /** The Formula window: open for a new formula, or for editing the one at `pos`. */
+  const [formulaDialog, setFormulaDialog] = useState<{ latex: string; display: boolean; pos: number | null } | null>(null);
 
   // Page path + resetKey is unique enough across this app's screens without every existing
   // caller needing to pass storageKey explicitly.
@@ -542,6 +548,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       TableHeaderWithColor,
       TableCellWithColor,
       CharacterCount,
+      MathNode,
     ],
     content: value || '',
     onUpdate: ({ editor: e }) => {
@@ -563,7 +570,40 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       attributes: {
         class: 'rte-content focus:outline-none',
       },
+      // double-click on a formula opens it for editing
+      // (done in handleDOMEvents.dblclick below)
+      // A formula copied from ChatGPT: normally it arrives as KaTeX HTML (read by the Formula node itself). When only text
+      // arrives - "\( ... \)", "$$ ... $$", or a bare LaTeX line - turn those parts into real formulas here.
+      handlePaste: (view, event) => {
+        const cd = event.clipboardData;
+        if (!cd) return false;
+        const html = cd.getData('text/html');
+        if (html && /class="[^"]*katex/.test(html)) return false;
+        if (html && /<(table|ul|ol|li|h[1-6]|strong|b|em|img)\b/i.test(html)) return false; // real formatted content: leave it alone
+        const pieces = splitMathFromText(cd.getData('text/plain'));
+        if (!pieces) return false;
+        const { schema } = view.state;
+        const nodes = pieces.flatMap((p) => {
+          if (p.kind === 'math') return [schema.nodes.math.create({ latex: p.latex, display: p.display })];
+          return p.text.split('\n').flatMap((line, i) => [
+            ...(i > 0 ? [schema.nodes.hardBreak.create()] : []),
+            ...(line ? [schema.text(line)] : []),
+          ]);
+        });
+        view.dispatch(view.state.tr.replaceSelection(new Slice(Fragment.from(nodes), 0, 0)).scrollIntoView());
+        return true;
+      },
       handleDOMEvents: {
+        dblclick: (view, event) => {
+          const el = (event.target as HTMLElement | null)?.closest('[data-math]');
+          if (!el) return false;
+          const at = view.posAtDOM(el, 0);
+          const pos = view.state.doc.nodeAt(at)?.type.name === 'math' ? at : at - 1;
+          const node = view.state.doc.nodeAt(pos);
+          if (!node || node.type.name !== 'math') return false;
+          setFormulaDialog({ latex: String(node.attrs.latex ?? ''), display: !!node.attrs.display, pos });
+          return true;
+        },
         // Right-click on a table cell: Word-style table menu instead of the browser's own.
         contextmenu: (view, event) => {
           const el = event.target as HTMLElement | null;
@@ -864,6 +904,32 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     editor.chain().focus().updateAttributes('image', { src: prefix + encodeURIComponent(svg) }).run();
   }
 
+  function openFormulaDialog() {
+    if (!editor) return;
+    const sel = editor.state.selection as { node?: { type: { name: string }; attrs: Record<string, unknown> } };
+    if (sel.node?.type.name === 'math') {
+      setFormulaDialog({ latex: String(sel.node.attrs.latex ?? ''), display: !!sel.node.attrs.display, pos: editor.state.selection.from });
+    } else {
+      setFormulaDialog({ latex: '', display: true, pos: null });
+    }
+  }
+  function saveFormula(latex: string, display: boolean) {
+    if (!editor || !formulaDialog) return;
+    const pos = formulaDialog.pos;
+    if (pos !== null) {
+      editor.chain().focus().command(({ tr }) => { tr.setNodeMarkup(pos, undefined, { latex, display }); return true; }).run();
+    } else {
+      editor.chain().focus().insertContent({ type: 'math', attrs: { latex, display } }).run();
+    }
+    setFormulaDialog(null);
+  }
+  function removeFormula() {
+    if (!editor || !formulaDialog || formulaDialog.pos === null) return;
+    const pos = formulaDialog.pos;
+    editor.chain().focus().command(({ tr }) => { tr.delete(pos, pos + 1); return true; }).run();
+    setFormulaDialog(null);
+  }
+
   if (!editor) return null;
 
   const closeTableMenus = () => { setShowTableMenu(false); setCtxMenu(null); };
@@ -928,6 +994,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         .rte-content.resize-cursor, .rte-content .resize-cursor { cursor: col-resize; }
         .rte-content td, .rte-content th { position: relative; overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
         .rte-content .selectedCell { background: #E0E7FF; }
+        .rte-content [data-math] { cursor: pointer; border-radius: 6px; }
+        .rte-content [data-math].ProseMirror-selectednode { outline: 2px solid #6366F1; background: #EEF2FF; }
         .rte-content img { max-width: 100%; border-radius: 8px; margin: 0.5rem 0; }
         .rte-content p.is-editor-empty:first-child::before { color: #94A3B8; content: attr(data-placeholder); float: left; pointer-events: none; height: 0; }
       `}</style>
@@ -1181,6 +1249,10 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           </button>
         )}
 
+        <ToolbarButton onClick={openFormulaDialog} title="Insert a maths formula (ROI, CAGR, EMI… or paste from ChatGPT)" active={editor.isActive('math')}>
+          <span className="inline-block w-4 text-center text-base font-bold leading-4">∑</span>
+        </ToolbarButton>
+
         <div>
           <ToolbarButton onClick={() => setShowShapesMenu((v) => !v)} title="Insert shape"><IconShapes /></ToolbarButton>
           {showShapesMenu && (
@@ -1296,6 +1368,25 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           away, exactly as reported ("only shows at the top"). Nesting it one level in fixes
           that: the inner div is as tall as the actual content, so `inset-0` covers all of it
           and it scrolls along with the text underneath it. */}
+      {editor.isActive('math') && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
+          <span className="font-semibold">∑ Formula selected</span>
+          <button type="button" onClick={openFormulaDialog} className="rounded-md bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700">✏️ Edit formula</button>
+          <span className="text-indigo-600">(or double-click it)</span>
+        </div>
+      )}
+
+      {formulaDialog && (
+        <FormulaModal
+          initialLatex={formulaDialog.latex}
+          initialDisplay={formulaDialog.display}
+          editing={formulaDialog.pos !== null}
+          onSave={saveFormula}
+          onRemove={removeFormula}
+          onClose={() => setFormulaDialog(null)}
+        />
+      )}
+
       {editor.isActive('image') && (() => {
         const img = editor.getAttributes('image') as Record<string, unknown>;
         const shape = isShapeSrc(img.src);

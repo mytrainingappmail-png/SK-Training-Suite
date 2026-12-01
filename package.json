@@ -34,6 +34,7 @@
     "dompurify": "^3.4.12",
     "html2canvas-pro": "^2.4.3",
     "jspdf": "^4.2.1",
+    "katex": "^0.16.11",
     "qrcode": "^1.5.4",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
@@ -44,6 +45,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.2",
+    "@types/katex": "^0.16.8",
     "@types/node": "^24.13.2",
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19.2.17",
