@@ -49,6 +49,7 @@ import LocationPicker from '../../components/shared/LocationPicker';
 import InductionCardProjects from './InductionCardProjects';
 import DayModuleLinksBar from '../../components/shared/DayModuleLinksBar';
 import CopyDayModuleModal from '../../components/shared/CopyDayModuleModal';
+import CopyDaysToNewCourseModal from '../../components/shared/CopyDaysToNewCourseModal';
 import { loadStaleDayModuleCopies, syncDayModuleCopiesAuto } from '../../services/induction/inductionCourseCopyService';
 import InductionCompletionSettings from './InductionCompletionSettings';
 import { RequirementSelect, AcknowledgeSettings, FeedbackBuilder, TaskSettings, ContactSettings } from './cards/CardSettingsEditors';
@@ -328,6 +329,7 @@ function InductionManagement() {
   // Days whose linked Course Module is behind (marked in the list), and the Day being copied to a Course
   const [staleDayIds, setStaleDayIds] = useState<Set<string>>(new Set());
   const [copyToCourseDay, setCopyToCourseDay] = useState<InductionDay | null>(null);
+  const [copyAllOpen, setCopyAllOpen] = useState(false);
 
   const [editingDayId, setEditingDayId] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ title: string; description: string; thumbnail_url: string | null; active: boolean; unlock_mode: InductionUnlockMode; label_mode: 'auto' | 'custom' | 'none'; label_text: string; standalone: boolean; locations: string[] | null }>({ title: '', description: '', thumbnail_url: null, active: true, unlock_mode: 'next_day', label_mode: 'auto', label_text: '', standalone: false, locations: null });
@@ -1463,6 +1465,7 @@ function InductionManagement() {
             <button onClick={() => setReorderOpen(true)} disabled={days.length < 2} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">
               Reorder Days
             </button>
+            <button onClick={() => setCopyAllOpen(true)} disabled={days.length === 0} className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-100 disabled:opacity-40" title="Make a new Course from these Days">📚 Copy days to a new Course</button>
             <button onClick={startNewDay} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">+ New Day</button>
           </div>
         </div>
@@ -1543,6 +1546,10 @@ function InductionManagement() {
 
       {copyToCourseDay && (
         <CopyDayModuleModal mode="day-to-course" sourceId={copyToCourseDay.id} sourceName={copyToCourseDay.title} onClose={() => setCopyToCourseDay(null)} onCopied={fetchAll} />
+      )}
+
+      {copyAllOpen && (
+        <CopyDaysToNewCourseModal days={days.map((d) => ({ id: d.id, title: d.title }))} onClose={() => setCopyAllOpen(false)} onCopied={fetchAll} />
       )}
 
       {reorderOpen && (

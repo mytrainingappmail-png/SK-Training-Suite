@@ -48,6 +48,22 @@ export async function copyDayToCourseModule(dayId: string, courseId: string): Pr
   return toResult(data, 'module_id');
 }
 
+export interface NewCourseResult {
+  courseId: string;
+  courseCode: string;
+  modules: number;
+  copied: number;
+  skipped: SkippedItem[];
+}
+
+/** Makes a NEW course in the days' company and copies the chosen Induction days into it as Modules (one after the other, in Induction order). */
+export async function createCourseForDays(name: string, dayIds: string[]): Promise<NewCourseResult> {
+  const { data, error } = await supabase.rpc('create_course_for_days', { p_name: name, p_days: dayIds });
+  if (error) throw new Error(error.message);
+  const r = (data ?? {}) as { course_id?: string; course_code?: string; modules?: number; copied?: number; skipped?: SkippedItem[] };
+  return { courseId: String(r.course_id ?? ''), courseCode: String(r.course_code ?? ''), modules: Number(r.modules) || 0, copied: Number(r.copied) || 0, skipped: Array.isArray(r.skipped) ? r.skipped : [] };
+}
+
 /** A Course Module becomes an Induction Day (text lessons -> page cards, quiz lessons -> test cards). */
 export async function copyModuleToInductionDay(moduleId: string): Promise<CopyResult> {
   const { data, error } = await supabase.rpc('copy_module_to_induction_day', { p_module: moduleId });

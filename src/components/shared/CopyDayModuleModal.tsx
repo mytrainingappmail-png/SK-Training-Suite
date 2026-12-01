@@ -4,10 +4,12 @@
 
 import { useEffect, useState } from 'react';
 import { loadCourses } from '../../services/course/courseService';
-import { copyDayToCourseModule, copyModuleToInductionDay, skippedLabel } from '../../services/induction/inductionCourseCopyService';
+import { supabase } from '../../lib/supabase';
+import { copyDayToCourseModule, copyModuleToInductionDay, createCourseForDays, skippedLabel } from '../../services/induction/inductionCourseCopyService';
 import type { CopyResult } from '../../services/induction/inductionCourseCopyService';
 
-interface CourseOption { id: string; course_code: string; course_name: string }
+interface CourseOption { id: string; course_code: string; course_name: string; company_id?: string }
+const NEW_COURSE = '__new__';
 
 export default function CopyDayModuleModal({ mode, sourceId, sourceName, dark = false, onClose, onCopied }: {
   /** 'day-to-course': an Induction Day becomes a Module of a Course. 'module-to-day': a Module becomes an Induction Day. */
@@ -26,12 +28,24 @@ export default function CopyDayModuleModal({ mode, sourceId, sourceName, dark = 
   const [error, setError] = useState('');
   const [result, setResult] = useState<CopyResult | null>(null);
 
+  const [newName, setNewName] = useState(sourceName);
+
   useEffect(() => {
     if (!toCourse) return;
-    loadCourses()
-      .then((cs) => setCourses((cs as unknown as CourseOption[]).map((c) => ({ id: c.id, course_code: c.course_code, course_name: c.course_name }))))
+    // only the courses of the day's own company: a course of another company cannot take the day (the platform owner sees every
+    // company's courses, which is what used to end in "Choose a course of the same company")
+    Promise.all([
+      loadCourses(),
+      supabase.from('induction_days').select('company_id').eq('id', sourceId).maybeSingle(),
+    ])
+      .then(([cs, day]) => {
+        const company = (day.data as { company_id?: string } | null)?.company_id;
+        const mine = (cs as unknown as CourseOption[]).filter((c) => !company || c.company_id === company);
+        setCourses(mine.map((c) => ({ id: c.id, course_code: c.course_code, course_name: c.course_name })));
+        if (mine.length === 0) setCourseId(NEW_COURSE);
+      })
       .catch(() => setError('The courses could not be loaded.'));
-  }, [toCourse]);
+  }, [toCourse, sourceId]);
 
   // closing after a successful copy refreshes the list behind (done here so the result stays on screen until then)
   function close() {
@@ -42,9 +56,16 @@ export default function CopyDayModuleModal({ mode, sourceId, sourceName, dark = 
   async function run() {
     setError('');
     if (toCourse && !courseId) { setError('Choose the course first.'); return; }
+    if (toCourse && courseId === NEW_COURSE && !newName.trim()) { setError('Give the new course a name.'); return; }
     setBusy(true);
     try {
-      const r = toCourse ? await copyDayToCourseModule(sourceId, courseId) : await copyModuleToInductionDay(sourceId);
+      let r: CopyResult;
+      if (toCourse && courseId === NEW_COURSE) {
+        const c = await createCourseForDays(newName.trim(), [sourceId]);
+        r = { newId: c.courseId, copied: c.copied, skipped: c.skipped };
+      } else {
+        r = toCourse ? await copyDayToCourseModule(sourceId, courseId) : await copyModuleToInductionDay(sourceId);
+      }
       setResult(r);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The copy could not be made.');
@@ -57,7 +78,7 @@ export default function CopyDayModuleModal({ mode, sourceId, sourceName, dark = 
   const sub = dark ? 'text-slate-400' : 'text-slate-600';
   const field = dark ? 'border-slate-700 bg-slate-800 text-slate-100' : 'border-slate-200 bg-white text-slate-900';
   const cancel = dark ? 'border-slate-700 text-slate-300 hover:bg-slate-800' : 'border-slate-200 text-slate-700 hover:bg-slate-50';
-  const courseName = courses.find((c) => c.id === courseId)?.course_name ?? '';
+  const courseName = courseId === NEW_COURSE ? newName.trim() : (courses.find((c) => c.id === courseId)?.course_name ?? '');
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -98,8 +119,16 @@ export default function CopyDayModuleModal({ mode, sourceId, sourceName, dark = 
                 <label className={`mb-1 block text-xs font-semibold ${sub}`}>Which course?</label>
                 <select value={courseId} onChange={(e) => { setCourseId(e.target.value); setError(''); }} disabled={busy} className={`mb-3 w-full rounded-lg border px-3 py-2 text-sm ${field}`}>
                   <option value="">Choose a course…</option>
+                  <option value={NEW_COURSE}>➕ A new course</option>
                   {courses.map((c) => <option key={c.id} value={c.id}>{c.course_code ? `${c.course_code} · ` : ''}{c.course_name}</option>)}
                 </select>
+                {courseId === NEW_COURSE && (
+                  <>
+                    <label className={`mb-1 block text-xs font-semibold ${sub}`}>Name of the new course</label>
+                    <input value={newName} onChange={(e) => setNewName(e.target.value)} disabled={busy} className={`mb-3 w-full rounded-lg border px-3 py-2 text-sm ${field}`} />
+                  </>
+                )}
+                {courses.length === 0 && <p className={`mb-2 text-xs ${sub}`}>This company has no course yet, so a new one will be made for this day.</p>}
               </>
             )}
             {error && <p className="mb-2 text-xs text-red-500">{error}</p>}
