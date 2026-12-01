@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { getCurrentQuizAdmin, canEditQuizContent } from "../../services/quiz/quizAdminSession";
 import { getSurveySettings, saveSurveySettings } from "../../repositories/survey/surveyRepository";
 import type { SurveySettings } from "../../types/survey";
+import { OwnerLockBadge } from "../../components/shared/OwnerLocked";
 
 export default function SurveySettingsPage() {
   const me = getCurrentQuizAdmin();
@@ -106,11 +107,12 @@ export default function SurveySettingsPage() {
         </div>
 
         <div>
-          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">⏱ Live Session Duration</div>
+          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">⏱ Live Session Duration <OwnerLockBadge className="ml-2 normal-case" /></div>
           <p className="text-xs text-slate-500 mb-2">The quick-pick buttons shown when you start a live session (minutes, comma-separated) — the host can still type any other value there.</p>
           <div className="flex flex-wrap items-center gap-3">
             <input
-              className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-sm text-white w-56"
+              disabled
+              className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-sm text-white w-56 opacity-60"
               value={settings.duration_presets.join(", ")}
               onChange={(e) =>
                 setSettings({
@@ -126,6 +128,7 @@ export default function SurveySettingsPage() {
             <label className="flex items-center gap-2 text-xs text-slate-300">
               Default
               <input
+                disabled
                 type="number"
                 min={1}
                 max={1440}

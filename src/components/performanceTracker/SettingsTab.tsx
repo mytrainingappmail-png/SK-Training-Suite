@@ -17,6 +17,7 @@ import type { Employee } from '../../types/employee';
 import type { PtSettings, PtTeam, PtCustomField, PtLeaderboardFormula, PtChampionCategory } from '../../types/performanceTracker';
 import { detailsConfig } from '../../utils/ptActivityDetails';
 import { Card, SelectField, NumField, ptInputCls, employeeName } from './ptUi';
+import OwnerLocked, { OwnerLockBadge } from "../shared/OwnerLocked";
 
 const FORMULA_OPTIONS: { value: PtLeaderboardFormula; label: string }[] = [
   { value: 'achievement', label: 'Achievement % (Recommended)' },
@@ -25,12 +26,13 @@ const FORMULA_OPTIONS: { value: PtLeaderboardFormula; label: string }[] = [
   { value: 'composite', label: 'Composite (60% Achievement + 40% Score)' },
 ];
 
-function SectionCard({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
+// `locked`: a feature rule - shown, but only the platform owner can change it (Company Controls).
+function SectionCard({ title, subtitle, children, locked }: { title: string; subtitle?: string; children: React.ReactNode; locked?: boolean }) {
   return (
     <Card className="p-5">
-      <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+      <h3 className="text-sm font-semibold text-slate-900">{title}{locked && <OwnerLockBadge className="ml-2 align-middle" />}</h3>
       {subtitle && <p className="mt-0.5 text-xs text-slate-600">{subtitle}</p>}
-      <div className="mt-4">{children}</div>
+      <div className="mt-4">{locked ? <OwnerLocked badge={false}>{children}</OwnerLocked> : children}</div>
     </Card>
   );
 }
@@ -194,7 +196,7 @@ export function SettingsTab({
 
   return (
     <div className="space-y-4">
-      <SectionCard title="Minimum Daily Criteria" subtitle="An evening report only counts as 'criteria met' once every threshold below is reached. Untick a metric to stop tracking it entirely — it drops out of Score, Achievement %, and this check, and disappears from the Morning/Evening forms.">
+      <SectionCard locked title="Minimum Daily Criteria" subtitle="An evening report only counts as 'criteria met' once every threshold below is reached. Untick a metric to stop tracking it entirely — it drops out of Score, Achievement %, and this check, and disappears from the Morning/Evening forms.">
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <CriteriaField label="F2F" enabled={draft.f2f_enabled} onToggle={(v) => setDraft((d) => ({ ...d, f2f_enabled: v }))} value={draft.min_f2f} onChange={(v) => setDraft((d) => ({ ...d, min_f2f: v }))} />
           <CriteriaField label="Site Visits" enabled={draft.sv_enabled} onToggle={(v) => setDraft((d) => ({ ...d, sv_enabled: v }))} value={draft.min_sv} onChange={(v) => setDraft((d) => ({ ...d, min_sv: v }))} />
@@ -205,7 +207,7 @@ export function SettingsTab({
         </div>
       </SectionCard>
 
-      <SectionCard title="Scoring Weights" subtitle="Points awarded per unit of each activity — used to compute the daily Score.">
+      <SectionCard locked title="Scoring Weights" subtitle="Points awarded per unit of each activity — used to compute the daily Score.">
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <NumField label="Points / F2F" value={draft.score_f2f} onChange={(v) => setDraft((d) => ({ ...d, score_f2f: v }))} />
           <NumField label="Points / Site Visit" value={draft.score_sv} onChange={(v) => setDraft((d) => ({ ...d, score_sv: v }))} />
@@ -216,7 +218,7 @@ export function SettingsTab({
         </div>
       </SectionCard>
 
-      <SectionCard title="Leaderboard">
+      <SectionCard locked title="Leaderboard">
         <div className="w-72"><SelectField label="Default Ranking Formula" value={draft.leaderboard_formula} onChange={(v) => setDraft((d) => ({ ...d, leaderboard_formula: v }))} options={FORMULA_OPTIONS} /></div>
       </SectionCard>
 
@@ -245,7 +247,7 @@ export function SettingsTab({
         </div>
       </SectionCard>
 
-      <SectionCard title="Auto-Reminders" subtitle="No admin click needed — checked automatically the moment anyone opens Performance Tracker after the times below, once per day per employee. Each missing employee gets reminded, and so does their team leader (set under Sales Teams below).">
+      <SectionCard locked title="Auto-Reminders" subtitle="No admin click needed — checked automatically the moment anyone opens Performance Tracker after the times below, once per day per employee. Each missing employee gets reminded, and so does their team leader (set under Sales Teams below).">
         <label className="mb-4 flex items-center gap-2 text-sm text-slate-700">
           <input type="checkbox" checked={draft.auto_reminder_enabled} onChange={(e) => setDraft((d) => ({ ...d, auto_reminder_enabled: e.target.checked }))} />
           Automatically remind employees (and their team leader) who miss the deadline
@@ -264,7 +266,7 @@ export function SettingsTab({
         )}
       </SectionCard>
 
-      <SectionCard title="Activity Details" subtitle="Behind the daily numbers, employees can write which project, what time, which client — plus a write-up for each meeting, the client behind each booking, and the data-calling prospects. Everything is optional for them; nothing blocks a submit. After they submit it is locked: only managers and admins can correct it (Reports tab).">
+      <SectionCard locked title="Activity Details" subtitle="Behind the daily numbers, employees can write which project, what time, which client — plus a write-up for each meeting, the client behind each booking, and the data-calling prospects. Everything is optional for them; nothing blocks a submit. After they submit it is locked: only managers and admins can correct it (Reports tab).">
         {(() => {
           const dc = detailsConfig(draft);
           const row = (label: string, hint: string | null, checked: boolean, key: 'details_enabled' | 'details_ask_time' | 'details_ask_client' | 'details_ask_mobile' | 'details_ask_writeup' | 'details_use_projects') => (

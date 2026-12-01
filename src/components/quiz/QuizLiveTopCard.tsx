@@ -2,7 +2,8 @@
 // never points). Everything about it is the trainer's choice. A single quiz can follow this, switch it on or off (in its own settings).
 
 import { useEffect, useState } from "react";
-import { getCurrentQuizAdmin, canEditQuizContent } from "../../services/quiz/quizAdminSession";
+import { getCurrentQuizAdmin } from "../../services/quiz/quizAdminSession";
+import { OwnerLockBadge } from "../shared/OwnerLocked";
 import { getSettings, saveSettings } from "../../repositories/quiz/quizSettingsRepository";
 import {
   LIVE_TOP_COUNT_MAX,
@@ -19,7 +20,6 @@ const NAME_STYLES: { value: LiveTopNameStyle; label: string; sample: string }[] 
 
 export default function QuizLiveTopCard() {
   const admin = getCurrentQuizAdmin();
-  const canEdit = canEditQuizContent();
   const [loaded, setLoaded] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [count, setCount] = useState(5);
@@ -81,9 +81,9 @@ export default function QuizLiveTopCard() {
   const clampInt = (v: string, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(Number(v) || lo)));
 
   return (
-    <fieldset disabled={!canEdit} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+    <fieldset disabled className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
       <div>
-        <h2 className="font-semibold text-white">🏆 Live Top Ranks on the Trainee's Screen</h2>
+        <h2 className="font-semibold text-white">🏆 Live Top Ranks on the Trainee's Screen <OwnerLockBadge className="ml-2 align-middle" /></h2>
         <p className="text-xs text-slate-500 mt-0.5">
           While a Live Quiz runs, each trainee sees who is leading - names and places only, never points or marks - and it changes live as answers come in. It creates competition.
           This is the default for every Live Quiz; any single quiz can switch it on or off in its own settings.

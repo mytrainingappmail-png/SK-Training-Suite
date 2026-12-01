@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { getCurrentQuizAdmin, canEditQuizContent } from "../../services/quiz/quizAdminSession";
+import { OwnerLockBadge } from "../shared/OwnerLocked";
 import { getSettings, saveSettings, getDefaultRankTitles } from "../../repositories/quiz/quizSettingsRepository";
 import { clearRankTitleCache } from "../../hooks/quiz/useRankTitleConfig";
 import { parseRankTitles, RANK_BADGE_CLASS, RANK_TITLE_FIELDS, type RankTitle } from "../../utils/rankTitles";
@@ -83,8 +84,8 @@ export default function QuizRankTitlesCard() {
       </div>
 
       <label className="flex items-center gap-2 text-sm text-slate-300">
-        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-        Give the top 3 results their own title
+        <input type="checkbox" checked={enabled} disabled onChange={(e) => setEnabled(e.target.checked)} />
+        Give the top 3 results their own title <OwnerLockBadge />
       </label>
 
       <div className={`grid gap-4 lg:grid-cols-3 ${enabled ? "" : "opacity-50"}`}>

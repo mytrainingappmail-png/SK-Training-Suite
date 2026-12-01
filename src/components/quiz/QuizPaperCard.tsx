@@ -2,9 +2,10 @@
 // This is the company default; any single quiz can choose differently in its own settings.
 
 import { useEffect, useState } from "react";
-import { getCurrentQuizAdmin, canEditQuizContent } from "../../services/quiz/quizAdminSession";
+import { getCurrentQuizAdmin } from "../../services/quiz/quizAdminSession";
 import { getSettings, saveSettings } from "../../repositories/quiz/quizSettingsRepository";
 import type { PaperMode } from "../../types/quiz";
+import { OwnerLockBadge } from "../shared/OwnerLocked";
 
 export const PAPER_MODES: { value: PaperMode; label: string; hint: string }[] = [
   { value: "release", label: "I release it", hint: "Trainees see their result right away, and the answer paper only when you press Release (and it goes again when you hide it, or after the minutes you set)." },
@@ -14,7 +15,6 @@ export const PAPER_MODES: { value: PaperMode; label: string; hint: string }[] = 
 
 export default function QuizPaperCard() {
   const admin = getCurrentQuizAdmin();
-  const canEdit = canEditQuizContent();
   const [loaded, setLoaded] = useState(false);
   const [mode, setMode] = useState<PaperMode>("release");
   const [minutes, setMinutes] = useState("");
@@ -45,9 +45,9 @@ export default function QuizPaperCard() {
 
   if (!loaded) return null;
   return (
-    <fieldset disabled={!canEdit} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+    <fieldset disabled className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
       <div>
-        <h2 className="font-semibold text-white">📄 Answer Paper after a Live Quiz</h2>
+        <h2 className="font-semibold text-white">📄 Answer Paper after a Live Quiz <OwnerLockBadge className="ml-2 align-middle" /></h2>
         <p className="text-xs text-slate-500 mt-0.5">The answer paper is each trainee's review of every question (their answer, the right answer, the explanation). Choose when trainees get it. This is the default for every Live Quiz; any single quiz can choose differently in its own settings.</p>
       </div>
       <div className="grid gap-2 sm:grid-cols-3">

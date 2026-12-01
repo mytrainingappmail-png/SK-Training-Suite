@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { DEFAULT_INDUCTION_SETTINGS, checkEveryoneComplete, getInductionSettings, saveInductionSettings } from '../../repositories/induction/inductionSettingsRepository';
 import type { InductionSettings } from '../../repositories/induction/inductionSettingsRepository';
+import { OwnerLockBadge } from "../../components/shared/OwnerLocked";
 
 export default function InductionCompletionSettings({ companyId, showToast }: { companyId: string; showToast: (m: string) => void }) {
   const [open, setOpen] = useState(false);
@@ -50,8 +51,8 @@ export default function InductionCompletionSettings({ companyId, showToast }: { 
         <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
           <p className="text-xs text-slate-500">“Finished” means every day that applies to the employee is completed and every test in those days is passed.</p>
           <label className="flex items-start gap-2 text-sm text-slate-700">
-            <input type="checkbox" className="mt-0.5" checked={draft.certificate_enabled} onChange={(e) => setDraft({ ...draft, certificate_enabled: e.target.checked })} />
-            <span>Give them a certificate automatically (it appears in My Certificates and can be downloaded)</span>
+            <input type="checkbox" disabled className="mt-0.5" checked={draft.certificate_enabled} onChange={(e) => setDraft({ ...draft, certificate_enabled: e.target.checked })} />
+            <span>Give them a certificate automatically (it appears in My Certificates and can be downloaded) <OwnerLockBadge /></span>
           </label>
           {draft.certificate_enabled && (
             <div className="sm:max-w-md">
@@ -61,12 +62,12 @@ export default function InductionCompletionSettings({ companyId, showToast }: { 
             </div>
           )}
           <label className="flex items-start gap-2 text-sm text-slate-700">
-            <input type="checkbox" className="mt-0.5" checked={draft.auto_complete} onChange={(e) => setDraft({ ...draft, auto_complete: e.target.checked })} />
-            <span>Mark their induction as completed automatically (no need to press “Mark Complete”)</span>
+            <input type="checkbox" disabled className="mt-0.5" checked={draft.auto_complete} onChange={(e) => setDraft({ ...draft, auto_complete: e.target.checked })} />
+            <span>Mark their induction as completed automatically (no need to press “Mark Complete”) <OwnerLockBadge /></span>
           </label>
           <label className="flex items-start gap-2 text-sm text-slate-700">
-            <input type="checkbox" className="mt-0.5" checked={draft.require_standalone_days} onChange={(e) => setDraft({ ...draft, require_standalone_days: e.target.checked })} />
-            <span>Standalone parts (like a company overview) must also be completed <span className="text-slate-400">— switch off if they are only for reading</span></span>
+            <input type="checkbox" disabled className="mt-0.5" checked={draft.require_standalone_days} onChange={(e) => setDraft({ ...draft, require_standalone_days: e.target.checked })} />
+            <span>Standalone parts (like a company overview) must also be completed <span className="text-slate-400">— switch off if they are only for reading</span> <OwnerLockBadge /></span>
           </label>
 
           <div className="flex flex-wrap items-center gap-2 pt-1">

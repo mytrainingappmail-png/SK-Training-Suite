@@ -10,6 +10,7 @@ import {
   listCompanyAttempts, deleteAttempt, STARTER_CRITERIA, DEFAULT_PRACTICE_SETTINGS,
 } from "../../../repositories/practice/practiceRepository";
 import type { PracticeScenario, PracticeAttempt, PracticeSettings, PracticeCriterion, ScenarioForm } from "../../../repositories/practice/practiceRepository";
+import { OwnerLockBadge } from "../../shared/OwnerLocked";
 
 const INPUT = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-400/30";
 
@@ -160,12 +161,12 @@ export default function PracticeManagement() {
       <section className="space-y-3 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
         <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500">Switch</h3>
         <label className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-          <input type="checkbox" checked={settings.enabled} onChange={(e) => setSettings({ ...settings, enabled: e.target.checked })} className="h-4 w-4" />
-          AI Practice is ON for my employees
+          <input type="checkbox" disabled checked={settings.enabled} onChange={(e) => setSettings({ ...settings, enabled: e.target.checked })} className="h-4 w-4" />
+          AI Practice is ON for my employees <OwnerLockBadge />
         </label>
         <label className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
-          Tries per person per day
-          <input type="number" min={1} max={100} value={settings.daily_limit} onChange={(e) => setSettings({ ...settings, daily_limit: Math.min(100, Math.max(1, Number(e.target.value) || 1)) })} className="w-20 rounded-lg border border-slate-200 px-2 py-1.5 text-sm" />
+          Tries per person per day <OwnerLockBadge />
+          <input disabled type="number" min={1} max={100} value={settings.daily_limit} onChange={(e) => setSettings({ ...settings, daily_limit: Math.min(100, Math.max(1, Number(e.target.value) || 1)) })} className="w-20 rounded-lg border border-slate-200 px-2 py-1.5 text-sm" />
           <span className="text-xs text-slate-400">The AI is free but has a daily allowance for the whole platform, so keep this reasonable.</span>
         </label>
         <p className="text-xs text-slate-400">What employees type or say is sent to Google's free AI to be scored, and is visible to you here.</p>

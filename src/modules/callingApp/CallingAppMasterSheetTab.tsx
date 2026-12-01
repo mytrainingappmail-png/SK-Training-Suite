@@ -237,7 +237,7 @@ function AutoDistributePanel({
   showToast: (msg: string, ok?: boolean) => void;
 }) {
   const [settings, setSettings] = useState<CallingAppSettings | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [, setSaving] = useState(false);
 
   useEffect(() => {
     dataRepo.getSettings(identity.client, identity.admin.company_id).then(setSettings);
@@ -285,7 +285,8 @@ function AutoDistributePanel({
         <button
           type="button"
           onClick={() => toggle(!settings.auto_distribute_enabled)}
-          disabled={saving}
+          disabled
+          title="Set by the platform owner"
           className={`relative h-7 w-14 shrink-0 rounded-full transition ${settings.auto_distribute_enabled ? "bg-emerald-500" : "bg-slate-300"} disabled:opacity-50`}
         >
           <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition ${settings.auto_distribute_enabled ? "left-8" : "left-1"}`} />
@@ -294,8 +295,9 @@ function AutoDistributePanel({
 
       {settings.auto_distribute_enabled && (
         <div className="mt-4 flex items-center gap-2">
-          <label className="text-xs font-semibold text-slate-600">Top-up batch size (per employee)</label>
+          <label className="text-xs font-semibold text-slate-600">Top-up batch size (per employee) 🔒 <span className="font-normal text-amber-700">Set by the platform owner</span></label>
           <input
+            disabled
             type="number"
             min={1}
             defaultValue={settings.auto_distribute_batch_size}
