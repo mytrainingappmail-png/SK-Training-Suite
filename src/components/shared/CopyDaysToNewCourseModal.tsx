@@ -46,7 +46,7 @@ export default function CopyDaysToNewCourseModal({ days, defaultName = 'Inductio
             <h3 className="mb-1 text-lg font-bold">✓ New course made</h3>
             <p className="mb-3 text-sm text-slate-600">
               <b>{name.trim()}</b> ({result.courseCode}) now has <b>{result.modules}</b> module{result.modules === 1 ? '' : 's'} with <b>{result.copied}</b> lesson{result.copied === 1 ? '' : 's'}.
-              Open it in Courses to arrange or publish it. Your Induction days stay exactly as they are, and each module remembers its day so you can update it later from either side.
+              Open it in Courses to arrange or publish it. Your Induction days stay exactly as they are. Deleting a day or a module never deletes the other one. To bring a later change across, open the Day (or the Module) and press “Update the other one too”.
             </p>
             {result.skipped.length > 0 && (
               <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
@@ -59,7 +59,7 @@ export default function CopyDaysToNewCourseModal({ days, defaultName = 'Inductio
         ) : (
           <>
             <h3 className="mb-1 text-lg font-bold">📚 Copy days to a new Course</h3>
-            <p className="mb-4 text-sm text-slate-600">Each ticked day becomes a Module of a brand-new course: page cards become text lessons and test cards become quiz lessons (with their questions). Your Induction days stay as they are.</p>
+            <p className="mb-4 text-sm text-slate-600">Each ticked day becomes a Module of a brand-new course: page cards become text lessons (with their parts, FAQ and their own test), test cards become quiz lessons (with their questions) and FAQ cards become lessons that hold the FAQ. Your Induction days stay as they are.</p>
 
             <label className="mb-1 block text-xs font-semibold text-slate-600">Name of the new course</label>
             <input value={name} onChange={(e) => setName(e.target.value)} disabled={busy} className="mb-4 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />

@@ -50,6 +50,7 @@ import InductionCardProjects from './InductionCardProjects';
 import DayModuleLinksBar from '../../components/shared/DayModuleLinksBar';
 import CopyDayModuleModal from '../../components/shared/CopyDayModuleModal';
 import CopyDaysToNewCourseModal from '../../components/shared/CopyDaysToNewCourseModal';
+import { loadDayModuleLinks, syncDayModuleCopy } from '../../services/induction/inductionCourseCopyService';
 import { loadStaleDayModuleCopies, syncDayModuleCopiesAuto } from '../../services/induction/inductionCourseCopyService';
 import InductionCompletionSettings from './InductionCompletionSettings';
 import { RequirementSelect, AcknowledgeSettings, FeedbackBuilder, TaskSettings, ContactSettings } from './cards/CardSettingsEditors';
@@ -330,6 +331,29 @@ function InductionManagement() {
   const [staleDayIds, setStaleDayIds] = useState<Set<string>>(new Set());
   const [copyToCourseDay, setCopyToCourseDay] = useState<InductionDay | null>(null);
   const [copyAllOpen, setCopyAllOpen] = useState(false);
+  const [updatingCopies, setUpdatingCopies] = useState(false);
+
+  // Brings every change made in these Days across to the Course Modules copied from them (adds and changes only; nothing is deleted over there)
+  async function handleUpdateAllCopies() {
+    setUpdatingCopies(true);
+    try {
+      let updated = 0;
+      for (const d of days) {
+        const links = await loadDayModuleLinks('day', d.id);
+        for (const l of links) {
+          if (!l.behind) continue;
+          await syncDayModuleCopy('day', d.id, l.other_id);
+          updated += 1;
+        }
+      }
+      showToast(updated === 0 ? 'Every copied Module is already up to date.' : `Updated ${updated} Module${updated === 1 ? '' : 's'} from their Days.`);
+      fetchAll();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'The update could not be done.');
+    } finally {
+      setUpdatingCopies(false);
+    }
+  }
 
   const [editingDayId, setEditingDayId] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ title: string; description: string; thumbnail_url: string | null; active: boolean; unlock_mode: InductionUnlockMode; label_mode: 'auto' | 'custom' | 'none'; label_text: string; standalone: boolean; locations: string[] | null }>({ title: '', description: '', thumbnail_url: null, active: true, unlock_mode: 'next_day', label_mode: 'auto', label_text: '', standalone: false, locations: null });
@@ -1466,6 +1490,7 @@ function InductionManagement() {
               Reorder Days
             </button>
             <button onClick={() => setCopyAllOpen(true)} disabled={days.length === 0} className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-100 disabled:opacity-40" title="Make a new Course from these Days">📚 Copy days to a new Course</button>
+            <button onClick={() => void handleUpdateAllCopies()} disabled={days.length === 0 || updatingCopies} className="rounded-xl border border-violet-200 px-4 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50 disabled:opacity-40" title="Bring the changes of these Days across to the Course Modules copied from them">{updatingCopies ? 'Updating…' : '🔄 Update copied Modules'}</button>
             <button onClick={startNewDay} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">+ New Day</button>
           </div>
         </div>

@@ -1,0 +1,3 @@
+-- Undo 20261203300000_day_module_copy_tests_faq_parts.sql: put the earlier version of the five copy functions back by re-running
+-- supabase/migrations/20261119100000_induction_course_copies.sql (it uses "create or replace", so running it again restores them).
+-- Courses made with the newer version keep their lessons, tests and FAQs.

@@ -110,9 +110,9 @@ export default function CopyDayModuleModal({ mode, sourceId, sourceName, dark = 
             <h3 className="mb-1 text-lg font-bold">{toCourse ? '📚 Copy to a Course' : '📋 Copy to Induction'}</h3>
             <p className={`mb-4 text-sm ${sub}`}>
               {toCourse
-                ? <>Make <b>{sourceName}</b> a Module of a Course: page cards become text lessons and test cards become quiz lessons (with their questions).</>
-                : <>Make <b>{sourceName}</b> an Induction Day: text lessons become page cards and quiz lessons become test cards (with their questions).</>}
-              {' '}Your original stays as it is, and deleting one later never deletes the other.
+                ? <>Make <b>{sourceName}</b> a Module of a Course: page cards become text lessons (with their parts, FAQ and their own test), test cards become quiz lessons (with their questions) and FAQ cards become lessons that hold the FAQ.</>
+                : <>Make <b>{sourceName}</b> an Induction Day: text lessons become page cards (with their parts, FAQ and their own test) and quiz lessons become test cards (with their questions).</>}
+              {' '}Your original stays as it is, and deleting one later never deletes the other. Later changes can be brought across with “Update the other one too”.
             </p>
             {toCourse && (
               <>
