@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { loadCompanies } from "../../services/company/companyService";
-import { getCompanySettings, setCompanySetting, type ControlColumn, type ControlTable } from "../../repositories/company/companyControlsRepository";
+import { getCompanySettings, setCompanySetting, setSettingForAllCompanies, type ControlColumn, type ControlTable } from "../../repositories/company/companyControlsRepository";
 import type { Company } from "../../types/company";
 import { labelOf, rulesFor } from "../../utils/settingsRules";
 
@@ -28,7 +28,7 @@ function Toggle({ on, onChange, disabled }: { on: boolean; onChange: () => void;
   );
 }
 
-function Field({ col, value, checks, onSave }: { col: ControlColumn; value: unknown; checks: string[]; onSave: (v: unknown) => Promise<void> }) {
+function Field({ col, value, checks, onSave, onApplyAll }: { col: ControlColumn; value: unknown; checks: string[]; onSave: (v: unknown) => Promise<void>; onApplyAll: (v: unknown) => Promise<void> }) {
   const rules = useMemo(() => rulesFor(col.name, checks), [col.name, checks]);
   const [draft, setDraft] = useState<string>(value == null ? "" : String(value));
   const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -78,6 +78,17 @@ function Field({ col, value, checks, onSave }: { col: ControlColumn; value: unkn
           {state === "saving" && <span className="text-slate-400">Saving…</span>}
           {state === "saved" && <span className="font-semibold text-emerald-600">Saved ✓</span>}
         </span>
+        <button type="button" disabled={state === "saving" || value === undefined}
+          title="Give every company this same value"
+          onClick={async () => {
+            if (!window.confirm(`Set "${labelOf(col.name)}" to this value for EVERY company?`)) return;
+            setState("saving"); setErr("");
+            try { await onApplyAll(value === undefined ? null : value); setState("saved"); setTimeout(() => setState("idle"), 1800); }
+            catch (e) { setState("error"); setErr(e instanceof Error ? e.message : "Could not apply."); }
+          }}
+          className="rounded-md border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-50 disabled:opacity-40">
+          All companies
+        </button>
       </div>
     </div>
   );
@@ -111,6 +122,10 @@ function CompanyControls() {
     setTables((prev) => prev.map((t) => (t.table === table ? { ...t, values: { ...(t.values ?? {}), [column]: value } } : t)));
   }
 
+  async function applyAll(table: string, column: string, value: unknown) {
+    await setSettingForAllCompanies(table, column, value);
+  }
+
   const company = companies.find((c) => c.id === companyId);
 
   return (
@@ -121,6 +136,33 @@ function CompanyControls() {
           Only you decide how each feature behaves for a company. A company itself can change only its own content and look (names, logos, wording, colours, music files) — never a feature rule.
         </p>
       </div>
+
+      <details className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+        <summary className="cursor-pointer font-semibold text-slate-800">Who can do what (parent and company)</summary>
+        <div className="mt-3 grid gap-4 md:grid-cols-2">
+          <div className="rounded-xl bg-slate-900 p-4 text-slate-100">
+            <div className="mb-2 font-bold">You — the platform owner (parent)</div>
+            <ul className="list-disc space-y-1 pl-5 text-[13px] text-slate-300">
+              <li>The software itself: every feature, upgrade and new feature</li>
+              <li>Plans, licences, payments and which modules each company has</li>
+              <li>How every feature behaves for each company (this screen)</li>
+              <li>Master market data, themes, menus, legal documents, help articles, shop, website</li>
+              <li>Creating and suspending companies; seeing every change in the audit log</li>
+            </ul>
+          </div>
+          <div className="rounded-xl bg-emerald-50 p-4 text-emerald-950">
+            <div className="mb-2 font-bold">A company (child)</div>
+            <ul className="list-disc space-y-1 pl-5 text-[13px] text-emerald-900">
+              <li>Its own content: courses, projects, induction, quizzes, exams, scripts, videos</li>
+              <li>Its own people: employees, branches, departments, roles and who has which role</li>
+              <li>Its own data: attendance, progress, results, certificates, Calling App leads</li>
+              <li>Its own look and wording: name, logo, colours, messages, music, backgrounds</li>
+              <li>Nothing about how a feature works, what plan it is on, or the software</li>
+            </ul>
+          </div>
+        </div>
+        <p className="mt-3 text-xs text-slate-500">Every change to a feature setting, a company's modules or the master market data is written to the audit log with who made it and the before / after values.</p>
+      </details>
 
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4">
         <label className="text-sm font-semibold text-slate-700">Company</label>
@@ -149,7 +191,7 @@ function CompanyControls() {
               <div className="border-t border-slate-100 px-4 pb-3">
                 {t.columns.length === 0 && <p className="py-3 text-sm text-slate-500">No feature settings here.</p>}
                 {t.columns.map((c) => (
-                  <Field key={c.name} col={c} value={t.values?.[c.name]} checks={t.checks} onSave={(v) => save(t.table, c.name, v)} />
+                  <Field key={c.name} col={c} value={t.values?.[c.name]} checks={t.checks} onSave={(v) => save(t.table, c.name, v)} onApplyAll={(v) => applyAll(t.table, c.name, v)} />
                 ))}
               </div>
             )}

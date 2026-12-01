@@ -22,3 +22,10 @@ export async function setCompanySetting(companyId: string, table: string, column
   const { error } = await supabase.rpc("platform_set_company_setting", { p_company: companyId, p_table: table, p_column: column, p_value: value as never });
   if (error) throw new Error(error.message);
 }
+
+/** Apply one feature setting to EVERY company at once. Returns how many companies were changed. */
+export async function setSettingForAllCompanies(table: string, column: string, value: unknown): Promise<number> {
+  const { data, error } = await supabase.rpc("platform_set_setting_all_companies", { p_table: table, p_column: column, p_value: value as never });
+  if (error) throw new Error(error.message);
+  return Number(data ?? 0);
+}
