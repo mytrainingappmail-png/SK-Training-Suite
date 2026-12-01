@@ -1,8 +1,12 @@
 import * as repo from "../../repositories/marketData/marketDataRepository";
 import type { MarketDataEntry, MarketDataEntryForm, MarketMetrics, MarketPeriodSelector } from "../../types/marketData";
 
-export async function loadEntries(companyId: string): Promise<MarketDataEntry[]> {
-  return repo.getAllEntries(companyId);
+export async function loadEntries(_companyId?: string): Promise<MarketDataEntry[]> {
+  return repo.getAllEntries(); // one master copy, owned by the platform owner (see the repository)
+}
+
+export async function loadMasterSourceNote(): Promise<string | null> {
+  return repo.getMasterSourceNote();
 }
 
 export async function saveEntry(companyId: string, createdBy: string | null, createdByName: string, form: MarketDataEntryForm): Promise<MarketDataEntry> {

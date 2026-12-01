@@ -519,7 +519,7 @@ function Admin() {
               </div>
             ) : null}
 
-            {(moduleFlags.market_analytics && matches("Market Analytics")) ||
+            {(isPlatformOperator && moduleFlags.market_analytics && matches("Market Analytics")) ||
              (moduleFlags.live_quiz && matches("Live Quiz")) ||
              (moduleFlags.calling_app && matches("Calling App")) ||
              (isPlatformOperator && matches("Brainstorming")) ||
@@ -529,7 +529,7 @@ function Admin() {
               <div className={GROUP_CARD_CLS} style={GROUP_CARD_STYLE}>
                 <p className={GROUP_LABEL_CLS} style={GROUP_LABEL_STYLE}>Premium Add-ons</p>
                 <div className="flex flex-wrap gap-3">
-                  {moduleFlags.market_analytics && matches("Market Analytics") && (
+                  {isPlatformOperator && moduleFlags.market_analytics && matches("Market Analytics") && (
                     <button onClick={() => setActiveTab("market-analytics")} className={getTabClass()} style={getTabStyle("market-analytics")}>Market Analytics</button>
                   )}
                   {moduleFlags.live_quiz && matches("Live Quiz") && (
@@ -679,7 +679,7 @@ function Admin() {
 
             {activeTab === "email-templates" && can(PERMISSIONS.VIEW_EMAIL_TEMPLATE) && moduleAllowed("email-templates") && <EmailTemplateBuilder />}
 
-            {activeTab === "market-analytics" && moduleFlags.market_analytics && <MarketDataManagement />}
+            {activeTab === "market-analytics" && isPlatformOperator && moduleFlags.market_analytics && <MarketDataManagement />}
 
             {activeTab === "live-quiz" && moduleFlags.live_quiz && <QuizAdminSetupPanel />}
 

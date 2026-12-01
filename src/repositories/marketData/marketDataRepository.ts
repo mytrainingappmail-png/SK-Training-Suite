@@ -1,11 +1,12 @@
 import { supabase } from "../../lib/supabase";
 import type { MarketDataEntry, MarketDataEntryForm } from "../../types/marketData";
 
-export async function getAllEntries(companyId: string): Promise<MarketDataEntry[]> {
+// Market data has ONE master copy, owned by the platform owner. The database only lets a company read the owner's rows (and only the
+// owner write), so this needs no company filter: every company sees the owner's current data, live.
+export async function getAllEntries(): Promise<MarketDataEntry[]> {
   const { data, error } = await supabase
     .from("market_data_entries")
     .select("*")
-    .eq("company_id", companyId)
     .order("city_name", { ascending: true })
     .order("year", { ascending: true })
     .order("quarter", { ascending: true });
@@ -48,4 +49,14 @@ export async function deleteEntry(id: string): Promise<void> {
     console.error("[marketDataRepository] deleteEntry:", error);
     throw new Error(error.message);
   }
+}
+
+/** The data-source note under the dashboard: the owner's own note, the same for every company. */
+export async function getMasterSourceNote(): Promise<string | null> {
+  const { data, error } = await supabase.rpc("market_master_source_note");
+  if (error) {
+    console.error("[marketDataRepository] getMasterSourceNote:", error);
+    return null;
+  }
+  return (data as string | null) ?? null;
 }

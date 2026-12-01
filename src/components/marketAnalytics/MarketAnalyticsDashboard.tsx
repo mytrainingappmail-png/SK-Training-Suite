@@ -3,6 +3,7 @@ import { getCurrentUser } from '../../services/auth/session';
 import { loadCompany } from '../../services/company/companyService';
 import {
   loadEntries,
+  loadMasterSourceNote,
   groupByCity,
   computeMetricsForPeriod,
   availableQuarters,
@@ -98,9 +99,9 @@ function MarketAnalyticsDashboard() {
     Promise.all([loadCompany()])
       .then(async ([company]) => {
         setEnabled(company?.market_analytics_enabled ?? false);
-        setSourceNote(company?.market_analytics_source_note ?? null);
         if (company?.market_analytics_enabled) {
-          const rows = await loadEntries(company.id);
+          setSourceNote(await loadMasterSourceNote());
+          const rows = await loadEntries();
           setEntries(rows);
           setActiveCity((prev) => prev ?? rows[0]?.city_name ?? null);
         }
