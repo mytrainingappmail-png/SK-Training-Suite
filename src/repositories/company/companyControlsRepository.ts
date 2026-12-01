@@ -1,0 +1,24 @@
+// Company Controls (platform owner only): read and change every company's FEATURE settings. The database functions refuse anyone who is
+// not the platform owner, so this file needs no extra checks. See supabase/migrations/20261201200000_owner_company_controls.sql.
+
+import { supabase } from "../../lib/supabase";
+
+export interface ControlColumn { name: string; type: string; nullable: boolean }
+export interface ControlTable {
+  table: string;
+  columns: ControlColumn[];
+  /** The database's own CHECK rules (used to draw a drop-down / min-max for a field). */
+  checks: string[];
+  values: Record<string, unknown> | null;
+}
+
+export async function getCompanySettings(companyId: string): Promise<ControlTable[]> {
+  const { data, error } = await supabase.rpc("platform_company_settings", { p_company: companyId });
+  if (error) throw new Error(error.message);
+  return (data as ControlTable[]) ?? [];
+}
+
+export async function setCompanySetting(companyId: string, table: string, column: string, value: unknown): Promise<void> {
+  const { error } = await supabase.rpc("platform_set_company_setting", { p_company: companyId, p_table: table, p_column: column, p_value: value as never });
+  if (error) throw new Error(error.message);
+}

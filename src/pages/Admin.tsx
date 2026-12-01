@@ -54,6 +54,7 @@ const DiscountCodeManagement = lazyWithRetry(() => import("../modules/license/Di
 const NotificationLog = lazyWithRetry(() => import("../modules/license/NotificationLog"));
 const PaymentSettingsManagement = lazyWithRetry(() => import("../modules/payment/PaymentSettingsManagement"));
 const CompanyModulesManagement = lazyWithRetry(() => import("../components/superadmin/CompanyModulesManagement"));
+const CompanyControls = lazyWithRetry(() => import("../components/superadmin/CompanyControls"));
 const ContentDistributionManagement = lazyWithRetry(() => import("../components/superadmin/ContentDistributionManagement"));
 const CourseVisibilityMatrix = lazyWithRetry(() => import("../modules/courseVisibility/CourseVisibilityMatrix"));
 const RealEstateProjectManagement = lazyWithRetry(() => import("../modules/realEstateProject/RealEstateProjectManagement"));
@@ -594,6 +595,9 @@ function Admin() {
                   {isPlatformOperator && matches("Company Modules") && (
                     <button onClick={() => setActiveTab("company-modules")} className={getTabClass()} style={getTabStyle("company-modules")}>Company Modules</button>
                   )}
+                  {isPlatformOperator && matches("Company Controls") && (
+                    <button onClick={() => setActiveTab("company-controls")} className={getTabClass()} style={getTabStyle("company-controls")}>Company Controls</button>
+                  )}
                   {isPlatformOperator && matches("Content Distribution") && (
                     <button onClick={() => setActiveTab("content-distribution")} className={getTabClass()} style={getTabStyle("content-distribution")}>Content Distribution</button>
                   )}
@@ -721,6 +725,7 @@ function Admin() {
             {activeTab === "payment-settings" && isPlatformOperator && <PaymentSettingsManagement />}
 
             {activeTab === "company-modules" && isPlatformOperator && <CompanyModulesManagement />}
+            {activeTab === "company-controls" && isPlatformOperator && <CompanyControls />}
             {activeTab === "content-distribution" && isPlatformOperator && <ContentDistributionManagement />}
 
             {activeTab === "course-visibility" && moduleAllowed("course-visibility") && <CourseVisibilityMatrix />}

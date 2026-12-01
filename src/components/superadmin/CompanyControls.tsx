@@ -1,0 +1,163 @@
+// "Company Controls" (platform owner only): the owner decides how every feature behaves for each company - switches, limits and rules of
+// Live Quiz / Exam, Surveys, AI Practice, Induction, Performance Tracker, Calling App and Backup. A company itself can only change its own
+// content and appearance (names, logos, wording, colours, music files). The screen draws itself from the database's own column list and
+// rules, so a setting added in future appears here without any change to this file.
+
+import { useEffect, useMemo, useState } from "react";
+import { loadCompanies } from "../../services/company/companyService";
+import { getCompanySettings, setCompanySetting, type ControlColumn, type ControlTable } from "../../repositories/company/companyControlsRepository";
+import type { Company } from "../../types/company";
+import { labelOf, rulesFor } from "../../utils/settingsRules";
+
+const TABLE_TITLES: Record<string, { title: string; hint: string }> = {
+  quiz_settings: { title: "Live Quiz & Exam", hint: "How quizzes and exams run: answer feedback, ranks, certificates, answer paper, live top ranks, join rules." },
+  survey_settings: { title: "Surveys", hint: "Survey timing." },
+  practice_settings: { title: "AI Practice", hint: "Whether AI Practice is on, and the daily limit per person." },
+  induction_settings: { title: "Induction", hint: "How days complete and when the induction certificate is given." },
+  pt_settings: { title: "Performance Tracker", hint: "Targets, scoring, leaderboard formula, reminders and what is tracked." },
+  calling_app_settings: { title: "Calling App", hint: "Auto-distribution of leads." },
+  company_backup_settings: { title: "Backup & Restore", hint: "Weekly automatic backup and how many backups are kept." },
+};
+
+function Toggle({ on, onChange, disabled }: { on: boolean; onChange: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" onClick={onChange} disabled={disabled} role="switch" aria-checked={on}
+      className={`relative inline-flex h-5 w-9 flex-shrink-0 rounded-full transition disabled:opacity-50 ${on ? "bg-indigo-600" : "bg-slate-300"}`}>
+      <span className={`inline-block h-4 w-4 translate-y-0.5 rounded-full bg-white transition ${on ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+    </button>
+  );
+}
+
+function Field({ col, value, checks, onSave }: { col: ControlColumn; value: unknown; checks: string[]; onSave: (v: unknown) => Promise<void> }) {
+  const rules = useMemo(() => rulesFor(col.name, checks), [col.name, checks]);
+  const [draft, setDraft] = useState<string>(value == null ? "" : String(value));
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [err, setErr] = useState("");
+  useEffect(() => { setDraft(value == null ? "" : String(value)); }, [value]);
+
+  async function commit(v: unknown) {
+    setState("saving"); setErr("");
+    try { await onSave(v); setState("saved"); setTimeout(() => setState("idle"), 1800); }
+    catch (e) { setState("error"); setErr(e instanceof Error ? e.message : "Could not save."); setDraft(value == null ? "" : String(value)); }
+  }
+
+  const isNum = ["int4", "int8", "numeric"].includes(col.type);
+  const input = "rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 outline-none focus:border-indigo-500";
+  let control: React.ReactNode;
+  if (col.type === "bool") {
+    control = <Toggle on={value === true} disabled={state === "saving"} onChange={() => commit(!(value === true))} />;
+  } else if (rules.options) {
+    control = (
+      <select className={input} value={draft} disabled={state === "saving"} onChange={(e) => { setDraft(e.target.value); commit(e.target.value); }}>
+        {!rules.options.includes(draft) && <option value={draft}>{draft || "—"}</option>}
+        {rules.options.map((o) => <option key={o} value={o}>{labelOf(o)}</option>)}
+      </select>
+    );
+  } else if (isNum) {
+    control = (
+      <input type="number" className={`${input} w-28`} value={draft} min={rules.min} max={rules.max} step={col.type === "numeric" ? "any" : 1}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => { if (draft !== "" && draft !== String(value ?? "")) commit(Number(draft)); else if (draft === "" && col.nullable && value != null) commit(null); else setDraft(value == null ? "" : String(value)); }} />
+    );
+  } else if (col.type === "time") {
+    control = <input type="time" className={input} value={draft.slice(0, 5)} onChange={(e) => setDraft(e.target.value)} onBlur={() => { if (draft && draft.slice(0, 5) !== String(value ?? "").slice(0, 5)) commit(draft.slice(0, 5)); }} />;
+  } else {
+    control = <input type="text" className={`${input} w-full max-w-sm`} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => { if (draft !== String(value ?? "")) commit(draft === "" && col.nullable ? null : draft); }} />;
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-2 last:border-b-0">
+      <div className="min-w-0">
+        <div className="text-sm font-medium text-slate-800">{labelOf(col.name)}</div>
+        {(rules.min !== undefined || rules.max !== undefined) && <div className="text-[11px] text-slate-400">Allowed: {rules.min ?? "any"} to {rules.max ?? "any"}</div>}
+        {state === "error" && <div className="text-[11px] text-red-600">{err}</div>}
+      </div>
+      <div className="flex items-center gap-2">
+        {control}
+        <span className="w-14 text-[11px]">
+          {state === "saving" && <span className="text-slate-400">Saving…</span>}
+          {state === "saved" && <span className="font-semibold text-emerald-600">Saved ✓</span>}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function CompanyControls() {
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [companyId, setCompanyId] = useState("");
+  const [tables, setTables] = useState<ControlTable[]>([]);
+  const [open, setOpen] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    loadCompanies()
+      .then((rows) => { setCompanies(rows); setCompanyId(rows[0]?.id ?? ""); })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load companies."));
+  }, []);
+
+  useEffect(() => {
+    if (!companyId) return;
+    setLoading(true); setError("");
+    getCompanySettings(companyId)
+      .then((rows) => setTables(rows))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load settings."))
+      .finally(() => setLoading(false));
+  }, [companyId]);
+
+  async function save(table: string, column: string, value: unknown) {
+    await setCompanySetting(companyId, table, column, value);
+    setTables((prev) => prev.map((t) => (t.table === table ? { ...t, values: { ...(t.values ?? {}), [column]: value } } : t)));
+  }
+
+  const company = companies.find((c) => c.id === companyId);
+
+  return (
+    <div className="space-y-5 p-3 sm:p-5 lg:p-8">
+      <div className="rounded-2xl bg-slate-900 p-5 text-white shadow-lg">
+        <h2 className="text-lg font-bold">🎛️ Company Controls</h2>
+        <p className="mt-1 text-sm text-slate-300">
+          Only you decide how each feature behaves for a company. A company itself can change only its own content and look (names, logos, wording, colours, music files) — never a feature rule.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+        <label className="text-sm font-semibold text-slate-700">Company</label>
+        <select value={companyId} onChange={(e) => setCompanyId(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+          {companies.map((c) => <option key={c.id} value={c.id}>{c.company_name} ({c.company_code})</option>)}
+        </select>
+        {company && <span className="text-xs text-slate-500">Changes save at once and apply to this company straight away.</span>}
+      </div>
+
+      {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+      {loading && <div className="h-40 animate-pulse rounded-2xl bg-slate-200" />}
+
+      {!loading && tables.map((t) => {
+        const meta = TABLE_TITLES[t.table] ?? { title: labelOf(t.table), hint: "" };
+        const isOpen = open === t.table;
+        return (
+          <section key={t.table} className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <button type="button" onClick={() => setOpen(isOpen ? null : t.table)} className="flex w-full items-center justify-between gap-3 p-4 text-left">
+              <div>
+                <h3 className="font-semibold text-slate-900">{meta.title}</h3>
+                <p className="text-xs text-slate-500">{meta.hint} · {t.columns.length} settings</p>
+              </div>
+              <span className="text-slate-400">{isOpen ? "▲" : "▼"}</span>
+            </button>
+            {isOpen && (
+              <div className="border-t border-slate-100 px-4 pb-3">
+                {t.columns.length === 0 && <p className="py-3 text-sm text-slate-500">No feature settings here.</p>}
+                {t.columns.map((c) => (
+                  <Field key={c.name} col={c} value={t.values?.[c.name]} checks={t.checks} onSave={(v) => save(t.table, c.name, v)} />
+                ))}
+              </div>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+export default CompanyControls;
