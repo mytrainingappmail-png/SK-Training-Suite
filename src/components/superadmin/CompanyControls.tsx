@@ -9,6 +9,7 @@ import { getCompanySettings, setCompanySetting, setSettingForAllCompanies, type 
 import type { Company } from "../../types/company";
 import { labelOf, rulesFor } from "../../utils/settingsRules";
 
+const TEMPLATE = "__template__";
 const TABLE_TITLES: Record<string, { title: string; hint: string }> = {
   quiz_settings: { title: "Live Quiz & Exam", hint: "How quizzes and exams run: answer feedback, ranks, certificates, answer paper, live top ranks, join rules." },
   survey_settings: { title: "Surveys", hint: "Survey timing." },
@@ -28,7 +29,7 @@ function Toggle({ on, onChange, disabled }: { on: boolean; onChange: () => void;
   );
 }
 
-function Field({ col, value, checks, onSave, onApplyAll }: { col: ControlColumn; value: unknown; checks: string[]; onSave: (v: unknown) => Promise<void>; onApplyAll: (v: unknown) => Promise<void> }) {
+function Field({ col, value, checks, onSave, onApplyAll, canApplyAll }: { col: ControlColumn; value: unknown; checks: string[]; onSave: (v: unknown) => Promise<void>; onApplyAll: (v: unknown) => Promise<void>; canApplyAll: boolean }) {
   const rules = useMemo(() => rulesFor(col.name, checks), [col.name, checks]);
   const [draft, setDraft] = useState<string>(value == null ? "" : String(value));
   const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -78,7 +79,7 @@ function Field({ col, value, checks, onSave, onApplyAll }: { col: ControlColumn;
           {state === "saving" && <span className="text-slate-400">Saving…</span>}
           {state === "saved" && <span className="font-semibold text-emerald-600">Saved ✓</span>}
         </span>
-        <button type="button" disabled={state === "saving" || value === undefined}
+        {canApplyAll && <button type="button" disabled={state === "saving" || value === undefined}
           title="Give every company this same value"
           onClick={async () => {
             if (!window.confirm(`Set "${labelOf(col.name)}" to this value for EVERY company?`)) return;
@@ -88,7 +89,7 @@ function Field({ col, value, checks, onSave, onApplyAll }: { col: ControlColumn;
           }}
           className="rounded-md border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-50 disabled:opacity-40">
           All companies
-        </button>
+        </button>}
       </div>
     </div>
   );
@@ -97,6 +98,8 @@ function Field({ col, value, checks, onSave, onApplyAll }: { col: ControlColumn;
 function CompanyControls() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [companyId, setCompanyId] = useState("");
+  const isTemplate = companyId === TEMPLATE;
+  const target = isTemplate ? null : companyId;
   const [tables, setTables] = useState<ControlTable[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -111,14 +114,14 @@ function CompanyControls() {
   useEffect(() => {
     if (!companyId) return;
     setLoading(true); setError("");
-    getCompanySettings(companyId)
+    getCompanySettings(target)
       .then((rows) => setTables(rows))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load settings."))
       .finally(() => setLoading(false));
   }, [companyId]);
 
   async function save(table: string, column: string, value: unknown) {
-    await setCompanySetting(companyId, table, column, value);
+    await setCompanySetting(target, table, column, value);
     setTables((prev) => prev.map((t) => (t.table === table ? { ...t, values: { ...(t.values ?? {}), [column]: value } } : t)));
   }
 
@@ -167,9 +170,12 @@ function CompanyControls() {
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4">
         <label className="text-sm font-semibold text-slate-700">Company</label>
         <select value={companyId} onChange={(e) => setCompanyId(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+          <option value={TEMPLATE}>⭐ New companies (the standard they start with)</option>
           {companies.map((c) => <option key={c.id} value={c.id}>{c.company_name} ({c.company_code})</option>)}
         </select>
-        {company && <span className="text-xs text-slate-500">Changes save at once and apply to this company straight away.</span>}
+        {isTemplate
+          ? <span className="text-xs text-slate-500">Changes save at once and become the starting settings of every company created from now on. Companies that already exist are not changed (use "All companies" on a setting for that).</span>
+          : company && <span className="text-xs text-slate-500">Changes save at once and apply to this company straight away.</span>}
       </div>
 
       {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
@@ -191,7 +197,7 @@ function CompanyControls() {
               <div className="border-t border-slate-100 px-4 pb-3">
                 {t.columns.length === 0 && <p className="py-3 text-sm text-slate-500">No feature settings here.</p>}
                 {t.columns.map((c) => (
-                  <Field key={c.name} col={c} value={t.values?.[c.name]} checks={t.checks} onSave={(v) => save(t.table, c.name, v)} onApplyAll={(v) => applyAll(t.table, c.name, v)} />
+                  <Field key={c.name} col={c} value={t.values?.[c.name]} checks={t.checks} onSave={(v) => save(t.table, c.name, v)} onApplyAll={(v) => applyAll(t.table, c.name, v)} canApplyAll={!isTemplate} />
                 ))}
               </div>
             )}

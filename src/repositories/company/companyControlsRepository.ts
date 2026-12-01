@@ -12,13 +12,14 @@ export interface ControlTable {
   values: Record<string, unknown> | null;
 }
 
-export async function getCompanySettings(companyId: string): Promise<ControlTable[]> {
+/** companyId = null means "the standard every NEW company starts with" (the template). */
+export async function getCompanySettings(companyId: string | null): Promise<ControlTable[]> {
   const { data, error } = await supabase.rpc("platform_company_settings", { p_company: companyId });
   if (error) throw new Error(error.message);
   return (data as ControlTable[]) ?? [];
 }
 
-export async function setCompanySetting(companyId: string, table: string, column: string, value: unknown): Promise<void> {
+export async function setCompanySetting(companyId: string | null, table: string, column: string, value: unknown): Promise<void> {
   const { error } = await supabase.rpc("platform_set_company_setting", { p_company: companyId, p_table: table, p_column: column, p_value: value as never });
   if (error) throw new Error(error.message);
 }
