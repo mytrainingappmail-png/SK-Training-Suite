@@ -57,3 +57,22 @@ export function splitMathFromText(text: string): TextPiece[] | null {
   }
   return null;
 }
+
+const decodeEntities = (s: string) => s.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&amp;/g, "&");
+const escapeAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/**
+ * Pasted FORMATTED text (e.g. from ChatGPT: bold "Formula:" then \[ ... \] lines) carries the formulas as plain text between
+ * \( \), \[ \] or $$ $$. This turns each of them into a formula marker, keeping all the other formatting of the pasted piece.
+ */
+export function convertMathInHtml(html: string): string {
+  if (!/\\\[|\\\(|\$\$/.test(html)) return html;
+  const re = /\\\[([\s\S]{1,1500}?)\\\]|\$\$([\s\S]{1,1500}?)\$\$|\\\(([\s\S]{1,1500}?)\\\)/g;
+  return html.replace(re, (whole, a?: string, b?: string, c?: string) => {
+    const raw = a ?? b ?? c ?? "";
+    const latex = decodeEntities(raw.replace(/<br\s*\/?>/gi, " ").replace(/<\/?[a-z][^>]*>/gi, "")).trim();
+    if (!latex) return whole;
+    const display = a !== undefined || b !== undefined;
+    return `<span data-math="" data-latex="${escapeAttr(latex)}"${display ? ' data-display="1"' : ""}></span>`;
+  });
+}

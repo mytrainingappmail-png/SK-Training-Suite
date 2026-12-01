@@ -27,7 +27,7 @@ import { ResizableNodeView } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { MathNode } from './mathExtension';
 import FormulaModal from './FormulaModal';
-import { splitMathFromText } from '../../utils/mathRender';
+import { splitMathFromText, convertMathInHtml } from '../../utils/mathRender';
 import ImageEditModal from './ImageEditModal';
 import ImageAnnotator, { type Annotation } from './ImageAnnotator';
 import ImageCropper from './ImageCropper';
@@ -574,6 +574,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       // (done in handleDOMEvents.dblclick below)
       // A formula copied from ChatGPT: normally it arrives as KaTeX HTML (read by the Formula node itself). When only text
       // arrives - "\( ... \)", "$$ ... $$", or a bare LaTeX line - turn those parts into real formulas here.
+      // formatted paste (bold text + formulas as plain [ ] text): make the formulas real, keep the rest
+      transformPastedHTML: (html) => convertMathInHtml(html),
       handlePaste: (view, event) => {
         const cd = event.clipboardData;
         if (!cd) return false;
