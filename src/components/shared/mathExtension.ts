@@ -1,6 +1,6 @@
 // A maths formula inside the rich-text editor: one small "atom" that holds the LaTeX code and shows it drawn by KaTeX.
 // It is saved as <span data-math data-latex="..."></span>; readers draw it again (see utils/sanitizeHtml + utils/mathRender).
-// Pasting a formula copied from ChatGPT / a website works because KaTeX keeps the original LaTeX in a hidden
+// Pasting a formula copied from a website or another document works because KaTeX keeps the original LaTeX in a hidden
 // <annotation encoding="application/x-tex"> tag - the rules below read it back from there.
 
 import { Node } from '@tiptap/core';
@@ -45,7 +45,7 @@ export const MathNode = Node.create({
           return latex ? { latex, display: e.getAttribute('data-display') === '1' } : false;
         },
       },
-      // copied from ChatGPT / any KaTeX page: a block formula …
+      // copied from any page that shows formulas (KaTeX): a block formula …
       {
         tag: 'span.katex-display',
         priority: 1100,

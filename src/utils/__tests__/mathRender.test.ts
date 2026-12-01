@@ -41,7 +41,7 @@ describe('drawing a formula', () => {
 import { convertMathInHtml } from '../mathRender';
 
 describe('formulas inside pasted formatted text', () => {
-  it('turns ChatGPT-style \\[ \\] lines into formula markers and keeps the bold text', () => {
+  it('turns bracketed \\[ \\] lines into formula markers and keeps the bold text', () => {
     const html = '<p><strong>Formula:</strong></p><p>\\[ \\text{Appreciation \\%}= \\frac{\\text{Appreciation}}{\\text{Purchase Value}}\\times100 \\]</p>';
     const out = convertMathInHtml(html);
     expect(out).toContain('<strong>Formula:</strong>');

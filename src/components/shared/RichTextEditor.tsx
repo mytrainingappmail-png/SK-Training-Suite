@@ -572,7 +572,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       },
       // double-click on a formula opens it for editing
       // (done in handleDOMEvents.dblclick below)
-      // A formula copied from ChatGPT: normally it arrives as KaTeX HTML (read by the Formula node itself). When only text
+      // A formula copied from another page or document: normally it arrives as KaTeX HTML (read by the Formula node itself). When only text
       // arrives - "\( ... \)", "$$ ... $$", or a bare LaTeX line - turn those parts into real formulas here.
       // formatted paste (bold text + formulas as plain [ ] text): make the formulas real, keep the rest
       transformPastedHTML: (html) => convertMathInHtml(html),
@@ -1251,7 +1251,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           </button>
         )}
 
-        <ToolbarButton onClick={openFormulaDialog} title="Insert a maths formula (ROI, CAGR, EMI… or paste from ChatGPT)" active={editor.isActive('math')}>
+        <ToolbarButton onClick={openFormulaDialog} title="Insert a maths formula (ROI, CAGR, EMI…)" active={editor.isActive('math')}>
           <span className="inline-block w-4 text-center text-base font-bold leading-4">∑</span>
         </ToolbarButton>
 

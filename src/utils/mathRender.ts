@@ -1,4 +1,4 @@
-// Maths formulas (the kind ChatGPT writes: fractions, powers, brackets...). A formula is stored in the saved content as a tiny
+// Maths formulas (the kind AI tools and textbooks write: fractions, powers, brackets...). A formula is stored in the saved content as a tiny
 // marker - <span data-math data-latex="...">  - and is drawn with KaTeX when it is shown (in the editor and in every reader),
 // so the saved text stays small and AI translation never touches the formula itself.
 
@@ -50,7 +50,7 @@ export function splitMathFromText(text: string): TextPiece[] | null {
     if (last < text.length) pieces.push({ kind: "text", text: text.slice(last) });
     return pieces;
   }
-  // no brackets at all, but it is clearly one LaTeX formula (ChatGPT's "copy" sometimes gives just the code)
+  // no brackets at all, but it is clearly one LaTeX formula (a "copy" sometimes gives just the code)
   const t = text.trim();
   if (t.length > 0 && t.length < 600 && !/\n\s*\n/.test(t) && BARE_LATEX.test(t) && /[=\\^_]/.test(t)) {
     return [{ kind: "math", latex: t, display: true }];
@@ -62,7 +62,7 @@ const decodeEntities = (s: string) => s.replace(/&nbsp;/g, " ").replace(/&lt;/g,
 const escapeAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /**
- * Pasted FORMATTED text (e.g. from ChatGPT: bold "Formula:" then \[ ... \] lines) carries the formulas as plain text between
+ * Pasted FORMATTED text (e.g. from an AI chat: bold "Formula:" then \[ ... \] lines) carries the formulas as plain text between
  * \( \), \[ \] or $$ $$. This turns each of them into a formula marker, keeping all the other formatting of the pasted piece.
  */
 export function convertMathInHtml(html: string): string {

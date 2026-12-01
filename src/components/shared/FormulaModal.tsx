@@ -1,4 +1,4 @@
-// "Formula" window of the rich-text editor: type or paste LaTeX (what ChatGPT gives), see the formula drawn live, insert it.
+// "Formula" window of the rich-text editor: type or paste LaTeX (what a formula editor gives), see the formula drawn live, insert it.
 
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -37,7 +37,7 @@ export default function FormulaModal({ initialLatex, initialDisplay, editing, on
           <div>
             <h3 className="text-lg font-bold text-slate-900">∑ Formula</h3>
             <p className="text-xs text-slate-500">
-              Paste the formula code here (what ChatGPT gives, for example <code className="rounded bg-slate-100 px-1">\frac{'{FV}{PV}'}</code>) or pick a ready-made one. You can also copy a formula straight from ChatGPT and paste it into the page — no need to open this window.
+              Type or paste the formula code here (for example <code className="rounded bg-slate-100 px-1">\frac{'{FV}{PV}'}</code>) or pick a ready-made one. A formula copied from another page or document can also be pasted straight into the text — no need to open this window.
             </p>
           </div>
           <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100" aria-label="Close">✕</button>
