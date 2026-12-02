@@ -24,6 +24,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TextSelection } from '@tiptap/pm/state';
 import { ResizableNodeView } from '@tiptap/core';
+import { attachMoveGrip, stretchableShape } from './imageDrag';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { MathNode } from './mathExtension';
 import FormulaModal from './FormulaModal';
@@ -77,7 +78,7 @@ const AnnotatableImage = ImageExtension.extend({
       el.draggable = false;
       Object.entries(HTMLAttributes).forEach(([key, value]) => {
         if (value == null || key === 'width' || key === 'height' || key === 'style') return;
-        el.setAttribute(key, String(value));
+        el.setAttribute(key, key === 'src' && isShapeSrc(value) ? stretchableShape(String(value)) : String(value));
       });
       let box: HTMLElement | null = null; // the resize wrapper; its flex row places the picture left / centre / right
       const applyLook = (n: typeof node) => {
@@ -101,18 +102,22 @@ const AnnotatableImage = ImageExtension.extend({
         onCommit: (width, height) => {
           const pos = getPos();
           if (pos === undefined) return;
-          editor.chain().setNodeSelection(pos).updateAttributes('image', { width, height }).run();
+          const src = String(editor.state.doc.nodeAt(pos)?.attrs.src ?? node.attrs.src);
+          editor.chain().setNodeSelection(pos).updateAttributes('image', isShapeSrc(src) ? { width, height, src: stretchableShape(src) } : { width, height }).run();
         },
         onUpdate: (updated) => {
           if (updated.type !== node.type) return false;
-          if (updated.attrs.src !== el.getAttribute('src')) el.setAttribute('src', String(updated.attrs.src));
+          const want = isShapeSrc(updated.attrs.src) ? stretchableShape(String(updated.attrs.src)) : String(updated.attrs.src);
+          if (want !== el.getAttribute('src')) el.setAttribute('src', want);
           applyLook(updated);
           return true;
         },
-        options: { directions: ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'right', 'bottom'], min: { width: 16, height: 16 }, preserveAspectRatio: lockRatio },
+        // corners and all four sides, like Word / PowerPoint
+        options: { directions: ['top-left', 'top', 'top-right', 'right', 'bottom-right', 'bottom', 'bottom-left', 'left'], min: { width: 12, height: 6 }, preserveAspectRatio: lockRatio },
       });
       const dom = view.dom;
       box = dom;
+      attachMoveGrip((dom.querySelector('[data-resize-wrapper]') as HTMLElement | null) ?? dom, editor, getPos);
       applyLook(node);
       dom.style.visibility = 'hidden';
       dom.style.pointerEvents = 'none';
@@ -297,7 +302,7 @@ function shapeDataUri(body: string, viewBox: string): string {
   const scale = 160 / Math.max(vbW, vbH);
   const width = Math.round(vbW * scale);
   const height = Math.round(vbH * scale);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${width}" height="${height}">${body}</svg>`;
+  const svg = `<svg preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${width}" height="${height}">${body}</svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
@@ -485,6 +490,12 @@ function IconSpinner({ className = 'h-4 w-4' }: { className?: string }) {
   return (<svg className={`animate-spin ${className}`} fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4z" /></svg>);
 }
 
+/** The little formatting popup is for selected TEXT only - not over a selected picture, shape or formula (they have their own bar).
+ * Kept outside the component on purpose: a new function on every render would make the popup re-register for ever. */
+function showTextPopup({ editor, from, to }: { editor: { isActive: (name: string) => boolean }; from: number; to: number }) {
+  return from !== to && !editor.isActive('image') && !editor.isActive('math');
+}
+
 function ToolbarButton({ onClick, title, active, disabled, children }: {
   onClick: () => void; title: string; active?: boolean; disabled?: boolean; children: React.ReactNode;
 }) {
@@ -504,7 +515,7 @@ function ToolbarButton({ onClick, title, active, disabled, children }: {
 }
 
 function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, resetKey, toolbarExtra, storageKey, watermark, onWatermarkChange, noCopy, onNoCopyChange, annotatable = false }: RichTextEditorProps) {
-  const [annotating, setAnnotating] = useState<{ src: string; initial: Annotation[] } | null>(null);
+  const [annotating, setAnnotating] = useState<{ src: string; initial: Annotation[]; isNew?: boolean } | null>(null);
   const [cropping, setCropping] = useState<{ src: string } | null>(null);
   const [showProtectMenu, setShowProtectMenu] = useState(false);
   const showProtectControl = !!watermark && !!onWatermarkChange;
@@ -752,6 +763,13 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     setAnnotating({ src: base, initial });
   }
 
+  /** A blank white page to compose a diagram on: every arrow, box, circle and text can be placed, moved and resized freely. */
+  function openBoard() {
+    const blank = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="850"><rect width="1400" height="850" fill="#FFFFFF"/></svg>');
+    setShowShapesMenu(false);
+    setAnnotating({ src: blank, initial: [], isNew: true });
+  }
+
   /** Opens the cropper on the selected picture. A picture with drawings is cropped from its ORIGINAL (the drawings are removed, and can be drawn again). */
   function openCropper() {
     if (!editor || !editor.isActive('image')) return;
@@ -771,7 +789,13 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
 
   async function handleAnnotatedSave({ file, annotations }: { file: File; annotations: Annotation[] }) {
     if (!editor || !annotating) return;
-    if (annotations.length === 0) {
+    if (annotating.isNew) {
+      // a new drawing board: put the finished drawing into the text (nothing drawn = nothing to add)
+      if (annotations.length > 0) {
+        const url = await onImageUpload(file);
+        editor.chain().focus().insertContent({ type: 'image', attrs: { src: url, alt: 'Drawing', orig: annotating.src, annot: JSON.stringify(annotations) } }).run();
+      }
+    } else if (annotations.length === 0) {
       // Everything was removed: go back to the plain original picture.
       editor.chain().focus().updateAttributes('image', { src: annotating.src, orig: null, annot: null }).run();
     } else {
@@ -998,6 +1022,29 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         .rte-content .selectedCell { background: #E0E7FF; }
         .rte-content [data-math] { cursor: pointer; border-radius: 6px; }
         .rte-content [data-math].ProseMirror-selectednode { outline: 2px solid #6366F1; background: #EEF2FF; }
+        /* Word-style grab points on a picture / shape: 4 corner dots, 4 side bars and a "Move" grip. Shown on hover or when selected. */
+        .rte-content [data-resize-container] { margin: 0.5rem 0; }
+        .rte-content [data-resize-wrapper] img { margin: 0; }
+        .rte-content [data-resize-container].ProseMirror-selectednode img { outline: 2px solid #4F46E5; outline-offset: 0; }
+        .rte-content [data-resize-handle] { z-index: 6; opacity: 0; touch-action: none; }
+        .rte-content [data-resize-container]:hover [data-resize-handle], .rte-content [data-resize-container].ProseMirror-selectednode [data-resize-handle], .rte-content [data-resize-container][data-resize-state="true"] [data-resize-handle] { opacity: 1; }
+        .rte-content [data-resize-handle="top-left"], .rte-content [data-resize-handle="top-right"], .rte-content [data-resize-handle="bottom-left"], .rte-content [data-resize-handle="bottom-right"] { width: 14px; height: 14px; background: #fff; border: 3px solid #4F46E5; border-radius: 50%; z-index: 7; }
+        .rte-content [data-resize-handle="top-left"] { transform: translate(-50%, -50%); cursor: nwse-resize; }
+        .rte-content [data-resize-handle="top-right"] { transform: translate(50%, -50%); cursor: nesw-resize; }
+        .rte-content [data-resize-handle="bottom-left"] { transform: translate(-50%, 50%); cursor: nesw-resize; }
+        .rte-content [data-resize-handle="bottom-right"] { transform: translate(50%, 50%); cursor: nwse-resize; }
+        .rte-content [data-resize-handle="top"], .rte-content [data-resize-handle="bottom"] { height: 12px; cursor: ns-resize; display: flex; justify-content: center; align-items: center; }
+        .rte-content [data-resize-handle="left"], .rte-content [data-resize-handle="right"] { width: 12px; cursor: ew-resize; display: flex; justify-content: center; align-items: center; }
+        .rte-content [data-resize-handle="top"] { transform: translateY(-50%); }
+        .rte-content [data-resize-handle="bottom"] { transform: translateY(50%); }
+        .rte-content [data-resize-handle="left"] { transform: translateX(-50%); }
+        .rte-content [data-resize-handle="right"] { transform: translateX(50%); }
+        .rte-content [data-resize-handle="top"]::after, .rte-content [data-resize-handle="bottom"]::after { content: ''; width: 28px; max-width: 60%; height: 7px; border-radius: 4px; background: #fff; border: 2px solid #4F46E5; }
+        .rte-content [data-resize-handle="left"]::after, .rte-content [data-resize-handle="right"]::after { content: ''; width: 7px; height: 28px; max-height: 60%; border-radius: 4px; background: #fff; border: 2px solid #4F46E5; }
+        .rte-content [data-move-grip] { position: absolute; left: 50%; top: -28px; transform: translateX(-50%); z-index: 8; white-space: nowrap; border-radius: 999px; background: #4F46E5; color: #fff; font-size: 11px; font-weight: 700; padding: 3px 10px; cursor: grab; opacity: 0; pointer-events: none; touch-action: none; user-select: none; }
+        .rte-content [data-resize-container]:hover [data-move-grip], .rte-content [data-resize-container].ProseMirror-selectednode [data-move-grip] { opacity: 1; pointer-events: auto; }
+        .rte-content [data-move-grip]:active { cursor: grabbing; }
+        .rte-content > [data-resize-container]:first-child { margin-top: 1.75rem; }
         .rte-content img { max-width: 100%; border-radius: 8px; margin: 0.5rem 0; }
         .rte-content p.is-editor-empty:first-child::before { color: #94A3B8; content: attr(data-placeholder); float: left; pointer-events: none; height: 0; }
       `}</style>
@@ -1013,7 +1060,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       )}
 
       {editor && (
-        <BubbleMenu editor={editor} className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-1 shadow-xl">
+        <BubbleMenu editor={editor} shouldShow={showTextPopup} className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-1 shadow-xl">
           <ToolbarButton onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive('bold')} title="Bold"><IconBold /></ToolbarButton>
           <ToolbarButton onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive('italic')} title="Italic"><IconItalic /></ToolbarButton>
           <ToolbarButton onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive('underline')} title="Underline"><IconUnderline /></ToolbarButton>
@@ -1271,6 +1318,10 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
                   />
                 ))}
               </div>
+              <button type="button" onClick={openBoard} className="mb-3 w-full rounded-lg bg-indigo-600 px-3 py-2 text-left text-xs font-semibold text-white hover:bg-indigo-700">
+                🎨 Drawing board
+                <span className="block font-normal text-indigo-100">Place arrows, boxes, circles &amp; text anywhere and move them freely</span>
+              </button>
               {SHAPE_GROUPS.map((group) => (
                 <div key={group.label} className="mb-2 last:mb-0">
                   <p className="mb-1.5 text-xs font-semibold text-slate-400">{group.label}</p>
@@ -1391,7 +1442,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
 
       {editor.isActive('image') && (() => {
         const img = editor.getAttributes('image') as Record<string, unknown>;
-        const shape = isShapeSrc(img.src);
+        const shape = isShapeSrc(img.src) && !img.annot; // a saved drawing is a picture that can be drawn on again
         const opacityPct = Math.round((Number(img.opacity) > 0 && Number(img.opacity) < 1 ? Number(img.opacity) : 1) * 100);
         const align = (img.align as string) || 'left';
         const btn = 'rounded-md border border-indigo-300 bg-white px-2.5 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100';
@@ -1400,11 +1451,11 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           <div className="space-y-2 border-b border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold">{shape ? '🔷 Shape selected' : '🖼 Picture selected'}</span>
-              <span className="text-indigo-600">— drag its corner dots to make it bigger or smaller{shape ? ' (any way you like)' : ' (keeps its proportions)'}.</span>
+              <span className="text-indigo-600">— drag the round corner dots{shape ? ' or the side bars to make it bigger, thinner, longer or fatter' : ' to resize it'}; hold “✥ Move” to drag it to another place.</span>
               {!shape && (
                 <button type="button" onClick={openCropper} className={btn}>✂ Crop</button>
               )}
-              {annotatable && !shape && (
+              {(annotatable || !!img.annot) && !shape && (
                 <button type="button" onClick={openAnnotator} className="rounded-md bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700">
                   ✏️ Draw arrows, circles, brackets &amp; text on it
                 </button>
@@ -1418,7 +1469,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
                 ))}
                 {!!(img.width || img.height) && <button type="button" onClick={resetImageSize} className={btn}>Original</button>}
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-semibold">Transparency</span>
                 <input
                   type="range" min={10} max={100} step={5} value={opacityPct}
@@ -1470,7 +1521,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       )}
 
       {annotating && (
-        <ImageAnnotator src={annotating.src} initial={annotating.initial} onCancel={() => setAnnotating(null)} onSave={handleAnnotatedSave} />
+        <ImageAnnotator src={annotating.src} initial={annotating.initial} title={annotating.isNew ? 'Drawing board' : undefined} onCancel={() => setAnnotating(null)} onSave={handleAnnotatedSave} />
       )}
 
       {pendingImageFile && (
