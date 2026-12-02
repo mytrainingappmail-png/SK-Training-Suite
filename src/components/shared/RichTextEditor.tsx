@@ -24,7 +24,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TextSelection } from '@tiptap/pm/state';
 import { ResizableNodeView } from '@tiptap/core';
-import { attachMoveGrip, stretchableShape } from './imageDrag';
+import { attachMoveGrip, nudgePicture, stretchableShape } from './imageDrag';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { MathNode } from './mathExtension';
 import FormulaModal from './FormulaModal';
@@ -71,6 +71,9 @@ interface RichTextEditorProps {
 // wherever the content is displayed. A shape (a drawn SVG) stretches freely; a photo keeps its proportions.
 const isShapeSrc = (src: unknown) => typeof src === 'string' && src.startsWith('data:image/svg+xml');
 
+/** CSS for "this far from the left", kept inside the page when the screen is narrower than where it was placed. */
+const leftOffset = (x: unknown, width: unknown) => `max(0px, min(${Number(x)}%, calc(100% - ${Number(width) || 40}px)))`;
+
 const AnnotatableImage = ImageExtension.extend({
   addNodeView() {
     return ({ node, getPos, HTMLAttributes, editor }) => {
@@ -86,7 +89,12 @@ const AnnotatableImage = ImageExtension.extend({
         el.style.opacity = Number.isFinite(op) && op > 0 && op < 1 ? String(op) : '';
         el.style.width = n.attrs.width ? `${n.attrs.width}px` : '';
         el.style.height = n.attrs.height ? `${n.attrs.height}px` : '';
-        if (box) box.style.justifyContent = n.attrs.align === 'center' ? 'center' : n.attrs.align === 'right' ? 'flex-end' : '';
+        if (!box) return;
+        box.style.justifyContent = n.attrs.align === 'center' ? 'center' : n.attrs.align === 'right' ? 'flex-end' : '';
+        // free placement: space above, and distance from the left (never pushed off the page on a narrow screen)
+        box.style.marginTop = n.attrs.gap ? `calc(0.5rem + ${n.attrs.gap}px)` : '';
+        const wrap = box.querySelector('[data-resize-wrapper]') as HTMLElement | null;
+        if (wrap) wrap.style.marginLeft = n.attrs.x ? leftOffset(n.attrs.x, n.attrs.width) : '';
       };
       applyLook(node);
       const lockRatio = !isShapeSrc(node.attrs.src);
@@ -117,7 +125,7 @@ const AnnotatableImage = ImageExtension.extend({
       });
       const dom = view.dom;
       box = dom;
-      attachMoveGrip((dom.querySelector('[data-resize-wrapper]') as HTMLElement | null) ?? dom, editor, getPos);
+      attachMoveGrip((dom.querySelector('[data-resize-wrapper]') as HTMLElement | null) ?? dom, el, editor, getPos);
       applyLook(node);
       dom.style.visibility = 'hidden';
       dom.style.pointerEvents = 'none';
@@ -149,6 +157,24 @@ const AnnotatableImage = ImageExtension.extend({
         renderHTML: (attrs: Record<string, unknown>) =>
           attrs.align === 'center' ? { style: 'display:block;margin-left:auto;margin-right:auto' }
             : attrs.align === 'right' ? { style: 'display:block;margin-left:auto;margin-right:0' } : {},
+      },
+      // free placement (set by dragging or the arrow keys): distance from the left as % of the page, and extra space above in pixels
+      x: {
+        default: null,
+        parseHTML: (el: HTMLElement) => {
+          const v = parseFloat(el.getAttribute('data-x') ?? '');
+          return Number.isFinite(v) && v > 0 && v <= 100 ? v : null;
+        },
+        renderHTML: (attrs: Record<string, unknown>) =>
+          attrs.x ? { 'data-x': String(attrs.x), style: `display:block;margin-left:${leftOffset(attrs.x, attrs.width)}` } : {},
+      },
+      gap: {
+        default: null,
+        parseHTML: (el: HTMLElement) => {
+          const v = parseInt(el.getAttribute('data-gap') ?? '', 10);
+          return Number.isFinite(v) && v > 0 && v <= 1200 ? v : null;
+        },
+        renderHTML: (attrs: Record<string, unknown>) => (attrs.gap ? { 'data-gap': String(attrs.gap), style: `display:block;margin-top:${attrs.gap}px` } : {}),
       },
       // keep a resized picture in proportion when the column gets narrower (phones): the browser scales the height by the ratio
       height: {
@@ -587,6 +613,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       // arrives - "\( ... \)", "$$ ... $$", or a bare LaTeX line - turn those parts into real formulas here.
       // formatted paste (bold text + formulas as plain [ ] text): make the formulas real, keep the rest
       transformPastedHTML: (html) => convertMathInHtml(html),
+      // arrow keys move a selected picture / shape a little at a time
+      handleKeyDown: (view, event) => nudgePicture(view, event),
       handlePaste: (view, event) => {
         const cd = event.clipboardData;
         if (!cd) return false;
@@ -1451,7 +1479,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           <div className="space-y-2 border-b border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold">{shape ? '🔷 Shape selected' : '🖼 Picture selected'}</span>
-              <span className="text-indigo-600">— drag the round corner dots{shape ? ' or the side bars to make it bigger, thinner, longer or fatter' : ' to resize it'}; hold “✥ Move” to drag it to another place.</span>
+              <span className="text-indigo-600">— drag the round corner dots{shape ? ' or the side bars to make it bigger, thinner, longer or fatter' : ' to resize it'}; drag it with the mouse (or “✥ Move”) up, down, left or right; the arrow keys nudge it (Shift = bigger steps).</span>
               {!shape && (
                 <button type="button" onClick={openCropper} className={btn}>✂ Crop</button>
               )}
@@ -1484,7 +1512,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
               <div className="flex items-center gap-1.5">
                 <span className="font-semibold">Place</span>
                 {(['left', 'center', 'right'] as const).map((a) => (
-                  <button key={a} type="button" onClick={() => editor.chain().focus().updateAttributes('image', { align: a }).run()} className={align === a ? on : btn}>
+                  <button key={a} type="button" onClick={() => editor.chain().focus().updateAttributes('image', { align: a, x: null }).run()} className={align === a && !img.x ? on : btn}>
                     {a === 'left' ? '⬅ Left' : a === 'center' ? '↔ Centre' : 'Right ➡'}
                   </button>
                 ))}

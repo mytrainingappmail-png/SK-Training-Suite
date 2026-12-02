@@ -1,9 +1,11 @@
-// Moving a picture / shape with the mouse (or a finger), Word style: grab the "Move" grip, drag it to any place between the
-// paragraphs (a line shows where it will land) and to the left, centre or right of the page. Built on pointer events so it works the
-// same with a mouse and on a phone.
+// Moving a picture / shape with the mouse (or a finger), Word style: grab the picture itself (mouse) or its "Move" grip and drag it
+// DOWN, UP, LEFT or RIGHT - it lands exactly where the dashed outline shows. The text stays a normal flowing page (so it still fits a
+// phone): the place is saved as "between which two paragraphs", "how much empty space above" (gap, pixels) and "how far from the left"
+// (x, percent of the page width). The arrow keys nudge a selected picture the same way.
 
 import type { Editor } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
 
 /** A drawn shape is a small inline SVG. Without this attribute it would only grow evenly; with it, it can be made thin, long or fat. */
 export function stretchableShape(src: string): string {
@@ -14,101 +16,190 @@ export function stretchableShape(src: string): string {
   return prefix + encodeURIComponent(svg.replace('<svg ', '<svg preserveAspectRatio="none" '));
 }
 
-interface Drop { pos: number; y: number; left: number; width: number }
+const MAX_GAP = 1200;
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
-/** Where would the picture land if released at this height: before the first top-level block whose middle is below the pointer. */
-function dropAt(editor: Editor, clientY: number): Drop {
-  const view = editor.view;
-  const box = view.dom.getBoundingClientRect();
+/** The writing area of the editor (inside its padding). */
+function column(view: EditorView) {
+  const r = view.dom.getBoundingClientRect();
+  const cs = getComputedStyle(view.dom);
+  const left = r.left + (parseFloat(cs.paddingLeft) || 0);
+  return { left, width: Math.max(1, r.width - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)), top: r.top + (parseFloat(cs.paddingTop) || 0) };
+}
+
+/** Left offset in pixels -> how it is saved: snapped to left / centre / right when close, otherwise a percentage. */
+export function horizontalPlace(leftPx: number, width: number, columnWidth: number): { align: string | null; x: number | null } {
+  const room = Math.max(0, columnWidth - width);
+  const left = clamp(leftPx, 0, room);
+  if (left < 6) return { align: null, x: null };
+  if (room - left < 6) return { align: 'right', x: null };
+  if (Math.abs(left - room / 2) < 8) return { align: 'center', x: null };
+  return { align: null, x: Math.round((left / columnWidth) * 1000) / 10 };
+}
+
+/** Where would the picture go if its top edge were dropped at this height: between which top-level blocks, and how much space above it. */
+function verticalPlace(view: EditorView, from: number, movingHeight: number, top: number): { pos: number; gap: number } {
   let offset = 0;
-  let last = { pos: 0, y: box.top };
-  for (let i = 0; i < view.state.doc.childCount; i += 1) {
+  let prevBottom = column(view).top;
+  // blank lines at the very end do not count - otherwise every move to the bottom would pile up another one
+  let count = view.state.doc.childCount;
+  let tail = view.state.doc.content.size;
+  while (count > 0) {
+    const last = view.state.doc.child(count - 1);
+    if (!isBlankLine(last) && tail - last.nodeSize !== from) break;
+    count -= 1;
+    tail -= last.nodeSize;
+  }
+  for (let i = 0; i < count; i += 1) {
     const node = view.state.doc.child(i);
-    const el = view.nodeDOM(offset) as HTMLElement | null;
-    const r = el?.getBoundingClientRect?.();
-    if (r && r.height >= 0) {
-      if (clientY < r.top + r.height / 2) return { pos: offset, y: r.top - 2, left: box.left, width: box.width };
-      last = { pos: offset + node.nodeSize, y: r.bottom + 2 };
+    if (offset !== from) {
+      const el = view.nodeDOM(offset) as HTMLElement | null;
+      const r = el?.getBoundingClientRect?.();
+      if (r) {
+        const shift = offset > from ? movingHeight : 0;   // the blocks after it will move up once it is lifted out
+        const blockTop = r.top - shift;
+        if (top < blockTop + r.height / 2) return { pos: offset, gap: gapFrom(top, prevBottom) };
+        prevBottom = r.bottom - shift;
+      }
     }
     offset += node.nodeSize;
   }
-  return { ...last, left: box.left, width: box.width };
+  return { pos: offset, gap: gapFrom(top, prevBottom) };
 }
 
-export function attachMoveGrip(host: HTMLElement, editor: Editor, getPos: () => number | undefined) {
+const isBlankLine = (n: { type: { name: string }; content: { size: number } }) => n.type.name === 'paragraph' && n.content.size === 0;
+
+/** Keeps at most one blank line at the very end. */
+function trimBlankTail(tr: import('@tiptap/pm/state').Transaction) {
+  while (tr.doc.childCount > 1) {
+    const last = tr.doc.child(tr.doc.childCount - 1);
+    const before = tr.doc.child(tr.doc.childCount - 2);
+    if (!isBlankLine(last) || !isBlankLine(before)) break;
+    tr.delete(tr.doc.content.size - last.nodeSize, tr.doc.content.size);
+  }
+}
+
+function gapFrom(top: number, prevBottom: number): number {
+  const gap = Math.round(top - prevBottom - 8);
+  return gap < 6 ? 0 : Math.min(MAX_GAP, gap);
+}
+
+export function attachMoveGrip(host: HTMLElement, picture: HTMLImageElement, editor: Editor, getPos: () => number | undefined) {
   const grip = document.createElement('button');
   grip.type = 'button';
   grip.setAttribute('data-move-grip', '');
   grip.setAttribute('contenteditable', 'false');
-  grip.title = 'Hold and drag to move it';
+  grip.title = 'Hold and drag to move it anywhere';
   grip.textContent = '✥ Move';
   host.appendChild(grip);
 
-  grip.addEventListener('pointerdown', (down) => {
-    if (!editor.isEditable) return;
+  const begin = (down: PointerEvent) => {
+    if (!editor.isEditable || down.button !== 0) return;
     down.preventDefault();
     down.stopPropagation();
     const start = getPos();
     if (start === undefined) return;
     editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, start)));
+    editor.view.focus();
 
-    const line = document.createElement('div');
-    line.style.cssText = 'position:fixed;height:4px;border-radius:2px;background:#4F46E5;pointer-events:none;z-index:9999;display:none';
-    document.body.appendChild(line);
+    const rect = picture.getBoundingClientRect();
+    const container = (host.closest('[data-resize-container]') as HTMLElement | null) ?? host;
+    const cs = getComputedStyle(container);
+    const movingHeight = container.getBoundingClientRect().height + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
+    const grabX = down.clientX - rect.left;
+    const grabY = down.clientY - rect.top;
+
+    const ghost = document.createElement('div');
+    ghost.style.cssText = 'position:fixed;border:2px dashed #4F46E5;background:rgba(79,70,229,0.08);border-radius:6px;pointer-events:none;z-index:9999;display:none';
+    ghost.style.width = `${rect.width}px`;
+    ghost.style.height = `${rect.height}px`;
+    document.body.appendChild(ghost);
     const scroller = editor.view.dom.closest('.overflow-y-auto') as HTMLElement | null;
     let moved = false;
 
+    const target = (e: PointerEvent) => {
+      const col = column(editor.view);
+      const left = clamp(e.clientX - grabX - col.left, 0, Math.max(0, col.width - rect.width));
+      return { col, left, top: e.clientY - grabY };
+    };
     const onMove = (e: PointerEvent) => {
-      if (!moved && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 5) return;
+      if (!moved && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 4) return;
       moved = true;
       if (scroller) {
         const r = scroller.getBoundingClientRect();
-        if (e.clientY < r.top + 40) scroller.scrollTop -= 14;
-        else if (e.clientY > r.bottom - 40) scroller.scrollTop += 14;
+        if (e.clientY < r.top + 30) scroller.scrollTop -= 12;
+        else if (e.clientY > r.bottom - 30) scroller.scrollTop += 12;
       }
-      const d = dropAt(editor, e.clientY);
-      const third = (e.clientX - d.left) / d.width;
-      const segment = third < 0.34 ? 0 : third > 0.66 ? 2 : 1;
-      line.style.display = 'block';
-      line.style.top = `${d.y}px`;
-      line.style.left = `${d.left + (d.width / 3) * segment}px`;
-      line.style.width = `${d.width / 3}px`;
+      const t = target(e);
+      ghost.style.display = 'block';
+      ghost.style.left = `${t.col.left + t.left}px`;
+      ghost.style.top = `${t.top}px`;
     };
-
-    const onUp = (e: PointerEvent) => {
+    const stop = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onCancel);
-      line.remove();
+      window.removeEventListener('pointercancel', stop);
+      ghost.remove();
+    };
+    const onUp = (e: PointerEvent) => {
+      stop();
       if (!moved) return;
       const from = getPos();
       if (from === undefined) return;
       const node = editor.state.doc.nodeAt(from);
       if (!node) return;
-      const d = dropAt(editor, e.clientY);
-      const third = (e.clientX - d.left) / d.width;
-      const align = third < 0.34 ? null : third > 0.66 ? 'right' : 'center';
-      const moving = node.type.create({ ...node.attrs, align }, node.content, node.marks);
+      const t = target(e);
+      const v = verticalPlace(editor.view, from, movingHeight, t.top);
+      const h = horizontalPlace(t.left, rect.width, t.col.width);
+      const attrs = { ...node.attrs, ...h, gap: v.gap || null, width: node.attrs.width ?? Math.round(rect.width), height: node.attrs.height ?? Math.round(rect.height) };
       const tr = editor.state.tr;
-      if (d.pos >= from && d.pos <= from + node.nodeSize) {
-        tr.setNodeMarkup(from, undefined, moving.attrs);   // released on its own place: only left / centre / right changes
+      if (v.pos === from || v.pos === from + node.nodeSize) {
+        tr.setNodeMarkup(from, undefined, attrs);
         tr.setSelection(NodeSelection.create(tr.doc, from));
       } else {
         tr.delete(from, from + node.nodeSize);
-        const to = tr.mapping.map(d.pos);
-        tr.insert(to, moving);
+        const to = tr.mapping.map(v.pos);
+        tr.insert(to, node.type.create(attrs, node.content, node.marks));
+        trimBlankTail(tr);
         tr.setSelection(NodeSelection.create(tr.doc, to));
       }
-      editor.view.dispatch(tr.scrollIntoView());
-    };
-    const onCancel = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onCancel);
-      line.remove();
+      editor.view.dispatch(tr);
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onCancel);
-  });
+    window.addEventListener('pointercancel', stop);
+  };
+
+  grip.addEventListener('pointerdown', begin);
+  // with a mouse the picture itself can be dragged too, like in Word (on a phone the finger keeps scrolling; use the grip there)
+  picture.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') begin(e); });
+}
+
+/** Arrow keys on a selected picture / shape nudge it: left / right along the page, up / down more or less space above (Shift = bigger steps). */
+export function nudgePicture(view: EditorView, event: KeyboardEvent): boolean {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return false;
+  const sel = view.state.selection;
+  if (!(sel instanceof NodeSelection) || sel.node.type.name !== 'image') return false;
+  const dom = view.nodeDOM(sel.from) as HTMLElement | null;
+  const img = dom instanceof HTMLImageElement ? dom : dom?.querySelector('img');
+  if (!img) return false;
+  const step = event.shiftKey ? 30 : 5;
+  const col = column(view);
+  const rect = img.getBoundingClientRect();
+  const attrs: Record<string, unknown> = { ...sel.node.attrs, width: sel.node.attrs.width ?? Math.round(rect.width), height: sel.node.attrs.height ?? Math.round(rect.height) };
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    const left = rect.left - col.left + (event.key === 'ArrowRight' ? step : -step);
+    const room = Math.max(0, col.width - rect.width);
+    const v = clamp(left, 0, room);
+    attrs.align = v >= room && room > 0 ? 'right' : null;
+    attrs.x = v <= 0 || attrs.align ? null : Math.round((v / col.width) * 1000) / 10;
+  } else {
+    const gap = clamp((Number(sel.node.attrs.gap) || 0) + (event.key === 'ArrowDown' ? step : -step), 0, MAX_GAP);
+    attrs.gap = gap || null;
+  }
+  const tr = view.state.tr.setNodeMarkup(sel.from, undefined, attrs);
+  tr.setSelection(NodeSelection.create(tr.doc, sel.from));
+  view.dispatch(tr);
+  event.preventDefault();
+  return true;
 }
