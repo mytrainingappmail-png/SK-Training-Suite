@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { getCurrentQuizAdmin, canEditQuizContent } from "../../services/quiz/quizAdminSession";
 import { getSurveySettings, saveSurveySettings } from "../../repositories/survey/surveyRepository";
 import type { SurveySettings } from "../../types/survey";
-import { OwnerLockBadge } from "../../components/shared/OwnerLocked";
+import { SettingsLockNotice } from "../../components/shared/OwnerLocked";
+import { supabaseQuiz } from "../../lib/supabaseQuiz";
 
 export default function SurveySettingsPage() {
   const me = getCurrentQuizAdmin();
@@ -62,6 +63,8 @@ export default function SurveySettingsPage() {
         {!canEdit && <p className="text-xs text-amber-400 mt-1">👁 View only — you don't have permission to change these settings.</p>}
       </div>
 
+      <SettingsLockNotice companyId={me?.company_id} client={supabaseQuiz} />
+
       <fieldset disabled={!canEdit} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-5">
         <h2 className="font-semibold text-white">🎨 Option Appearance</h2>
 
@@ -107,12 +110,11 @@ export default function SurveySettingsPage() {
         </div>
 
         <div>
-          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">⏱ Live Session Duration <OwnerLockBadge className="ml-2 normal-case" /></div>
+          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">⏱ Live Session Duration</div>
           <p className="text-xs text-slate-500 mb-2">The quick-pick buttons shown when you start a live session (minutes, comma-separated) — the host can still type any other value there.</p>
           <div className="flex flex-wrap items-center gap-3">
             <input
-              disabled
-              className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-sm text-white w-56 opacity-60"
+              className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-sm text-white w-56"
               value={settings.duration_presets.join(", ")}
               onChange={(e) =>
                 setSettings({
@@ -128,7 +130,6 @@ export default function SurveySettingsPage() {
             <label className="flex items-center gap-2 text-xs text-slate-300">
               Default
               <input
-                disabled
                 type="number"
                 min={1}
                 max={1440}

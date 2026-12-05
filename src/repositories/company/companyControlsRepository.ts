@@ -30,3 +30,10 @@ export async function setSettingForAllCompanies(table: string, column: string, v
   if (error) throw new Error(error.message);
   return Number(data ?? 0);
 }
+
+/** The owner locks (or frees) one company's feature settings. A locked company can see them but only the owner can change them. */
+export async function setCompanySettingsLock(companyId: string, locked: boolean): Promise<void> {
+  const { data, error } = await supabase.from("companies").update({ settings_locked: locked }).eq("id", companyId).select("id");
+  if (error) throw new Error(error.message);
+  if (!data || data.length === 0) throw new Error("The lock could not be saved.");
+}

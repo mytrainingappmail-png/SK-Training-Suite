@@ -20,7 +20,8 @@ import QuizBackgroundCard from "../../components/quiz/QuizBackgroundCard";
 import QuizLiveTopCard from "../../components/quiz/QuizLiveTopCard";
 import QuizPaperCard from "../../components/quiz/QuizPaperCard";
 import type { QuizSettings, OptionColor, CertTemplate, CertTemplateDraft, CertPhotoFrame, Quiz } from "../../types/quiz";
-import { OwnerLockBadge } from "../../components/shared/OwnerLocked";
+import { SettingsLockNotice } from "../../components/shared/OwnerLocked";
+import { supabaseQuiz } from "../../lib/supabaseQuiz";
 
 const OPTION_LABELS = ["A", "B", "C", "D"];
 const CERT_TEMPLATES = Object.keys(CERT_TEMPLATE_LABELS) as CertTemplate[];
@@ -368,6 +369,8 @@ export default function QuizSettingsPage() {
         )}
       </div>
 
+      <SettingsLockNotice companyId={me?.company_id} client={supabaseQuiz} />
+
       <QuizLocationsCard />
 
       {/* Appearance */}
@@ -428,10 +431,9 @@ export default function QuizSettingsPage() {
           <input
             type="checkbox"
             checked={settings.sound_enabled}
-            disabled
             onChange={(e) => setSettings({ ...settings, sound_enabled: e.target.checked })}
           />
-          🔊 Sound effects (question pops, timer ticks, correct/wrong tones) <OwnerLockBadge />
+          🔊 Sound effects (question pops, timer ticks, correct/wrong tones)
         </label>
 
         <label className="flex items-start gap-2 text-sm text-slate-300">
@@ -439,11 +441,10 @@ export default function QuizSettingsPage() {
             type="checkbox"
             className="mt-0.5"
             checked={settings.quiz_reveal_answers ?? true}
-            disabled
             onChange={(e) => setSettings({ ...settings, quiz_reveal_answers: e.target.checked })}
           />
           <span>
-            🎯 Tell players right / wrong the moment they answer (Live Quiz) <OwnerLockBadge />
+            🎯 Tell players right / wrong the moment they answer (Live Quiz)
             <span className="block text-xs text-slate-500 mt-0.5">
               This is the default for every Live Quiz. Turn it off to keep answers hidden until the results. Any single quiz or exam can override it in its own settings
               (Exams also have their own default on the Exams page).
@@ -456,11 +457,10 @@ export default function QuizSettingsPage() {
             type="checkbox"
             className="mt-0.5"
             checked={settings.quiz_allow_early_next ?? false}
-            disabled
             onChange={(e) => setSettings({ ...settings, quiz_allow_early_next: e.target.checked })}
           />
           <span>
-            ⏩ Let players move ahead when they finish early (Live Quiz) <OwnerLockBadge />
+            ⏩ Let players move ahead when they finish early (Live Quiz)
             <span className="block text-xs text-slate-500 mt-0.5">
               After answering, a player can press “Next question” instead of waiting for the host. Your host screen, timer, leaderboard and results work exactly as before.
               This is the default for every Live Quiz; any single quiz can override it in its own settings. Off to begin with.
@@ -663,7 +663,7 @@ export default function QuizSettingsPage() {
         </div>
 
         <div>
-          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">Who gets a certificate <OwnerLockBadge className="ml-2 normal-case" /></div>
+          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">Who gets a certificate</div>
           <p className="text-xs text-slate-500 mb-2">Make it a competition, or hand one to everyone who passes.</p>
           <div className="flex flex-wrap items-center gap-2">
             {(
@@ -676,7 +676,6 @@ export default function QuizSettingsPage() {
             ).map((opt) => (
               <button
                 key={opt.value}
-                disabled
                 onClick={() => setSettings({ ...settings, cert_eligibility: opt.value })}
                 className={`text-sm font-semibold rounded-lg px-3 py-2 border-2 transition-colors ${
                   settings.cert_eligibility === opt.value
@@ -689,7 +688,7 @@ export default function QuizSettingsPage() {
             ))}
             <button
               onClick={handleSaveEligibility}
-              disabled
+              disabled={eligibilitySaving}
               className="text-xs font-semibold text-slate-300 border border-slate-700 hover:bg-slate-800 disabled:opacity-50 rounded-lg px-3 py-2"
             >
               💾 {eligibilitySaving ? "Saving…" : "Save"}
@@ -1386,14 +1385,13 @@ export default function QuizSettingsPage() {
         </div>
 
         <div className="pt-2 border-t border-slate-800">
-          <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1">Result Screen Auto-Close (minutes) <OwnerLockBadge className="ml-2 normal-case" /></label>
+          <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1">Result Screen Auto-Close (minutes)</label>
           <p className="text-[11px] text-slate-500 mb-1.5">After a trainee sees their result/certificate, the screen auto-returns to Join Quiz after this long.</p>
           <input
             type="number"
             min={1}
             max={60}
-            disabled
-            className="w-24 rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-sm text-white outline-none focus:border-violet-500 opacity-60"
+            className="w-24 rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-sm text-white outline-none focus:border-violet-500"
             value={settings.result_close_minutes}
             onChange={(e) => setSettings({ ...settings, result_close_minutes: Math.max(1, parseInt(e.target.value, 10) || 5) })}
           />

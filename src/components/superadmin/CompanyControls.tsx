@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { loadCompanies } from "../../services/company/companyService";
-import { getCompanySettings, setCompanySetting, setSettingForAllCompanies, type ControlColumn, type ControlTable } from "../../repositories/company/companyControlsRepository";
+import { getCompanySettings, setCompanySetting, setSettingForAllCompanies, setCompanySettingsLock, type ControlColumn, type ControlTable } from "../../repositories/company/companyControlsRepository";
 import type { Company } from "../../types/company";
 import { labelOf, rulesFor } from "../../utils/settingsRules";
 
@@ -131,12 +131,20 @@ function CompanyControls() {
 
   const company = companies.find((c) => c.id === companyId);
 
+  async function toggleLock(locked: boolean) {
+    setError("");
+    try {
+      await setCompanySettingsLock(companyId, locked);
+      setCompanies((prev) => prev.map((c) => (c.id === companyId ? { ...c, settings_locked: locked } : c)));
+    } catch (e) { setError(e instanceof Error ? e.message : "The lock could not be saved."); }
+  }
+
   return (
     <div className="space-y-5 p-3 sm:p-5 lg:p-8">
       <div className="rounded-2xl bg-slate-900 p-5 text-white shadow-lg">
         <h2 className="text-lg font-bold">🎛️ Company Controls</h2>
         <p className="mt-1 text-sm text-slate-300">
-          Only you decide how each feature behaves for a company. A company itself can change only its own content and look (names, logos, wording, colours, music files) — never a feature rule.
+          A company changes its own day-to-day settings itself. Here you can change any company's settings, set the standard for new companies, and lock a company so that only you can change them.
         </p>
       </div>
 
@@ -148,7 +156,8 @@ function CompanyControls() {
             <ul className="list-disc space-y-1 pl-5 text-[13px] text-slate-300">
               <li>The software itself: every feature, upgrade and new feature</li>
               <li>Plans, licences, payments and which modules each company has</li>
-              <li>How every feature behaves for each company (this screen)</li>
+              <li>Any company's settings, and a lock so that only you can change them (this screen)</li>
+              <li>Limits that cost the platform: AI practice tries per day, number of backups kept</li>
               <li>Master market data, themes, menus, legal documents, help articles, shop, website</li>
               <li>Creating and suspending companies; seeing every change in the audit log</li>
             </ul>
@@ -160,7 +169,8 @@ function CompanyControls() {
               <li>Its own people: employees, branches, departments, roles and who has which role</li>
               <li>Its own data: attendance, progress, results, certificates, Calling App leads</li>
               <li>Its own look and wording: name, logo, colours, messages, music, backgrounds</li>
-              <li>Nothing about how a feature works, what plan it is on, or the software</li>
+              <li>Its day-to-day settings: answer paper, live ranks, join mode, targets, induction rules (unless you lock them)</li>
+              <li>Nothing about its plan, its modules or the software itself</li>
             </ul>
           </div>
         </div>
@@ -177,6 +187,16 @@ function CompanyControls() {
           ? <span className="text-xs text-slate-500">Changes save at once and become the starting settings of every company created from now on. Companies that already exist are not changed (use "All companies" on a setting for that).</span>
           : company && <span className="text-xs text-slate-500">Changes save at once and apply to this company straight away.</span>}
       </div>
+
+      {company && !isTemplate && !company.is_platform_operator && (
+        <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 ${company.settings_locked ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-white"}`}>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900">{company.settings_locked ? "🔒 Locked: only you can change this company's settings" : "This company changes its own day-to-day settings"}</div>
+            <p className="text-xs text-slate-500">Lock it when a company must not change how its quizzes, tests or tracking work. Names, logos, wording and colours always stay theirs.</p>
+          </div>
+          <Toggle on={company.settings_locked === true} onChange={() => void toggleLock(!company.settings_locked)} />
+        </div>
+      )}
 
       {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
       {loading && <div className="h-40 animate-pulse rounded-2xl bg-slate-200" />}

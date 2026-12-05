@@ -10,7 +10,7 @@ import {
 } from '../../../services/backup/backupService';
 import type { BackupRow, BackupSettings, RestoreResult } from '../../../services/backup/backupService';
 import PictureOptimiser from './PictureOptimiser';
-import { OwnerLockBadge } from "../../shared/OwnerLocked";
+import { OwnerLockBadge, SettingsLockNotice } from "../../shared/OwnerLocked";
 
 const KIND_LABEL: Record<BackupRow['kind'], { label: string; cls: string }> = {
   manual: { label: 'Manual', cls: 'bg-indigo-50 text-indigo-700' },
@@ -126,6 +126,7 @@ export default function BackupManager() {
       </div>
 
       {error && <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
+      <SettingsLockNotice companyId={settings?.company_id} />
 
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
@@ -150,8 +151,8 @@ export default function BackupManager() {
           {settings && (
             <div className="mt-4 space-y-4">
               <label className="flex items-start gap-3 text-sm text-slate-800">
-                <input type="checkbox" disabled className="mt-1 h-4 w-4" checked={settings.weekly_enabled} onChange={(e) => setSettings({ ...settings, weekly_enabled: e.target.checked })} />
-                <span><b>Make a backup every week</b> <OwnerLockBadge className="ml-1" /><br /><span className="text-xs text-slate-500">{settings.last_weekly_at ? `Last automatic backup: ${fmtDate(settings.last_weekly_at)}` : 'No automatic backup has run yet.'}</span></span>
+                <input type="checkbox" className="mt-1 h-4 w-4" checked={settings.weekly_enabled} onChange={(e) => setSettings({ ...settings, weekly_enabled: e.target.checked })} />
+                <span><b>Make a backup every week</b><br /><span className="text-xs text-slate-500">{settings.last_weekly_at ? `Last automatic backup: ${fmtDate(settings.last_weekly_at)}` : 'No automatic backup has run yet.'}</span></span>
               </label>
               <label className="block text-xs font-semibold text-slate-600">Keep the latest <OwnerLockBadge className="ml-1" />
                 <select disabled value={settings.keep_count} onChange={(e) => setSettings({ ...settings, keep_count: Number(e.target.value) })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">

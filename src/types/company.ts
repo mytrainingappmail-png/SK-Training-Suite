@@ -56,6 +56,8 @@ export interface Company {
   // Optional, paid add-on — only the platform operator can toggle this
   // (see companies_update_platform_operator RLS policy).
   market_analytics_enabled: boolean;
+  /** Set by the platform owner: the company can see its feature settings but not change them. */
+  settings_locked?: boolean;
 
   // Optional, paid add-on — the Live Quiz module (its own isolated
   // schema/auth, opens in a new tab). Same platform-operator-only toggle

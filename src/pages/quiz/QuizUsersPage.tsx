@@ -15,7 +15,6 @@ import {
 } from "../../repositories/quiz/quizRosterRepository";
 import { getSettings, saveSettings } from "../../repositories/quiz/quizSettingsRepository";
 import type { QuizAdmin, QuizRosterEntry, QuizJoinMode, QuizAdminRole, QuizPermissionLevel } from "../../types/quiz";
-import { OwnerLockBadge } from "../../components/shared/OwnerLocked";
 
 function EyeIcon({ open }: { open: boolean }) {
   return open ? (
@@ -333,16 +332,14 @@ export default function QuizUsersPage() {
             <p className="text-xs text-slate-500 mt-0.5">Registered employees who can join quizzes</p>
           </div>
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-slate-400">Join Mode:</span> <OwnerLockBadge />
+            <span className="text-slate-400">Join Mode:</span>
             <button
-              disabled
               onClick={() => handleJoinModeChange("strict")}
               className={`px-3 py-1.5 rounded-lg font-semibold ${joinMode === "strict" ? "bg-violet-600 text-white" : "text-slate-400 border border-slate-700"}`}
             >
               🔒 Strict
             </button>
             <button
-              disabled
               onClick={() => handleJoinModeChange("open")}
               className={`px-3 py-1.5 rounded-lg font-semibold ${joinMode === "open" ? "bg-amber-400 text-amber-950" : "text-slate-400 border border-slate-700"}`}
             >

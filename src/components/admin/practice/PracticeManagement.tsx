@@ -10,7 +10,7 @@ import {
   listCompanyAttempts, deleteAttempt, STARTER_CRITERIA, DEFAULT_PRACTICE_SETTINGS,
 } from "../../../repositories/practice/practiceRepository";
 import type { PracticeScenario, PracticeAttempt, PracticeSettings, PracticeCriterion, ScenarioForm } from "../../../repositories/practice/practiceRepository";
-import { OwnerLockBadge } from "../../shared/OwnerLocked";
+import { OwnerLockBadge, SettingsLockNotice } from "../../shared/OwnerLocked";
 
 const INPUT = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-400/30";
 
@@ -160,9 +160,10 @@ export default function PracticeManagement() {
 
       <section className="space-y-3 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
         <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500">Switch</h3>
+        <SettingsLockNotice companyId={user?.companyId} />
         <label className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-          <input type="checkbox" disabled checked={settings.enabled} onChange={(e) => setSettings({ ...settings, enabled: e.target.checked })} className="h-4 w-4" />
-          AI Practice is ON for my employees <OwnerLockBadge />
+          <input type="checkbox" checked={settings.enabled} onChange={(e) => setSettings({ ...settings, enabled: e.target.checked })} className="h-4 w-4" />
+          AI Practice is ON for my employees
         </label>
         <label className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
           Tries per person per day <OwnerLockBadge />

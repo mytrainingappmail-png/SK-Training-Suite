@@ -16,7 +16,6 @@ import type { ExamSession } from "../../types/exam";
 import { useQuizLocation, matchesQuizLocation, locationName } from "../../services/quiz/quizLocationStore";
 import QuizDownloadMenu from "../../components/quiz/QuizDownloadMenu";
 import { loadExportQuiz } from "../../services/quiz/quizExportService";
-import { OwnerLockBadge } from "../../components/shared/OwnerLocked";
 
 type StartMode = "now" | "in" | "at";
 
@@ -236,13 +235,13 @@ export default function ExamListPage() {
       />
 
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
-        <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide">🎯 Instant Answer Feedback <OwnerLockBadge className="ml-2 normal-case" /></div>
+        <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide">🎯 Instant Answer Feedback</div>
         <p className="text-xs text-slate-500">Colors a trainee's answer green/red the moment they lock it in (mcq, true/false, and each hotspot tap) — never the running score or marks. This is the default for every exam you start; any single exam can override it in its own settings (Edit exam → “Tell candidates right / wrong while they answer”). Hidden answers are never sent to the phone.</p>
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <label className="flex items-center gap-2 text-sm text-slate-200">
             <input
               type="checkbox"
-              disabled
+              disabled={!canEdit}
               checked={revealAnswers}
               onChange={(e) => setRevealAnswers(e.target.checked)}
               className="h-4 w-4"
@@ -254,7 +253,7 @@ export default function ExamListPage() {
               <label className="flex items-center gap-2 text-xs text-slate-400">
                 Hotspot label stays
                 <input
-                  disabled
+                  disabled={!canEdit}
                   type="number"
                   min={0}
                   max={60}
@@ -265,7 +264,7 @@ export default function ExamListPage() {
                 sec (0 = until next tap)
               </label>
               <select
-                disabled
+                disabled={!canEdit}
                 className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-sm text-white outline-none focus:border-violet-500 disabled:opacity-50"
                 value={feedbackSize}
                 onChange={(e) => setFeedbackSize(e.target.value as HotspotFeedbackSize)}
@@ -276,10 +275,10 @@ export default function ExamListPage() {
               </select>
             </>
           )}
-          {(
+          {canEdit && (
             <button
               onClick={handleSaveReveal}
-              disabled
+              disabled={revealSaving}
               className="text-sm font-semibold bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white rounded-lg px-4 py-2"
             >
               💾 {revealSaving ? "Saving…" : "Save"}

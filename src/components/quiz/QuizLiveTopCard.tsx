@@ -2,9 +2,8 @@
 // never points). Everything about it is the trainer's choice. A single quiz can follow this, switch it on or off (in its own settings).
 
 import { useEffect, useState } from "react";
-import { getCurrentQuizAdmin } from "../../services/quiz/quizAdminSession";
-import { OwnerLockBadge, OwnerLockHelp } from "../shared/OwnerLocked";
-import { getSettings } from "../../repositories/quiz/quizSettingsRepository";
+import { getCurrentQuizAdmin, canEditQuizContent } from "../../services/quiz/quizAdminSession";
+import { getSettings, saveSettings } from "../../repositories/quiz/quizSettingsRepository";
 import {
   LIVE_TOP_COUNT_MAX,
   LIVE_TOP_COUNT_MIN,
@@ -20,6 +19,7 @@ const NAME_STYLES: { value: LiveTopNameStyle; label: string; sample: string }[] 
 
 export default function QuizLiveTopCard() {
   const admin = getCurrentQuizAdmin();
+  const canEdit = canEditQuizContent();
   const [loaded, setLoaded] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [count, setCount] = useState(5);
@@ -28,6 +28,8 @@ export default function QuizLiveTopCard() {
   const [refresh, setRefresh] = useState(5);
   const [hostPercent, setHostPercent] = useState(true);
   const [boardPercent, setBoardPercent] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -50,14 +52,38 @@ export default function QuizLiveTopCard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  async function handleSave() {
+    if (!admin) return;
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await saveSettings(admin.company_id, {
+        live_top_enabled: enabled,
+        live_top_count: count,
+        live_top_show_me: showMe,
+        live_top_name_style: nameStyle,
+        live_top_refresh_seconds: refresh,
+        leaderboard_show_percent: hostPercent,
+        live_top_show_percent: boardPercent,
+      });
+      setMessage("Saved. It applies to Live Quizzes from now on (a quiz that is already running picks it up on the next refresh).");
+      setTimeout(() => setMessage(""), 5000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   if (!loaded) return null;
 
   const clampInt = (v: string, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(Number(v) || lo)));
 
   return (
-    <fieldset disabled className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+    <fieldset disabled={!canEdit} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
       <div>
-        <h2 className="font-semibold text-white">🏆 Live Top Ranks on the Trainee's Screen <OwnerLockBadge className="ml-2 align-middle" /></h2>
+        <h2 className="font-semibold text-white">🏆 Live Top Ranks on the Trainee's Screen</h2>
         <p className="text-xs text-slate-500 mt-0.5">
           While a Live Quiz runs, each trainee sees who is leading - names and places only, never points or marks - and it changes live as answers come in. It creates competition.
           This is the default for every Live Quiz; any single quiz can switch it on or off in its own settings.
@@ -141,7 +167,15 @@ export default function QuizLiveTopCard() {
       </div>
 
       {error && <div className="text-sm text-red-300">{error}</div>}
-      <OwnerLockHelp where="Live Quiz & Exam" />
+      {message && <div className="text-sm text-emerald-300">{message}</div>}
+      <button
+        type="button"
+        onClick={() => void handleSave()}
+        disabled={saving}
+        className="rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white font-semibold text-sm px-4 py-2"
+      >
+        💾 {saving ? "Saving…" : "Save Live Ranks"}
+      </button>
     </fieldset>
   );
 }
