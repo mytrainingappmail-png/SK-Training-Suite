@@ -95,7 +95,7 @@ export default function QuizLiveTopCard() {
         <span>
           Show a running percentage on the host's leaderboard
           <span className="block text-xs text-slate-500 mt-0.5">
-            Next to every player: how much of what they have answered so far is right (right answers ÷ answers given). It changes with every right or wrong answer.
+            Next to every player: their percentage by marks - marks earned out of the marks of the questions answered so far (a 2-mark question counts double), the same way the result is calculated. It changes with every answer.
           </span>
         </span>
       </label>

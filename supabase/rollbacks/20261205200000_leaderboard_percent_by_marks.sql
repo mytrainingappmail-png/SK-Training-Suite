@@ -1,0 +1,1 @@
+-- Undo 20261205200000: re-run get_quiz_live_admin from 20261013110000_quiz_live_control.sql (drop the function first) and get_quiz_live_top from 20261126120000_leaderboard_percent.sql.

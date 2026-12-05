@@ -280,6 +280,9 @@ export interface QuizLiveRow {
   wrong_count: number;
   stopped_at: string | null;
   stop_reason: string | null;
+  /** Marks earned so far, and the marks of the questions answered so far (the leaderboard percentage). */
+  marks_got?: number;
+  marks_answered?: number;
 }
 
 export interface QuizAnswer {
@@ -472,7 +475,7 @@ export interface QuizSettings {
   paper_release_mode: PaperMode;
   /** Minutes the paper stays open after the trainer releases it (null = until the trainer hides it). */
   paper_default_minutes: number | null;
-  /** The host's leaderboard shows each player's running percentage (right answers / answers given so far). */
+  /** The host's leaderboard shows each player's running percentage (by marks: earned / marks of the questions answered so far). */
   leaderboard_show_percent: boolean;
   /** The trainee's own top-ranks board also shows that percentage (off to begin with). */
   live_top_show_percent: boolean;
