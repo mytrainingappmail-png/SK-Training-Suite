@@ -14,6 +14,15 @@ export function OwnerLockBadge({ className = "" }: { className?: string }) {
   );
 }
 
+/** For a whole locked card: says plainly why nothing can be changed here and where it is changed (so it does not look broken). */
+export function OwnerLockHelp({ where }: { where: string }) {
+  return (
+    <p className="rounded-lg border border-amber-300/40 bg-amber-400/10 px-3 py-2.5 text-xs leading-relaxed text-amber-200">
+      🔒 This is locked here, so nothing can be changed on this screen. Only the platform owner can change it: log in as the owner → Admin → <b>Company Controls</b> → choose this company → <b>{where}</b>.
+    </p>
+  );
+}
+
 export default function OwnerLocked({ children, className = "", badge = true }: { children: ReactNode; className?: string; badge?: boolean }) {
   return (
     <fieldset disabled className={`m-0 min-w-0 border-0 p-0 ${className}`}>

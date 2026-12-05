@@ -3,8 +3,8 @@
 
 import { useEffect, useState } from "react";
 import { getCurrentQuizAdmin } from "../../services/quiz/quizAdminSession";
-import { OwnerLockBadge } from "../shared/OwnerLocked";
-import { getSettings, saveSettings } from "../../repositories/quiz/quizSettingsRepository";
+import { OwnerLockBadge, OwnerLockHelp } from "../shared/OwnerLocked";
+import { getSettings } from "../../repositories/quiz/quizSettingsRepository";
 import {
   LIVE_TOP_COUNT_MAX,
   LIVE_TOP_COUNT_MIN,
@@ -28,8 +28,6 @@ export default function QuizLiveTopCard() {
   const [refresh, setRefresh] = useState(5);
   const [hostPercent, setHostPercent] = useState(true);
   const [boardPercent, setBoardPercent] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -51,30 +49,6 @@ export default function QuizLiveTopCard() {
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  async function handleSave() {
-    if (!admin) return;
-    setSaving(true);
-    setError("");
-    setMessage("");
-    try {
-      await saveSettings(admin.company_id, {
-        live_top_enabled: enabled,
-        live_top_count: count,
-        live_top_show_me: showMe,
-        live_top_name_style: nameStyle,
-        live_top_refresh_seconds: refresh,
-        leaderboard_show_percent: hostPercent,
-        live_top_show_percent: boardPercent,
-      });
-      setMessage("Saved. It applies to Live Quizzes from now on (a quiz that is already running picks it up on the next refresh).");
-      setTimeout(() => setMessage(""), 5000);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save.");
-    } finally {
-      setSaving(false);
-    }
-  }
 
   if (!loaded) return null;
 
@@ -167,15 +141,7 @@ export default function QuizLiveTopCard() {
       </div>
 
       {error && <div className="text-sm text-red-300">{error}</div>}
-      {message && <div className="text-sm text-emerald-300">{message}</div>}
-      <button
-        type="button"
-        onClick={() => void handleSave()}
-        disabled={saving}
-        className="rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white font-semibold text-sm px-4 py-2"
-      >
-        💾 {saving ? "Saving…" : "Save Live Ranks"}
-      </button>
+      <OwnerLockHelp where="Live Quiz & Exam" />
     </fieldset>
   );
 }
