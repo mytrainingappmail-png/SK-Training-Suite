@@ -42,6 +42,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { loadCourses } from '../../../services/course/courseService';
 import { loadModules, createModule, saveModule, removeModule, convertModuleToCourse } from '../../../services/module/moduleService';
 import DayModuleLinksBar from '../../shared/DayModuleLinksBar';
+import CoursePlayerPreview from '../../../modules/courses/CoursePlayerPreview';
 import CopyDayModuleModal from '../../shared/CopyDayModuleModal';
 import { syncCourseDayCopiesAuto } from '../../../services/induction/inductionCourseCopyService';
 import {
@@ -2238,6 +2239,8 @@ function CourseBuilder({ initialCourseId }: { initialCourseId?: string }) {
   const [convertModuleTarget, setConvertModuleTarget] = useState<Module | null>(null);
   // a Module being copied to Induction as a Day
   const [copyToInductionModule, setCopyToInductionModule] = useState<Module | null>(null);
+  // "Preview as employee": the whole course, or one module, drawn with the employee's own screens (nothing is saved)
+  const [employeePreview, setEmployeePreview] = useState<{ moduleId?: string; title: string } | null>(null);
   const [convertingModule, setConvertingModule] = useState(false);
 
   const [editingPageId, setEditingPageId] = useState<string | null>(null);
@@ -3114,8 +3117,16 @@ function CourseBuilder({ initialCourseId }: { initialCourseId?: string }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <SecondaryButton onClick={handlePreview} disabled={!activeLessonId || previewLoading}>
-            {previewLoading ? <Spinner className="h-3.5 w-3.5" /> : <IconEye className="h-4 w-4" />} Preview
+            {previewLoading ? <Spinner className="h-3.5 w-3.5" /> : <IconEye className="h-4 w-4" />} Preview page
           </SecondaryButton>
+          <SecondaryButton onClick={() => setEmployeePreview({ title: selectedCourse?.course_name ?? 'Course' })} disabled={!selectedCourseId}>
+            <IconEye className="h-4 w-4" /> Preview course as employee
+          </SecondaryButton>
+          {(activeLessonModule ?? selectedModule) && (
+            <SecondaryButton onClick={() => { const m = (activeLessonModule ?? selectedModule)!; setEmployeePreview({ moduleId: m.id, title: m.module_name }); }}>
+              <IconEye className="h-4 w-4" /> Preview module as employee
+            </SecondaryButton>
+          )}
           {activeLesson && (
             <AccentButton onClick={handlePublishToggle}>{activeLesson.active ? 'Unpublish' : 'Publish'}</AccentButton>
           )}
@@ -3641,6 +3652,10 @@ function CourseBuilder({ initialCourseId }: { initialCourseId?: string }) {
           onConfirm={handleConvertModuleToCourse}
           onClose={() => setConvertModuleTarget(null)}
         />
+      )}
+
+      {employeePreview && selectedCourseId && (
+        <CoursePlayerPreview courseId={selectedCourseId} moduleId={employeePreview.moduleId} title={employeePreview.title} onClose={() => setEmployeePreview(null)} />
       )}
 
       {copyToInductionModule && (
