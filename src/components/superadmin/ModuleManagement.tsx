@@ -14,6 +14,7 @@ import type { Module, ModuleForm } from "../../types/module";
 import type { Course } from "../../types/course";
 import { defaultModuleForm } from "../../types/module";
 import { fitCardImage } from "../../utils/fitCardImage";
+import CoursePlayerPreview from "../../modules/courses/CoursePlayerPreview";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -629,6 +630,7 @@ export default function ModuleManagement() {
   const [page,   setPage]   = useState(1);
   const [banner, setBanner] = useState("");
   const [modal,  setModal]  = useState<ModalKind>(null);
+  const [previewMod, setPreviewMod] = useState<Module | null>(null);
 
   const addBtnRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<Element | null>(null);
@@ -880,6 +882,13 @@ export default function ModuleManagement() {
                             {mod.description}
                           </p>
                         )}
+                        <button
+                          onClick={() => setPreviewMod(mod)}
+                          title="See this module the way an employee sees it"
+                          className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                        >
+                          👁 Preview as employee
+                        </button>
                       </td>
 
                       <td className="px-4 py-3 text-slate-600">
@@ -971,6 +980,10 @@ export default function ModuleManagement() {
           onSave={handleSave}
           onClose={closeModal}
         />
+      )}
+
+      {previewMod && (
+        <CoursePlayerPreview courseId={previewMod.course_id} moduleId={previewMod.id} title={previewMod.module_name} onClose={() => setPreviewMod(null)} />
       )}
 
       {modal?.type === "delete" && (

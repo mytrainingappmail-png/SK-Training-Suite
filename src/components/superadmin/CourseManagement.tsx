@@ -1,4 +1,6 @@
 import CoursePlayerPreview from "../../modules/courses/CoursePlayerPreview";
+import PreviewModal from "../shared/PreviewModal";
+import MyCourses from "../learning/MyCourses";
 import { CourseContentEditor } from "../../modules/courses/SimpleCourses";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -1219,6 +1221,7 @@ type ModalKind =
 export default function CourseManagement() {
   // 'Preview' of a course the way an employee sees it (nothing saved).
   const [previewCourseId, setPreviewCourseId] = useState<string | null>(null);
+  const [previewAll, setPreviewAll] = useState(false);
   // Edit the lessons of a course right here (chapters, reading pages, parts, FAQ, tests, pictures) - no Course Builder needed.
   const [editContentCourseId, setEditContentCourseId] = useState<string | null>(null);
 
@@ -1406,6 +1409,14 @@ export default function CourseManagement() {
             <Spinner spin={loading} />
           </button>
           <button
+            onClick={() => setPreviewAll(true)}
+            disabled={loading || courses.length === 0}
+            title="See the whole Courses area the way an employee sees it"
+            className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            👁 Preview all as employee
+          </button>
+          <button
             onClick={() => openModal({ type: "reorder" })}
             disabled={loading || courses.length < 2}
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
@@ -1540,6 +1551,22 @@ export default function CourseManagement() {
                             {course.short_description}
                           </p>
                         )}
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <button
+                            onClick={() => setPreviewCourseId(course.id)}
+                            title="See the whole course the way an employee sees it"
+                            className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                          >
+                            👁 Preview as employee
+                          </button>
+                          <button
+                            onClick={() => setEditContentCourseId(course.id)}
+                            title="Edit the chapters, lessons, parts, FAQ and tests of this course"
+                            className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                          >
+                            ✏️ Edit lessons
+                          </button>
+                        </div>
                       </td>
 
                       <td className="px-4 py-3 text-slate-600">
@@ -1581,13 +1608,6 @@ export default function CourseManagement() {
 
                       <td className="px-4 py-3 text-right">
                         <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => setEditContentCourseId(course.id)}
-                            title="Edit the chapters, lessons, parts, FAQ and tests of this course"
-                            className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-                          >
-                            ✏️ Edit lessons
-                          </button>
                           <button
                             onClick={() => setPreviewCourseId(course.id)}
                             aria-label="Preview course"
@@ -1660,6 +1680,12 @@ export default function CourseManagement() {
             </button>
           </div>
         </div>
+      )}
+
+      {previewAll && (
+        <PreviewModal wide title="All courses" onClose={() => setPreviewAll(false)}>
+          <MyCourses preview={{ courses, onOpen: (id) => setPreviewCourseId(id) }} />
+        </PreviewModal>
       )}
 
       {previewCourseId && <CoursePlayerPreview courseId={previewCourseId} onClose={() => setPreviewCourseId(null)} />}

@@ -52,7 +52,10 @@ function Skeleton() {
   );
 }
 
-function MyCourses() {
+/** Preview: the owner / admin sees the employee's course catalog (the courses given in, nothing read from any employee). */
+export interface MyCoursesPreview { courses: Course[]; onOpen: (courseId: string) => void }
+
+function MyCourses({ preview }: { preview?: MyCoursesPreview } = {}) {
   const user = getCurrentUser();
 
   const [courses,  setCourses]  = useState<Course[]>([]);
@@ -71,6 +74,14 @@ function MyCourses() {
   }
 
   useEffect(() => {
+    if (!preview) return;
+    const active = preview.courses.filter((c) => c.active);
+    setCourses(active); setFiltered(active); setMyCourses([]); setLoading(false); setError('');
+    loadCompany().then((c) => setCardsPerPage(c?.cards_per_page || DEFAULT_CARDS_PER_PAGE)).catch(() => setCardsPerPage(DEFAULT_CARDS_PER_PAGE));
+  }, [preview?.courses]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (preview) return;
     if (!user?.id) {
       setError('No active session.');
       setLoading(false);
@@ -129,8 +140,8 @@ function MyCourses() {
       <SectionHeroBanner
         title="Course Catalog"
         subtitle="Every course your company offers. Head to My Learning Path to actually start or continue one."
-        statLabel="Assigned to you"
-        statValue={`${assignedCount}/${courses.length}`}
+        statLabel={preview ? "Courses" : "Assigned to you"}
+        statValue={preview ? String(courses.length) : `${assignedCount}/${courses.length}`}
       />
 
     <div className="rounded-2xl border-2 border-slate-200 bg-white p-8 shadow-sm">
@@ -178,9 +189,11 @@ function MyCourses() {
                 subtitle={course.course_code}
                 thumbnailUrl={course.thumbnail}
                 cornerTag={<LevelBadge level={course.level} />}
-                onClick={showToast}
+                onClick={preview ? () => preview.onOpen(course.id) : showToast}
               >
-                {mine ? (
+                {preview ? (
+                  <span className="text-xs font-semibold text-indigo-600">Click to open the whole course</span>
+                ) : mine ? (
                   <AssignedBadge pct={mine.completionPercentage} />
                 ) : (
                   <span className="text-xs text-slate-400">Not assigned to you</span>
