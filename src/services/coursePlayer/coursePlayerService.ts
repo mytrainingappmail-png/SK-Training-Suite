@@ -3,6 +3,7 @@
 
 import {
   getCoursePlayerData,
+  getCoursePreviewData,
   markLessonComplete,
   getPassedAssessmentIds,
 } from '../../repositories/coursePlayer/coursePlayerRepository';
@@ -41,4 +42,10 @@ export async function loadPassedAssessmentIds(
 ): Promise<Set<string>> {
   if (!employeeId || assessmentIds.length === 0) return new Set();
   return await getPassedAssessmentIds(employeeId, assessmentIds);
+}
+
+/** The course as an employee sees it, for the owner / admin to look at (nothing is saved). */
+export async function loadCoursePlayerPreview(courseId: string): Promise<CoursePlayerData> {
+  if (!courseId) throw new Error('Course ID is required.');
+  return await getCoursePreviewData(courseId);
 }

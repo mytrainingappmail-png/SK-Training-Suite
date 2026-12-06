@@ -50,6 +50,7 @@ import InductionCardProjects from './InductionCardProjects';
 import DayModuleLinksBar from '../../components/shared/DayModuleLinksBar';
 import CopyDayModuleModal from '../../components/shared/CopyDayModuleModal';
 import CopyDaysToNewCourseModal from '../../components/shared/CopyDaysToNewCourseModal';
+import InductionPreview from './InductionPreview';
 import { loadDayModuleLinks, syncDayModuleCopy } from '../../services/induction/inductionCourseCopyService';
 import { loadStaleDayModuleCopies, syncDayModuleCopiesAuto } from '../../services/induction/inductionCourseCopyService';
 import InductionCompletionSettings from './InductionCompletionSettings';
@@ -331,6 +332,7 @@ function InductionManagement() {
   const [staleDayIds, setStaleDayIds] = useState<Set<string>>(new Set());
   const [copyToCourseDay, setCopyToCourseDay] = useState<InductionDay | null>(null);
   const [copyAllOpen, setCopyAllOpen] = useState(false);
+  const [previewAllOpen, setPreviewAllOpen] = useState(false);
   const [updatingCopies, setUpdatingCopies] = useState(false);
 
   // Brings every change made in these Days across to the Course Modules copied from them (adds and changes only; nothing is deleted over there)
@@ -1489,6 +1491,7 @@ function InductionManagement() {
             <button onClick={() => setReorderOpen(true)} disabled={days.length < 2} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">
               Reorder Days
             </button>
+            <button onClick={() => setPreviewAllOpen(true)} disabled={days.length === 0} className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-40" title="See the whole Induction the way an employee sees it">👁 Preview whole Induction</button>
             <button onClick={() => setCopyAllOpen(true)} disabled={days.length === 0} className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-100 disabled:opacity-40" title="Make a new Course from these Days">📚 Copy days to a new Course</button>
             <button onClick={() => void handleUpdateAllCopies()} disabled={days.length === 0 || updatingCopies} className="rounded-xl border border-violet-200 px-4 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50 disabled:opacity-40" title="Bring the changes of these Days across to the Course Modules copied from them">{updatingCopies ? 'Updating…' : '🔄 Update copied Modules'}</button>
             <button onClick={startNewDay} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">+ New Day</button>
@@ -1572,6 +1575,8 @@ function InductionManagement() {
       {copyToCourseDay && (
         <CopyDayModuleModal mode="day-to-course" sourceId={copyToCourseDay.id} sourceName={copyToCourseDay.title} onClose={() => setCopyToCourseDay(null)} onCopied={fetchAll} />
       )}
+
+      {previewAllOpen && <InductionPreview onClose={() => setPreviewAllOpen(false)} />}
 
       {copyAllOpen && (
         <CopyDaysToNewCourseModal days={days.map((d) => ({ id: d.id, title: d.title }))} onClose={() => setCopyAllOpen(false)} onCopied={fetchAll} />

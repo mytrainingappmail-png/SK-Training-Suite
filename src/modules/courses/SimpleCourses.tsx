@@ -15,7 +15,7 @@ import { getMyCompanyId } from '../../services/company/currentCompanyContext';
 import { loadCompany } from '../../services/company/companyService';
 import { loadTemplates } from '../../services/certificateTemplate/certificateTemplateService';
 import FinalTestCard from './FinalTestCard';
-import CoursePreview from './CoursePreview';
+import CoursePlayerPreview from './CoursePlayerPreview';
 import LessonExtras from './LessonExtras';
 import SectionPartsEditor from '../../components/shared/SectionPartsEditor';
 import { addPart, cleanParts, partsText, readParts } from '../../types/sectionParts';
@@ -187,6 +187,7 @@ function CourseEditor({ courseId, companyId, canEdit, canDelete, onBack }: {
   const [isOwner, setIsOwner] = useState(false);
   const [certificateReady, setCertificateReady] = useState(true);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewModuleId, setPreviewModuleId] = useState<string | null>(null);
   const [protection, setProtection] = useState<CourseProtection | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -293,7 +294,8 @@ function CourseEditor({ courseId, companyId, canEdit, canDelete, onBack }: {
         <button type="button" onClick={onBack} className="text-sm font-semibold text-slate-600 hover:text-slate-900">← All courses</button>
         <button type="button" onClick={() => setPreviewOpen(true)} className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100">👁 Preview as employee</button>
       </div>
-      {previewOpen && <CoursePreview courseId={courseId} onClose={() => setPreviewOpen(false)} />}
+      {previewOpen && <CoursePlayerPreview courseId={courseId} onClose={() => setPreviewOpen(false)} />}
+      {previewModuleId && <CoursePlayerPreview courseId={courseId} moduleId={previewModuleId} onClose={() => setPreviewModuleId(null)} />}
 
       {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
       {notice && <p className="rounded-xl bg-emerald-50 px-4 py-2 text-sm text-emerald-700">{notice}</p>}
@@ -437,6 +439,7 @@ function CourseEditor({ courseId, companyId, canEdit, canDelete, onBack }: {
               await guard(async () => { await repo.deleteModule(m.id); await refreshOutline(); });
             }}
             guard={guard} refresh={refreshOutline}
+            onPreview={() => setPreviewModuleId(m.id)}
           />
         ))}
         {canEdit && (
@@ -460,8 +463,8 @@ function CourseEditor({ courseId, companyId, canEdit, canDelete, onBack }: {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDelete, guard, refresh }: {
-  module: SimpleModule; index: number; total: number; canEdit: boolean;
+function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDelete, onPreview, guard, refresh }: {
+  module: SimpleModule; index: number; total: number; canEdit: boolean; onPreview: () => void;
   onMove: (dir: -1 | 1) => void; onRename: (name: string) => Promise<void>; onDelete: () => Promise<void>;
   guard: (fn: () => Promise<void>, ok?: string) => Promise<void>; refresh: () => Promise<void>;
 }) {
@@ -494,6 +497,7 @@ function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDel
         <span className="text-xs font-bold uppercase tracking-wide text-slate-400">Chapter {index + 1}</span>
         <input value={title} disabled={!canEdit} onChange={(e) => setTitle(e.target.value)} onBlur={() => { if (title !== m.module_name) void onRename(title); }}
           className="min-w-[180px] flex-1 rounded-lg border border-transparent px-2 py-1 text-base font-semibold text-slate-900 hover:border-slate-200 focus:border-slate-300 focus:outline-none" />
+        <button type="button" onClick={onPreview} title="See this chapter the way an employee sees it" className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100">👁 Preview chapter</button>
         {canEdit && (
           <div className="flex items-center gap-1 text-slate-500">
             <button type="button" disabled={index === 0} onClick={() => onMove(-1)} className="rounded px-2 py-1 hover:bg-slate-100 disabled:opacity-30" title="Move up">↑</button>

@@ -52,8 +52,13 @@ function Skeleton() {
   );
 }
 
-function Induction() {
+/** preview: the owner / admin looks at the Induction the way an employee sees it - every day and card (limited to one city if asked),
+ *  with nothing read from or written to any employee's record. openAll ignores "finish the previous day first". */
+function Induction({ preview = false, previewLocation = '', openAll = false }: { preview?: boolean; previewLocation?: string; openAll?: boolean } = {}) {
   const user = getCurrentUser();
+  // what the preview "remembers" while it is open (never saved)
+  const previewDone = useRef<InductionDayCompletion[]>([]);
+  const previewViewed = useRef<Set<string>>(new Set());
   const [hasAssignment, setHasAssignment] = useState<boolean | null>(null);
   const [days, setDays] = useState<InductionDay[]>([]);
   const [sectionsByDay, setSectionsByDay] = useState<Record<string, InductionDaySection[]>>({});
@@ -79,23 +84,35 @@ function Induction() {
   }
 
   function loadEverything() {
-    if (!user?.id) { setError('No active session.'); setLoading(false); return; }
+    if (!user?.id && !preview) { setError('No active session.'); setLoading(false); return; }
+    const uid = user?.id ?? '';
     setLoading(true);
     setError('');
-    Promise.all([loadMyAssignment(user.id), loadDays(), loadAllSections(), loadCompletions(user.id), loadViewedSectionIds(user.id), loadMyLocationKey(user.branchId || null), getMyCardResponses(user.id).catch(() => [] as InductionCardResponse[]), getMyInductionCertificate(user.id).catch(() => null), loadHiddenSectionIds()])
+    Promise.all([
+      preview ? Promise.resolve({ status: 'active' } as unknown as Awaited<ReturnType<typeof loadMyAssignment>>) : loadMyAssignment(uid),
+      loadDays(), loadAllSections(),
+      preview ? Promise.resolve(previewDone.current) : loadCompletions(uid),
+      preview ? Promise.resolve(Array.from(previewViewed.current)) : loadViewedSectionIds(uid),
+      preview ? Promise.resolve(previewLocation || null) : loadMyLocationKey(user?.branchId || null),
+      preview ? Promise.resolve([] as InductionCardResponse[]) : getMyCardResponses(uid).catch(() => [] as InductionCardResponse[]),
+      preview ? Promise.resolve(null) : getMyInductionCertificate(uid).catch(() => null),
+      loadHiddenSectionIds(),
+    ])
       .then(async ([assignment, allDays, allSectionsRaw, comps, viewed, myLocation, myResponses, myCertificate, hiddenIds]) => {
-        setResponses(Object.fromEntries(myResponses.map((r) => [r.section_id, r])));
+        if (!preview) setResponses(Object.fromEntries(myResponses.map((r) => [r.section_id, r])));
         setCertificate(myCertificate);
         if (certKnown.current === false && myCertificate) showToast('🎉 Induction complete — your certificate is ready!');
         certKnown.current = !!myCertificate;
         // Days and sections limited to other locations are simply not there for this employee.
-        const allSections = allSectionsRaw.filter((s) => visibleInLocation(s.locations, myLocation) && !hiddenIds.has(s.id));
+        // in a preview with no city chosen, everything is shown
+        const inCity = (locs: string[] | null | undefined) => (preview && !previewLocation) || visibleInLocation(locs, myLocation);
+        const allSections = allSectionsRaw.filter((s) => inCity(s.locations) && !hiddenIds.has(s.id));
         setViewedIds(new Set(viewed));
         setHasAssignment(!!assignment && assignment.status === 'active');
         setAssignmentDone(!!assignment && assignment.status === 'completed');
-        const scoped = resolveForBranch(allDays, user.branchId || null);
+        const scoped = resolveForBranch(allDays, user?.branchId || null);
         const active = scoped
-          .filter((d) => d.active && visibleInLocation(d.locations, myLocation))
+          .filter((d) => d.active && inCity(d.locations))
           // A day whose every section is for other locations has nothing left to show this employee.
           .filter((d) => !allSectionsRaw.some((s) => s.day_id === d.id) || allSections.some((s) => s.day_id === d.id))
           .sort((a, b) => a.display_order - b.display_order);
@@ -111,15 +128,15 @@ function Induction() {
 
         // the day's own Test cards AND the tests added inside reading cards
         const testAssessmentIds = allSections.filter((s) => (s.section_type === 'test' || s.section_type === 'page') && s.assessment_id).map((s) => s.assessment_id!);
-        const [passed, mustPass] = await Promise.all([getPassedTestIds(user.id, testAssessmentIds), getMustPassTestIds(testAssessmentIds).catch(() => new Set<string>())]);
-        setPassedTestIds(passed);
+        const [passed, mustPass] = await Promise.all([preview ? Promise.resolve(new Set<string>()) : getPassedTestIds(uid, testAssessmentIds), getMustPassTestIds(testAssessmentIds).catch(() => new Set<string>())]);
+        if (!preview) setPassedTestIds(passed);
         setMustPassIds(mustPass);
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Failed to load induction.'))
       .finally(() => setLoading(false));
   }
 
-  useEffect(() => { loadEverything(); }, [user?.id]);
+  useEffect(() => { loadEverything(); }, [user?.id, previewLocation]);
 
   const completionByDay = new Map(completions.map((c) => [c.day_id, c.completed_at]));
   // The admin decides each day's label ("Day 1", "Day 0", none…); see utils/inductionDayLabel.
@@ -137,6 +154,7 @@ function Induction() {
   function dayStatus(index: number): DayStatus {
     const day = days[index];
     if (completionByDay.has(day.id)) return 'completed';
+    if (preview && openAll) return 'available';
     // A standalone part (no label, e.g. a company overview) is always open and outside the day-by-day order.
     if (isStandaloneDay(day)) return 'available';
     if (blockedByMustPassTest(index)) return 'locked';
@@ -177,6 +195,11 @@ function Induction() {
 
   // Opening a card is remembered, so 'Mark Day Complete' only unlocks once every reading card was opened.
   function handleOpenSection(section: InductionDaySection) {
+    if (preview) {
+      previewViewed.current.add(section.id);
+      setViewedIds((prev) => (prev.has(section.id) ? prev : new Set(prev).add(section.id)));
+      return;
+    }
     if (!user?.id) return;
     setViewedIds((prev) => (prev.has(section.id) ? prev : new Set(prev).add(section.id)));
     if (!viewedIds.has(section.id)) void recordSectionViewed(section.id, user.id).catch(() => undefined);
@@ -184,6 +207,12 @@ function Induction() {
 
   // An acknowledgment / feedback / task answer is saved right away and counts toward finishing the day.
   async function handleSubmitResponse(section: InductionDaySection, payload: Record<string, unknown>) {
+    if (preview) {
+      // kept on this screen only
+      setResponses((prev) => ({ ...prev, [section.id]: { section_id: section.id, kind: section.section_type, response: payload } as unknown as InductionCardResponse }));
+      showToast('Preview: this answer is not saved.');
+      return;
+    }
     if (!user?.id || !user.companyId) throw new Error('No active session.');
     const saved = await saveMyCardResponse({
       sectionId: section.id, employeeId: user.id, companyId: user.companyId,
@@ -194,6 +223,12 @@ function Induction() {
   }
 
   async function handleMarkComplete(dayId: string) {
+    if (preview) {
+      previewDone.current = [...previewDone.current, { day_id: dayId, completed_at: new Date().toISOString() } as unknown as InductionDayCompletion];
+      setCompletions(previewDone.current);
+      showToast('Preview: the day is marked complete on this screen only.');
+      return;
+    }
     if (!user?.id || !user.companyId) return;
     setMarking(true);
     try {
@@ -259,7 +294,7 @@ function Induction() {
           onBack={() => setOpenDayId(null)}
           onOpenSection={handleOpenSection}
           onMarkComplete={() => handleMarkComplete(openDay.id)}
-          onStartTest={setActiveTestAssessmentId}
+          onStartTest={preview ? () => showToast('Preview: the employee takes the test here. Nothing is recorded.') : setActiveTestAssessmentId}
           showToast={showToast}
         />
 

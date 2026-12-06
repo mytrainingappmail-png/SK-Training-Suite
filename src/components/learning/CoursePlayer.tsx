@@ -8,7 +8,7 @@
 // are computed client-side from the data this service already returns.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { loadCoursePlayer, completeLesson, loadPassedAssessmentIds } from '../../services/coursePlayer/coursePlayerService';
+import { loadCoursePlayer, loadCoursePlayerPreview, completeLesson, loadPassedAssessmentIds } from '../../services/coursePlayer/coursePlayerService';
 import { getCurrentUser }                   from '../../services/auth/session';
 import { loadCompany }                      from '../../services/company/companyService';
 import ThumbnailCard from '../shared/ThumbnailCard';
@@ -31,7 +31,11 @@ import type {
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface CoursePlayerProps {
+  /** Not used in preview mode. */
   enrollmentId:        string;
+  /** Preview as an employee (owner / admin screens): the same screens, read from the course itself, nothing is recorded.
+   *  startModuleId opens straight on that chapter's lessons; unlockAll ignores the "finish this first" locks. */
+  preview?:            { courseId: string; startModuleId?: string; unlockAll?: boolean };
   onBack?:             () => void;
   onLaunchAssignment?: (lesson: CoursePlayerLesson) => void;
   onLaunchQuiz?:       (lesson: CoursePlayerLesson) => void;
@@ -340,7 +344,7 @@ function LessonContent({
 // CoursePlayer
 // ─────────────────────────────────────────────────────────────────────────────
 
-function CoursePlayer({ enrollmentId, onBack, onLaunchAssignment, onLaunchQuiz }: CoursePlayerProps) {
+function CoursePlayer({ enrollmentId, preview, onBack, onLaunchAssignment, onLaunchQuiz }: CoursePlayerProps) {
   const user = getCurrentUser();
 
   const [data,           setData]           = useState<CoursePlayerData | null>(null);
@@ -454,7 +458,7 @@ function CoursePlayer({ enrollmentId, onBack, onLaunchAssignment, onLaunchQuiz }
   }
 
   useEffect(() => {
-    if (!user?.id) {
+    if (!user?.id && !preview) {
       setError('No active session.');
       setLoading(false);
       return;
@@ -463,9 +467,13 @@ function CoursePlayer({ enrollmentId, onBack, onLaunchAssignment, onLaunchQuiz }
     setLoading(true);
     setError('');
 
-    loadCoursePlayer(enrollmentId, user.id)
+    (preview ? loadCoursePlayerPreview(preview.courseId) : loadCoursePlayer(enrollmentId, user!.id))
       .then((d) => {
         setData(d);
+        if (preview?.startModuleId) {
+          const start = d.course.modules.find((m) => m.id === preview.startModuleId);
+          if (start) { setSelectedModule(start); setView('lessons'); }
+        }
         setLocalPct(d.enrollment.completionPercentage);
         // Land on the Modules grid by default — "Continue Learning"
         // below jumps straight into the resume lesson for anyone who
@@ -474,7 +482,7 @@ function CoursePlayer({ enrollmentId, onBack, onLaunchAssignment, onLaunchQuiz }
           .flatMap((m) => m.lessons)
           .map((l) => l.assessmentId)
           .filter((id): id is string => !!id);
-        if (assessmentIds.length > 0) {
+        if (assessmentIds.length > 0 && user?.id && !preview) {
           loadPassedAssessmentIds(user.id, assessmentIds)
             .then(setPassedAssessmentIds)
             .catch((err: unknown) => console.error(err));
@@ -485,7 +493,7 @@ function CoursePlayer({ enrollmentId, onBack, onLaunchAssignment, onLaunchQuiz }
         console.error(err);
       })
       .finally(() => setLoading(false));
-  }, [enrollmentId, user?.id]);
+  }, [enrollmentId, user?.id, preview?.courseId, preview?.startModuleId]);
 
   // A module's test is "passed" if it has no quiz lesson at all (nothing to
   // gate on), or its quiz lesson's assessment has been passed at least once.
@@ -508,7 +516,7 @@ function CoursePlayer({ enrollmentId, onBack, onLaunchAssignment, onLaunchQuiz }
   // Whether `lesson` is reachable yet, given the course's two optional
   // gates. Back navigation is never affected by this — only forward access.
   function isLessonLocked(lesson: CoursePlayerLesson): boolean {
-    if (!data) return false;
+    if (!data || preview?.unlockAll) return false;
     const idx = allLessons.findIndex((l) => l.id === lesson.id);
     if (idx <= 0) return false;
 
@@ -538,7 +546,7 @@ function CoursePlayer({ enrollmentId, onBack, onLaunchAssignment, onLaunchQuiz }
   // Whether `mod` itself is reachable yet — true only when some earlier
   // module hasn't cleared the active gates.
   function isModuleLocked(mod: CoursePlayerModule): boolean {
-    if (!data) return false;
+    if (!data || preview?.unlockAll) return false;
     const idx = data.course.modules.findIndex((m) => m.id === mod.id);
     if (idx <= 0) return false;
     for (let i = 0; i < idx; i++) {
@@ -593,6 +601,7 @@ function CoursePlayer({ enrollmentId, onBack, onLaunchAssignment, onLaunchQuiz }
   }
 
   function handleLaunchQuiz(lesson: CoursePlayerLesson) {
+    if (preview) { showToast('Preview: the employee takes the test here. Nothing is recorded.'); return; }
     if (lesson.assessmentId) {
       setActiveQuizLesson(lesson);
     } else if (onLaunchQuiz) {
@@ -639,16 +648,19 @@ function CoursePlayer({ enrollmentId, onBack, onLaunchAssignment, onLaunchQuiz }
   }
 
   async function handleMarkComplete() {
-    if (!activeLesson || !data || !user?.id || completing) return;
+    if (!activeLesson || !data || (!user?.id && !preview) || completing) return;
     setCompleting(true);
     try {
-      const pct = await completeLesson(
-        enrollmentId,
-        activeLesson.id,
-        user.companyId,
-        allLessons.length,
-        completedCount,
-      );
+      // in a preview nothing is written: only the screen moves on, as it would for an employee
+      const pct = preview
+        ? Math.round((Math.min(completedCount + 1, allLessons.length) / Math.max(1, allLessons.length)) * 100)
+        : await completeLesson(
+            enrollmentId,
+            activeLesson.id,
+            user!.companyId,
+            allLessons.length,
+            completedCount,
+          );
       setLocalPct(pct);
       // mark lesson completed locally
       setData((prev) => {

@@ -1,4 +1,4 @@
-import CoursePreview from "../../modules/courses/CoursePreview";
+import CoursePlayerPreview from "../../modules/courses/CoursePlayerPreview";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
@@ -1652,7 +1652,7 @@ export default function CourseManagement() {
         </div>
       )}
 
-      {previewCourseId && <CoursePreview courseId={previewCourseId} onClose={() => setPreviewCourseId(null)} />}
+      {previewCourseId && <CoursePlayerPreview courseId={previewCourseId} onClose={() => setPreviewCourseId(null)} />}
 
       {/* Add / Edit modal */}
       {(modal?.type === "add" || modal?.type === "edit") && (

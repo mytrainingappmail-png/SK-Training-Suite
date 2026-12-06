@@ -352,3 +352,42 @@ export async function getMustPassAssessmentIds(assessmentIds: string[]): Promise
 
   return new Set((data ?? []).map((r) => r.id as string));
 }
+
+// Preview as an employee (admin screens): the very same course tree the employee gets, read straight from the course - no enrolment,
+// no progress, nothing is recorded. Chapters and lessons that are switched off are left out, as they are for the employee.
+export async function getCoursePreviewData(courseId: string): Promise<CoursePlayerData> {
+  const { data: row, error } = await supabase
+    .from('courses')
+    .select(
+      `id, course_code, course_name, short_description, full_description, thumbnail, level, duration_days, duration_hours,
+       passing_percentage, certificate_enabled, require_completion_before_next, test_compulsory_after_module,
+       watermark_enabled, watermark_text, watermark_orientation, watermark_opacity, no_copy,
+       modules (
+         id, module_code, module_name, description, module_order, estimated_minutes, thumbnail, active,
+         lessons (
+           id, lesson_title, lesson_type, content, video_url, thumbnail, duration_minutes, display_order, downloadable, active,
+           learning_resources ( id, resource_title, resource_type, file_url, description, display_order, downloadable ),
+           faq_items, test_required, parts,
+           assessments ( id, must_pass )
+         )
+       )`,
+    )
+    .eq('id', courseId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  if (!row) throw new Error('Course not found.');
+
+  const raw = row as unknown as { modules?: Array<{ active?: boolean | null; lessons?: Array<{ active?: boolean | null }> }> };
+  const tree = {
+    ...(row as object),
+    modules: (raw.modules ?? [])
+      .filter((m) => m.active !== false)
+      .map((m) => ({ ...m, lessons: (m.lessons ?? []).filter((l) => l.active !== false) })),
+  } as unknown as SBCourse;
+
+  return {
+    course: normaliseCourse(tree, new Set<string>()),
+    enrollment: { enrollmentId: 'preview', status: 'in_progress', completionPercentage: 0, dueDate: '', completedAt: null },
+  };
+}
