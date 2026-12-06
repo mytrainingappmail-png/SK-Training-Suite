@@ -6,7 +6,7 @@
 //   3. Choose who can see it, press Publish.
 // It works on the same data as the older Course screens, so nothing is duplicated or migrated.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import SectionHeroBanner from '../../components/learning/SectionHeroBanner';
 import RichTextEditor from '../../components/shared/RichTextEditor';
@@ -31,6 +31,21 @@ import type { AssignableEmployee, CourseAssignment, CourseProtection, SimpleCour
 
 const INPUT = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-slate-400';
 const BTN = 'rounded-xl px-4 py-2 text-sm font-semibold transition disabled:opacity-50';
+
+/** Lessons with typed-in changes that are not saved yet - asked about before anything closes them. */
+const dirtyLessons = new Set<string>();
+function confirmLeave(): boolean {
+  if (dirtyLessons.size === 0) return true;
+  return confirm('You have changes in a lesson that are not saved yet. Leave WITHOUT saving them?');
+}
+
+function usageNote(u: { learners: number; results: number }, what: string): string {
+  if (u.learners === 0 && u.results === 0) return '';
+  const parts: string[] = [];
+  if (u.learners > 0) parts.push(`${u.learners} employee${u.learners === 1 ? ' has' : 's have'} already worked on ${what}`);
+  if (u.results > 0) parts.push(`${u.results} test result${u.results === 1 ? '' : 's'} exist${u.results === 1 ? 's' : ''}`);
+  return `${parts.join(' and ')}. Deleting it removes that progress. `;
+}
 
 const TYPE_LABEL: Record<string, string> = { video: 'Video', text: 'Reading', document: 'File' };
 const TYPE_ICON: Record<string, string> = { video: '🎬', text: '📄', document: '📎' };
@@ -290,6 +305,14 @@ function CourseEditor({ courseId, companyId, canEdit, canDelete, onBack }: {
     }, 'Removed');
   }
 
+  async function copyCourse() {
+    if (!confirmLeave()) return;
+    if (!confirm('Make a copy of this whole course? The copy starts as a Draft and nobody is assigned to it.')) return;
+    setBusy(true);
+    await guard(async () => { await repo.duplicateCourse(courseId); flash('Course copied as a Draft — it is in your courses list.'); onBack(); });
+    setBusy(false);
+  }
+
   async function removeCourse() {
     const enrolled = await repo.enrolledCount(courseId);
     const warn = enrolled > 0
@@ -314,7 +337,10 @@ function CourseEditor({ courseId, companyId, canEdit, canDelete, onBack }: {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <button type="button" onClick={onBack} className="text-sm font-semibold text-slate-600 hover:text-slate-900">← All courses</button>
+        <button type="button" onClick={() => { if (confirmLeave()) onBack(); }} className="text-sm font-semibold text-slate-600 hover:text-slate-900">← All courses</button>
+        {canEdit && (
+          <button type="button" disabled={busy} onClick={() => void copyCourse()} title="Make a copy of this course (chapters, lessons, tests). The copy starts as a Draft with nobody assigned." className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">⧉ Duplicate course</button>
+        )}
         <button type="button" onClick={() => setPreviewOpen(true)} className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100">👁 Preview as employee</button>
       </div>
       {previewOpen && <CoursePlayerPreview courseId={courseId} onClose={() => setPreviewOpen(false)} />}
@@ -457,8 +483,10 @@ function CourseEditor({ courseId, companyId, canEdit, canDelete, onBack }: {
             key={m.id} module={m} index={mi} total={outline.length} canEdit={canEdit}
             onMove={(dir) => void moveChapter(mi, dir)}
             onRename={(n) => guard(() => repo.updateModule(m.id, { module_name: n.trim() || m.module_name }), 'Saved')}
+            onDuplicate={() => guard(async () => { await repo.duplicateModule(m.id); await refreshOutline(); }, 'Chapter copied — it is at the end of the course')}
             onDelete={async () => {
-              if (!confirm(`Delete the chapter “${m.module_name}” and its ${m.lessons.length} lesson(s)?`)) return;
+              const u = await repo.usageOfModule(m.id);
+              if (!confirm(`${usageNote(u, 'this chapter')}Delete the chapter “${m.module_name}” and its ${m.lessons.length} lesson(s)? This cannot be undone.`)) return;
               await guard(async () => { await repo.deleteModule(m.id); await refreshOutline(); });
             }}
             guard={guard} refresh={refreshOutline}
@@ -510,12 +538,14 @@ function CardPicture({ label, url, onChange, guard }: { label: string; url: stri
   );
 }
 
-function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDelete, onPreview, guard, refresh }: {
-  module: SimpleModule; index: number; total: number; canEdit: boolean; onPreview: () => void;
+function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDelete, onDuplicate, onPreview, guard, refresh }: {
+  module: SimpleModule; index: number; total: number; canEdit: boolean; onPreview: () => void; onDuplicate: () => Promise<void>;
   onMove: (dir: -1 | 1) => void; onRename: (name: string) => Promise<void>; onDelete: () => Promise<void>;
   guard: (fn: () => Promise<void>, ok?: string) => Promise<void>; refresh: () => Promise<void>;
 }) {
   const [title, setTitle] = useState(m.module_name);
+  const [desc, setDesc] = useState(m.description ?? '');
+  useEffect(() => { setDesc(m.description ?? ''); }, [m.description]);
   const [openLesson, setOpenLesson] = useState<string | null>(null);
   const [startWith, setStartWith] = useState<{ lessonId: string; kind: 'faq' | 'test' | 'parts' } | null>(null);
   const [copyOpen, setCopyOpen] = useState(false);
@@ -551,6 +581,9 @@ function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDel
           className="min-w-[180px] flex-1 rounded-lg border border-transparent px-2 py-1 text-base font-semibold text-slate-900 hover:border-slate-200 focus:border-slate-300 focus:outline-none" />
         <button type="button" onClick={onPreview} title="See this chapter the way an employee sees it" className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100">👁 Preview chapter</button>
         {canEdit && (
+          <button type="button" onClick={() => void onDuplicate()} title="Make a copy of this chapter with all its lessons and tests" className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50">⧉ Duplicate</button>
+        )}
+        {canEdit && (
           <button type="button" onClick={() => setCopyOpen(true)} title="Make a Day of the Induction from this chapter" className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50">📋 Copy to Induction</button>
         )}
         {canEdit && (
@@ -566,7 +599,16 @@ function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDel
         <DayModuleLinksBar kind="module" id={m.id} refreshKey={`${copiedTick}|${syncNote}|${m.module_name}|${m.lessons.length}`} onToast={setSyncNote} onSynced={() => void refresh()} />
         {syncNote && <p className="text-xs text-emerald-700">{syncNote}</p>}
         {canEdit ? (
-          <CardPicture label="Chapter picture" url={m.thumbnail || null} guard={guard} onChange={async (url) => { await repo.updateModule(m.id, { thumbnail: url }); await refresh(); }} />
+          <>
+            <CardPicture label="Chapter picture" url={m.thumbnail || null} guard={guard} onChange={async (url) => { await repo.updateModule(m.id, { thumbnail: url }); await refresh(); }} />
+            <textarea value={desc} rows={2} onChange={(e) => setDesc(e.target.value)}
+              onBlur={() => { if (desc.trim() !== (m.description ?? '').trim()) void guard(async () => { await repo.updateModule(m.id, { description: desc.trim() }); await refresh(); }, 'Saved'); }}
+              className={INPUT} placeholder="A line about this chapter (optional) - employees see it on the chapter card" />
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={m.active !== false} onChange={() => void guard(async () => { await repo.updateModule(m.id, { active: m.active === false }); await refresh(); }, m.active === false ? 'Chapter is visible to employees' : 'Chapter hidden from employees')} />
+              Visible to employees <span className="text-xs text-slate-500">(untick to hide the whole chapter without deleting it)</span>
+            </label>
+          </>
         ) : null}
       </div>
 
@@ -576,7 +618,8 @@ function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDel
           <LessonRow
             key={l.id} lesson={l} index={li} total={m.lessons.length} canEdit={canEdit}
             startWith={startWith?.lessonId === l.id ? startWith.kind : undefined}
-            open={openLesson === l.id} onToggle={() => setOpenLesson(openLesson === l.id ? null : l.id)}
+            courseId={m.course_id}
+            open={openLesson === l.id} onToggle={() => { if (openLesson && !confirmLeave()) return; setOpenLesson(openLesson === l.id ? null : l.id); }}
             onMove={(dir) => void moveLesson(li, dir)} guard={guard} refresh={refresh}
           />
         ))}
@@ -601,7 +644,8 @@ function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDel
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guard, refresh, startWith }: {
+function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guard, refresh, startWith, courseId }: {
+  courseId: string;
   lesson: SimpleLesson; index: number; total: number; canEdit: boolean; open: boolean; startWith?: 'faq' | 'test' | 'parts';
   onToggle: () => void; onMove: (dir: -1 | 1) => void;
   guard: (fn: () => Promise<void>, ok?: string) => Promise<void>; refresh: () => Promise<void>;
@@ -611,13 +655,45 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
   const [parts, setParts] = useState<SectionPart[]>(readParts(lesson.parts));
   const [link, setLink] = useState(lesson.video_url ?? '');
   const [minutes, setMinutes] = useState(String(lesson.duration_minutes ?? 5));
+  const [desc, setDesc] = useState(htmlToText(lesson.content ?? ''));
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const partsSig = (p: SectionPart[]) => JSON.stringify(cleanParts(p));
+  // What the editors held when they were last (re)loaded: the editor may tidy the text the moment it opens, which is not a change by the person.
+  const base = useRef({ content: lesson.content ?? '', parts: partsSig(readParts(lesson.parts)), desc: htmlToText(lesson.content ?? ''), openedAt: 0 });
 
-  useEffect(() => {
+  function resetFromLesson() {
     setParts(readParts(lesson.parts));
     setTitle(lesson.lesson_title); setContent(lesson.content ?? ''); setLink(lesson.video_url ?? ''); setMinutes(String(lesson.duration_minutes ?? 5));
-  }, [lesson.id, lesson.lesson_title, lesson.content, lesson.video_url, lesson.duration_minutes]);
+    setDesc(htmlToText(lesson.content ?? ''));
+    base.current = { content: lesson.content ?? '', parts: partsSig(readParts(lesson.parts)), desc: htmlToText(lesson.content ?? ''), openedAt: base.current.openedAt };
+  }
+
+  useEffect(() => { resetFromLesson(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [lesson.id, lesson.lesson_title, lesson.content, lesson.video_url, lesson.duration_minutes]);
+  // closing the panel throws away anything that was typed but not saved (the person was asked first); opening notes the time
+  useEffect(() => { if (open) base.current.openedAt = Date.now(); else resetFromLesson(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [open]);
+
+  const justOpened = () => Date.now() - base.current.openedAt < 700;
+  const onContent = (v: string) => { if (justOpened()) base.current.content = v; setContent(v); };
+  const onParts = (next: SectionPart[]) => { if (justOpened()) base.current.parts = partsSig(next); setParts(next); };
+
+  const dirty = open && canEdit && (
+    title.trim() !== lesson.lesson_title.trim() || minutes !== String(lesson.duration_minutes ?? 5)
+    || (lesson.lesson_type === 'text' && (content !== base.current.content || partsSig(parts) !== base.current.parts))
+    || (lesson.lesson_type === 'video' && link.trim() !== (lesson.video_url ?? '').trim())
+    || (lesson.lesson_type !== 'text' && desc !== base.current.desc)
+  );
+  useEffect(() => {
+    if (dirty) dirtyLessons.add(lesson.id); else dirtyLessons.delete(lesson.id);
+    return () => { dirtyLessons.delete(lesson.id); };
+  }, [dirty, lesson.id]);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
   const file = lesson.resources[0];
 
@@ -632,11 +708,21 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
     await guard(async () => {
       const patch: Record<string, unknown> = { lesson_title: title.trim() || 'Untitled lesson', duration_minutes: Math.max(1, Number(minutes) || 5) };
       if (lesson.lesson_type === 'text') { patch.content = content; patch.parts = cleanParts(parts); }
+      else if (desc !== base.current.desc) patch.content = desc.trim();
       if (lesson.lesson_type === 'video') patch.video_url = link.trim();
       await repo.updateLesson(lesson.id, patch);
       await refresh();
     }, 'Saved');
     setSaving(false);
+  }
+
+  async function saveAndPreview() {
+    await save();
+    setPreviewing(true);
+  }
+
+  async function duplicate() {
+    await guard(async () => { await repo.duplicateLesson(lesson.id); await refresh(); }, 'Lesson copied — it is right below the original');
   }
 
   // A lesson still called "New lesson" (or empty) is named after its file; a title the person typed is kept.
@@ -670,7 +756,8 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
   }
 
   async function remove() {
-    if (!confirm(`Delete the lesson “${lesson.lesson_title}”?`)) return;
+    const u = await repo.usageOfLessons([lesson.id]);
+    if (!confirm(`${usageNote(u, 'this lesson')}Delete the lesson “${lesson.lesson_title}”? This cannot be undone.`)) return;
     await guard(async () => { await repo.deleteLesson(lesson.id); await refresh(); });
   }
 
@@ -699,6 +786,7 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
             <button type="button" disabled={index === 0} onClick={() => onMove(-1)} className="rounded px-2 py-1 hover:bg-slate-100 disabled:opacity-30" title="Move up">↑</button>
             <button type="button" disabled={index === total - 1} onClick={() => onMove(1)} className="rounded px-2 py-1 hover:bg-slate-100 disabled:opacity-30" title="Move down">↓</button>
             <button type="button" onClick={onToggle} className="rounded px-2 py-1 text-xs font-semibold text-indigo-600 hover:bg-indigo-50">{open ? 'Close' : 'Edit'}</button>
+            <button type="button" onClick={() => void duplicate()} className="rounded px-2 py-1 text-slate-500 hover:bg-slate-100" title="Duplicate lesson">⧉</button>
             <button type="button" onClick={() => void remove()} className="rounded px-2 py-1 text-red-500 hover:bg-red-50" title="Delete lesson">🗑</button>
           </div>
         )}
@@ -721,6 +809,12 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
             Visible to employees <span className="text-xs text-slate-500">(untick to hide this lesson without deleting it)</span>
           </label>
 
+          {lesson.lesson_type !== 'text' && (
+            <label className="block text-xs font-semibold text-slate-500">Short description <span className="font-normal text-slate-400">(optional - shown with the {lesson.lesson_type === 'video' ? 'video' : 'file'})</span>
+              <textarea value={desc} rows={3} onChange={(e) => setDesc(e.target.value)} className={`${INPUT} mt-1`} placeholder="What the employee will learn here" />
+            </label>
+          )}
+
           {lesson.lesson_type === 'video' && (
             <div className="space-y-2">
               {link && (
@@ -740,7 +834,7 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
           {lesson.lesson_type === 'text' && (
             <RichTextEditor
               value={content}
-              onChange={setContent}
+              onChange={onContent}
               onImageUpload={async (f: File) => (await uploadImage(f)).url}
               resetKey={lesson.id}
               minHeight={220}
@@ -748,7 +842,7 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
           )}
           {lesson.lesson_type === 'text' && (
             <>
-              <SectionPartsEditor parts={parts} onChange={setParts} onImageUpload={async (f: File) => (await uploadImage(f)).url} resetKey={lesson.id} />
+              <SectionPartsEditor parts={parts} onChange={onParts} onImageUpload={async (f: File) => (await uploadImage(f)).url} resetKey={lesson.id} />
               <div className="flex flex-wrap items-center gap-3">
                 <button type="button" onClick={() => setParts((p) => addPart(readParts(p)))} className="rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">+ Add part</button>
                 <span className="text-xs text-slate-500">A long article is easier to read in parts — the employee reads them one at a time. Press “Save lesson” to store them.</span>
@@ -768,12 +862,20 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
                 <input type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.zip" className="hidden" onChange={(e) => { void uploadFile(e.target.files?.[0]); e.target.value = ''; }} />
               </label>
               <p className="text-xs text-slate-400">PDF, Word, PowerPoint, Excel or ZIP.</p>
+              {file && (
+                <label className="flex items-center gap-2 text-sm text-slate-700">
+                  <input type="checkbox" checked={file.downloadable !== false} onChange={() => void guard(async () => { await repo.setResourceDownloadable(lesson.id, file.downloadable === false); await refresh(); }, file.downloadable === false ? 'Employees can download the file' : 'Download switched off - employees can only view it')} />
+                  Employees may download this file <span className="text-xs text-slate-500">(untick = view only)</span>
+                </label>
+              )}
             </div>
           )}
 
           <LessonExtras lesson={lesson} startOn={startWith === 'faq' || startWith === 'test' ? startWith : undefined} liveContent={lesson.lesson_type === 'text' ? [content, partsText(parts, htmlToText)].filter(Boolean).join('\n\n') : undefined} guard={guard} refresh={refresh} />
 
-          <div className="flex justify-end gap-2">
+          {dirty && <p className="text-xs font-semibold text-amber-700">● You have changes that are not saved yet — press “Save lesson”.</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" onClick={() => void saveAndPreview()} disabled={saving || uploading} className={`${BTN} border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100`} title="Saves, then shows this lesson the way an employee sees it">👁 Save &amp; preview</button>
             <button type="button" onClick={onToggle} className={`${BTN} border border-slate-200 text-slate-700 hover:bg-white`}>Close</button>
             <button type="button" onClick={() => void save()} disabled={saving || uploading} className={`${BTN} bg-emerald-600 text-white hover:bg-emerald-500`}>
               {saving ? 'Saving…' : 'Save lesson'}
@@ -781,6 +883,7 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
           </div>
         </div>
       )}
+      {previewing && <CoursePlayerPreview courseId={courseId} moduleId={lesson.module_id} lessonId={lesson.id} title={lesson.lesson_title} onClose={() => setPreviewing(false)} />}
     </div>
   );
 }

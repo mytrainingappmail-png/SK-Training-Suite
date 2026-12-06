@@ -13,6 +13,8 @@ export interface SimpleResource {
   resource_title: string;
   resource_type: string;
   file_url: string;
+  /** May the employee download the file? */
+  downloadable: boolean | null;
 }
 
 export interface SimpleLesson {
@@ -46,6 +48,9 @@ export interface SimpleModule {
   module_order: number | null;
   /** The chapter's picture on its card. */
   thumbnail: string | null;
+  description: string | null;
+  /** Hidden chapters (false) are not shown to employees. */
+  active: boolean | null;
   lessons: SimpleLesson[];
 }
 
@@ -168,7 +173,7 @@ export async function deleteCourse(id: string): Promise<void> {
 export async function getOutline(courseId: string): Promise<SimpleModule[]> {
   const { data: modules, error } = await supabase
     .from("modules")
-    .select("id, course_id, module_name, module_order, thumbnail")
+    .select("id, course_id, module_name, module_order, thumbnail, description, active")
     .eq("course_id", courseId)
     .order("module_order", { ascending: true });
   if (error) fail("getOutline (modules)", error);
@@ -184,7 +189,7 @@ export async function getOutline(courseId: string): Promise<SimpleModule[]> {
 
   const lessonIds = (lessons ?? []).map((l) => l.id);
   const { data: resources, error: rError } = lessonIds.length
-    ? await supabase.from("learning_resources").select("id, lesson_id, resource_title, resource_type, file_url").in("lesson_id", lessonIds)
+    ? await supabase.from("learning_resources").select("id, lesson_id, resource_title, resource_type, file_url, downloadable").in("lesson_id", lessonIds)
     : { data: [] as SimpleResource[], error: null };
   if (rError) fail("getOutline (files)", rError);
 
@@ -334,4 +339,39 @@ export async function assignEmployees(companyId: string, courseId: string, emplo
 export async function unassignEmployee(courseId: string, employeeId: string): Promise<void> {
   const { error } = await supabase.from("enrollments").delete().eq("course_id", courseId).eq("employee_id", employeeId).eq("status", "PENDING");
   if (error) fail("unassignEmployee", error);
+}
+
+/** Copies of a lesson / chapter / course (everything in it, its tests included; nothing about people). Returns the new id. */
+async function duplicate(fn: "duplicate_lesson" | "duplicate_module" | "duplicate_course", arg: string, id: string): Promise<string> {
+  const { data, error } = await supabase.rpc(fn, { [arg]: id });
+  if (error) fail(fn, error);
+  return data as string;
+}
+export const duplicateLesson = (id: string) => duplicate("duplicate_lesson", "p_lesson", id);
+export const duplicateModule = (id: string) => duplicate("duplicate_module", "p_module", id);
+export const duplicateCourse = (id: string) => duplicate("duplicate_course", "p_course", id);
+
+/** How many employees have already started the lessons (and how many test results exist) - for the "are you sure?" before deleting. */
+export async function usageOfLessons(lessonIds: string[]): Promise<{ learners: number; results: number }> {
+  if (lessonIds.length === 0) return { learners: 0, results: 0 };
+  const { data: progress } = await supabase.from("lesson_progress").select("enrollment_id").in("lesson_id", lessonIds);
+  const learners = new Set((progress ?? []).map((p) => p.enrollment_id as string)).size;
+  const { data: tests } = await supabase.from("assessments").select("id").in("lesson_id", lessonIds);
+  const testIds = (tests ?? []).map((t) => t.id as string);
+  let results = 0;
+  if (testIds.length > 0) {
+    const { count } = await supabase.from("assessment_attempts").select("id", { count: "exact", head: true }).in("assessment_id", testIds);
+    results = count ?? 0;
+  }
+  return { learners, results };
+}
+
+export async function usageOfModule(moduleId: string): Promise<{ learners: number; results: number }> {
+  const { data } = await supabase.from("lessons").select("id").eq("module_id", moduleId);
+  return usageOfLessons((data ?? []).map((l) => l.id as string));
+}
+
+export async function setResourceDownloadable(lessonId: string, downloadable: boolean): Promise<void> {
+  const { error } = await supabase.from("learning_resources").update({ downloadable }).eq("lesson_id", lessonId);
+  if (error) fail("setResourceDownloadable", error);
 }

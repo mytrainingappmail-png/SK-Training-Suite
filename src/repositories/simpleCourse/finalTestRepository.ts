@@ -14,6 +14,11 @@ export interface FinalTest {
   title: string;
   passPct: number;
   certificate: boolean;
+  durationMinutes: number;
+  maxAttempts: number;
+  shuffleQuestions: boolean;
+  shuffleOptions: boolean;
+  showCorrect: boolean;
   /** How many times anyone has started this test. */
   attempts: number;
   questions: TestQuestion[];
@@ -47,7 +52,7 @@ export async function getFinalTest(courseId: string): Promise<FinalTest | null> 
 
   const { data: assessment, error: aError } = await supabase
     .from("assessments")
-    .select("id, assessment_title, passing_percentage, certificate_enabled")
+    .select("id, assessment_title, passing_percentage, certificate_enabled, duration_minutes, maximum_attempts, shuffle_questions, shuffle_options, show_correct_answers")
     .eq("lesson_id", lesson.id)
     .maybeSingle();
   if (aError) fail("getFinalTest (test)", aError);
@@ -78,6 +83,11 @@ export async function getFinalTest(courseId: string): Promise<FinalTest | null> 
     title: assessment.assessment_title,
     passPct: assessment.passing_percentage ?? 50,
     certificate: !!assessment.certificate_enabled,
+    durationMinutes: assessment.duration_minutes ?? 30,
+    maxAttempts: assessment.maximum_attempts ?? 3,
+    shuffleQuestions: !!assessment.shuffle_questions,
+    shuffleOptions: !!assessment.shuffle_options,
+    showCorrect: assessment.show_correct_answers !== false,
     attempts: count ?? 0,
     questions: (questions ?? []).map((q) => ({
       id: q.id,
@@ -232,9 +242,17 @@ export async function deleteFinalTest(test: FinalTest): Promise<void> {
 }
 
 /** Creates the test (and its lesson at the end of the course) with NO questions yet - the questions are added next, with the full test editor. */
-export async function createFinalTest(companyId: string, courseId: string, input: { title: string; passPct: number; certificate: boolean }): Promise<FinalTest> {
+export interface FinalTestSettings { title: string; passPct: number; certificate: boolean; durationMinutes: number; maxAttempts: number; shuffleQuestions: boolean; shuffleOptions: boolean; showCorrect: boolean }
+
+function checkSettings(input: FinalTestSettings) {
   if (!input.title.trim()) throw new Error("Give the test a name.");
   if (!(input.passPct >= 1 && input.passPct <= 100)) throw new Error("The pass mark must be between 1 and 100.");
+  if (!(input.durationMinutes >= 1 && input.durationMinutes <= 600)) throw new Error("The timer must be between 1 and 600 minutes.");
+  if (!(input.maxAttempts >= 1 && input.maxAttempts <= 50)) throw new Error("Tries allowed must be between 1 and 50.");
+}
+
+export async function createFinalTest(companyId: string, courseId: string, input: FinalTestSettings): Promise<FinalTest> {
+  checkSettings(input);
   const { data: modules, error: mError } = await supabase
     .from("modules").select("id").eq("course_id", courseId).order("module_order", { ascending: false }).limit(1);
   if (mError) fail("createFinalTest (chapters)", mError);
@@ -254,8 +272,9 @@ export async function createFinalTest(companyId: string, courseId: string, input
 
   const { error } = await supabase.from("assessments").insert({
     company_id: companyId, lesson_id: lessonId, assessment_code: randomCode("TST"), assessment_title: input.title.trim(),
-    assessment_type: "quiz", passing_percentage: input.passPct, maximum_attempts: 3, duration_minutes: 30,
-    show_result_immediately: true, show_correct_answers: true, auto_submit: true, certificate_enabled: input.certificate, active: true,
+    assessment_type: "quiz", passing_percentage: input.passPct, maximum_attempts: input.maxAttempts, duration_minutes: input.durationMinutes,
+    shuffle_questions: input.shuffleQuestions, shuffle_options: input.shuffleOptions,
+    show_result_immediately: true, show_correct_answers: input.showCorrect, auto_submit: true, certificate_enabled: input.certificate, active: true,
   });
   if (error) {
     await supabase.from("lessons").delete().eq("id", lessonId);
@@ -267,12 +286,15 @@ export async function createFinalTest(companyId: string, courseId: string, input
 }
 
 /** Name, pass mark and certificate of an existing final test (its questions are saved by the test editor). */
-export async function updateFinalTestSettings(test: FinalTest, input: { title: string; passPct: number; certificate: boolean }): Promise<void> {
-  if (!input.title.trim()) throw new Error("Give the test a name.");
-  if (!(input.passPct >= 1 && input.passPct <= 100)) throw new Error("The pass mark must be between 1 and 100.");
+export async function updateFinalTestSettings(test: FinalTest, input: FinalTestSettings): Promise<void> {
+  checkSettings(input);
   const { error } = await supabase
     .from("assessments")
-    .update({ assessment_title: input.title.trim(), passing_percentage: input.passPct, certificate_enabled: input.certificate })
+    .update({
+      assessment_title: input.title.trim(), passing_percentage: input.passPct, certificate_enabled: input.certificate,
+      duration_minutes: input.durationMinutes, maximum_attempts: input.maxAttempts,
+      shuffle_questions: input.shuffleQuestions, shuffle_options: input.shuffleOptions, show_correct_answers: input.showCorrect,
+    })
     .eq("id", test.assessmentId);
   if (error) fail("updateFinalTestSettings", error);
   await supabase.from("lessons").update({ lesson_title: input.title.trim() }).eq("id", test.lessonId);

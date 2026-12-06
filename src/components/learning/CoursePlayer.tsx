@@ -35,7 +35,7 @@ interface CoursePlayerProps {
   enrollmentId:        string;
   /** Preview as an employee (owner / admin screens): the same screens, read from the course itself, nothing is recorded.
    *  startModuleId opens straight on that chapter's lessons; unlockAll ignores the "finish this first" locks. */
-  preview?:            { courseId: string; startModuleId?: string; unlockAll?: boolean };
+  preview?:            { courseId: string; startModuleId?: string; startLessonId?: string; unlockAll?: boolean };
   onBack?:             () => void;
   onLaunchAssignment?: (lesson: CoursePlayerLesson) => void;
   onLaunchQuiz?:       (lesson: CoursePlayerLesson) => void;
@@ -470,7 +470,11 @@ function CoursePlayer({ enrollmentId, preview, onBack, onLaunchAssignment, onLau
     (preview ? loadCoursePlayerPreview(preview.courseId) : loadCoursePlayer(enrollmentId, user!.id))
       .then((d) => {
         setData(d);
-        if (preview?.startModuleId) {
+        if (preview?.startLessonId) {
+          const mod = d.course.modules.find((m) => m.lessons.some((l) => l.id === preview.startLessonId));
+          const les = mod?.lessons.find((l) => l.id === preview.startLessonId);
+          if (mod && les) { setSelectedModule(mod); setActiveLesson(les); setView('lesson'); }
+        } else if (preview?.startModuleId) {
           const start = d.course.modules.find((m) => m.id === preview.startModuleId);
           if (start) { setSelectedModule(start); setView('lessons'); }
         }
@@ -493,7 +497,7 @@ function CoursePlayer({ enrollmentId, preview, onBack, onLaunchAssignment, onLau
         console.error(err);
       })
       .finally(() => setLoading(false));
-  }, [enrollmentId, user?.id, preview?.courseId, preview?.startModuleId]);
+  }, [enrollmentId, user?.id, preview?.courseId, preview?.startModuleId, preview?.startLessonId]);
 
   // A module's test is "passed" if it has no quiz lesson at all (nothing to
   // gate on), or its quiz lesson's assessment has been passed at least once.

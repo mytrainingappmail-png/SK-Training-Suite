@@ -1693,7 +1693,7 @@ export default function CourseManagement() {
       {editContentCourseId && (
         <div className="fixed inset-0 z-[60] overflow-y-auto bg-slate-100 p-3 sm:p-6">
           <div className="mx-auto max-w-5xl">
-            <CourseContentEditor courseId={editContentCourseId} onBack={() => setEditContentCourseId(null)} />
+            <CourseContentEditor courseId={editContentCourseId} onBack={() => { setEditContentCourseId(null); void load(); }} />
           </div>
         </div>
       )}

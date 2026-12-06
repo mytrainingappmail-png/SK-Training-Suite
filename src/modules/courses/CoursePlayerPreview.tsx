@@ -5,8 +5,10 @@ import { useState } from 'react';
 import PreviewModal from '../../components/shared/PreviewModal';
 import CoursePlayer from '../../components/learning/CoursePlayer';
 
-export default function CoursePlayerPreview({ courseId, moduleId, title, onClose }: {
+export default function CoursePlayerPreview({ courseId, moduleId, lessonId, title, onClose }: {
   courseId: string;
+  /** Open straight on this one lesson. */
+  lessonId?: string;
   /** Open straight on this chapter's lessons (a chapter preview). */
   moduleId?: string;
   title?: string;
@@ -16,7 +18,7 @@ export default function CoursePlayerPreview({ courseId, moduleId, title, onClose
   return (
     <PreviewModal
       wide
-      title={title ?? (moduleId ? 'Chapter' : 'Course')}
+      title={title ?? (lessonId ? 'Lesson' : moduleId ? 'Chapter' : 'Course')}
       onClose={onClose}
       extra={(
         <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-200">
@@ -25,7 +27,7 @@ export default function CoursePlayerPreview({ courseId, moduleId, title, onClose
         </label>
       )}
     >
-      <CoursePlayer enrollmentId="" preview={{ courseId, startModuleId: moduleId, unlockAll }} onBack={onClose} />
+      <CoursePlayer enrollmentId="" preview={{ courseId, startModuleId: moduleId, startLessonId: lessonId, unlockAll }} onBack={onClose} />
     </PreviewModal>
   );
 }

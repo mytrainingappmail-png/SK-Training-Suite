@@ -29,6 +29,11 @@ export default function FinalTestCard({ courseId, courseName, companyId, canEdit
   const [title, setTitle] = useState('Final test');
   const [passPct, setPassPct] = useState('60');
   const [certificate, setCertificate] = useState(true);
+  const [minutes, setMinutes] = useState('30');
+  const [attempts, setAttempts] = useState('3');
+  const [shuffleQ, setShuffleQ] = useState(false);
+  const [shuffleO, setShuffleO] = useState(false);
+  const [showCorrect, setShowCorrect] = useState(true);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [options, setOptions] = useState<Record<string, { option_text: string; is_correct: boolean }[]>>({});
   const [aiText, setAiText] = useState('');
@@ -73,6 +78,8 @@ export default function FinalTestCard({ courseId, courseName, companyId, canEdit
     setTitle(t?.title ?? (courseName.trim() || 'Final test'));
     setPassPct(String(t?.passPct ?? 60));
     setCertificate(t ? t.certificate : true);
+    setMinutes(String(t?.durationMinutes ?? 30)); setAttempts(String(t?.maxAttempts ?? 3));
+    setShuffleQ(t?.shuffleQuestions ?? false); setShuffleO(t?.shuffleOptions ?? false); setShowCorrect(t?.showCorrect ?? true);
     setEditing(true);
     if (t) {
       try { await loadQuestions(t.assessmentId); void loadCourseText(); } catch (e) { setError(e instanceof Error ? e.message : 'Could not load the questions.'); }
@@ -85,7 +92,7 @@ export default function FinalTestCard({ courseId, courseName, companyId, canEdit
     setBusy(true);
     setError('');
     try {
-      const input = { title, passPct: Number(passPct), certificate };
+      const input = { title, passPct: Number(passPct), certificate, durationMinutes: Number(minutes), maxAttempts: Number(attempts), shuffleQuestions: shuffleQ, shuffleOptions: shuffleO, showCorrect };
       if (test) {
         await testRepo.updateFinalTestSettings(test, input);
         setTest(await testRepo.getFinalTest(courseId));
@@ -172,6 +179,20 @@ export default function FinalTestCard({ courseId, courseName, companyId, canEdit
               <input type="number" min={1} max={100} value={passPct} onChange={(e) => setPassPct(e.target.value)} className={`${INPUT} mt-1`} />
             </label>
           </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <label className="text-xs font-semibold text-slate-600">Timer (minutes)
+              <input type="number" min={1} max={600} value={minutes} onChange={(e) => setMinutes(e.target.value)} className={`${INPUT} mt-1`} />
+            </label>
+            <label className="text-xs font-semibold text-slate-600">Tries allowed
+              <input type="number" min={1} max={50} value={attempts} onChange={(e) => setAttempts(e.target.value)} className={`${INPUT} mt-1`} />
+            </label>
+            <label className="mt-5 flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={shuffleQ} onChange={(e) => setShuffleQ(e.target.checked)} /> Shuffle questions</label>
+            <label className="mt-5 flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={shuffleO} onChange={(e) => setShuffleO(e.target.checked)} /> Shuffle options</label>
+          </div>
+          <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+            <input type="checkbox" className="mt-1" checked={showCorrect} onChange={(e) => setShowCorrect(e.target.checked)} />
+            <span>Show the right answers after the test</span>
+          </label>
           <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
             <input type="checkbox" className="mt-1" checked={certificate} onChange={(e) => setCertificate(e.target.checked)} />
             <span>
