@@ -230,3 +230,56 @@ export async function deleteFinalTest(test: FinalTest): Promise<void> {
   const { error } = await supabase.from("lessons").delete().eq("id", test.lessonId);
   if (error) fail("deleteFinalTest", error);
 }
+
+/** Creates the test (and its lesson at the end of the course) with NO questions yet - the questions are added next, with the full test editor. */
+export async function createFinalTest(companyId: string, courseId: string, input: { title: string; passPct: number; certificate: boolean }): Promise<FinalTest> {
+  if (!input.title.trim()) throw new Error("Give the test a name.");
+  if (!(input.passPct >= 1 && input.passPct <= 100)) throw new Error("The pass mark must be between 1 and 100.");
+  const { data: modules, error: mError } = await supabase
+    .from("modules").select("id").eq("course_id", courseId).order("module_order", { ascending: false }).limit(1);
+  if (mError) fail("createFinalTest (chapters)", mError);
+  const lastModule = modules?.[0];
+  if (!lastModule) throw new Error("Add a chapter first.");
+
+  const { data: lesson, error: lessonError } = await supabase
+    .from("lessons")
+    .insert({
+      module_id: lastModule.id, lesson_title: input.title.trim(), lesson_type: "quiz", content: "", video_url: "", thumbnail: "",
+      duration_minutes: 10, display_order: 1000, downloadable: false, active: false,
+    })
+    .select("id")
+    .single();
+  if (lessonError) fail("createFinalTest (lesson)", lessonError);
+  const lessonId = (lesson as { id: string }).id;
+
+  const { error } = await supabase.from("assessments").insert({
+    company_id: companyId, lesson_id: lessonId, assessment_code: randomCode("TST"), assessment_title: input.title.trim(),
+    assessment_type: "quiz", passing_percentage: input.passPct, maximum_attempts: 3, duration_minutes: 30,
+    show_result_immediately: true, show_correct_answers: true, auto_submit: true, certificate_enabled: input.certificate, active: true,
+  });
+  if (error) {
+    await supabase.from("lessons").delete().eq("id", lessonId);
+    fail("createFinalTest (create)", error);
+  }
+  const saved = await getFinalTest(courseId);
+  if (!saved) throw new Error("The test was created but could not be reopened. Please refresh.");
+  return saved;
+}
+
+/** Name, pass mark and certificate of an existing final test (its questions are saved by the test editor). */
+export async function updateFinalTestSettings(test: FinalTest, input: { title: string; passPct: number; certificate: boolean }): Promise<void> {
+  if (!input.title.trim()) throw new Error("Give the test a name.");
+  if (!(input.passPct >= 1 && input.passPct <= 100)) throw new Error("The pass mark must be between 1 and 100.");
+  const { error } = await supabase
+    .from("assessments")
+    .update({ assessment_title: input.title.trim(), passing_percentage: input.passPct, certificate_enabled: input.certificate })
+    .eq("id", test.assessmentId);
+  if (error) fail("updateFinalTestSettings", error);
+  await supabase.from("lessons").update({ lesson_title: input.title.trim() }).eq("id", test.lessonId);
+}
+
+/** A final test with no questions stays hidden from employees; it appears as soon as it has at least one. */
+export async function setFinalTestVisible(lessonId: string, visible: boolean): Promise<void> {
+  const { error } = await supabase.from("lessons").update({ active: visible }).eq("id", lessonId);
+  if (error) fail("setFinalTestVisible", error);
+}

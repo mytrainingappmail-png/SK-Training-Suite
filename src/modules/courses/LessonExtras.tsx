@@ -25,17 +25,19 @@ interface Faq { question: string; answer: string }
 type TestSettings = { passing_percentage: number; duration_minutes: number; shuffle_questions: boolean; shuffle_options: boolean; must_pass: boolean };
 const DEFAULT_SETTINGS: TestSettings = { passing_percentage: 70, duration_minutes: 15, shuffle_questions: true, shuffle_options: true, must_pass: false };
 
-export default function LessonExtras({ lesson, liveContent, guard, refresh }: {
+export default function LessonExtras({ lesson, liveContent, guard, refresh, startOn }: {
   lesson: SimpleLesson;
+  /** A lesson made with the chapter's "+ FAQ" / "+ Test" button opens with that part already switched on. */
+  startOn?: 'faq' | 'test';
   /** The reading text as typed right now (not saved yet) - the AI makes questions from THIS lesson only. */
   liveContent?: string;
   guard: (fn: () => Promise<void>, ok?: string) => Promise<void>;
   refresh: () => Promise<void>;
 }) {
   const user = getCurrentUser();
-  const [faqOn, setFaqOn] = useState((lesson.faq_items ?? []).length > 0);
+  const [faqOn, setFaqOn] = useState((lesson.faq_items ?? []).length > 0 || startOn === 'faq');
   const [faq, setFaq] = useState<Faq[]>(lesson.faq_items ?? []);
-  const [testOn, setTestOn] = useState(!!lesson.assessment_id);
+  const [testOn, setTestOn] = useState(!!lesson.assessment_id || startOn === 'test');
   const [required, setRequired] = useState(lesson.test_required !== false);
   const [assessmentId, setAssessmentId] = useState<string | null>(lesson.assessment_id);
   const [settings, setSettings] = useState<TestSettings>(DEFAULT_SETTINGS);
@@ -61,9 +63,9 @@ export default function LessonExtras({ lesson, liveContent, guard, refresh }: {
   }, []);
 
   useEffect(() => {
-    setFaqOn((lesson.faq_items ?? []).length > 0);
+    setFaqOn((lesson.faq_items ?? []).length > 0 || startOn === 'faq');
     setFaq(lesson.faq_items ?? []);
-    setTestOn(!!lesson.assessment_id);
+    setTestOn(!!lesson.assessment_id || startOn === 'test');
     setAssessmentId(lesson.assessment_id);
     setRequired(lesson.test_required !== false);
     if (lesson.assessment_id) void loadTest(lesson.assessment_id).catch((e) => say(e instanceof Error ? e.message : 'Could not load the test.'));
@@ -137,7 +139,7 @@ export default function LessonExtras({ lesson, liveContent, guard, refresh }: {
       {faqOn && (
         <div className="mt-4 space-y-3">
           <p className="text-xs font-semibold text-slate-600">FAQ questions ({faq.length})</p>
-          <FaqItemsEditor items={faq} onChange={setFaq} footer={<button type="button" onClick={() => void saveFaq()} disabled={busy} className={`${BTN} bg-emerald-600 text-white hover:bg-emerald-500`}>{busy ? 'Saving…' : 'Save FAQ'}</button>} />
+          <FaqItemsEditor items={faq} onChange={setFaq} bulk csvName="faq" footer={<button type="button" onClick={() => void saveFaq()} disabled={busy} className={`${BTN} bg-emerald-600 text-white hover:bg-emerald-500`}>{busy ? 'Saving…' : 'Save FAQ'}</button>} />
         </div>
       )}
 
@@ -183,6 +185,7 @@ export default function LessonExtras({ lesson, liveContent, guard, refresh }: {
                 optionsByQuestion={options}
                 onSaved={() => loadTest(assessmentId)}
                 showToast={say}
+                csv
                 aiSourceText={`${lesson.lesson_title}\n${htmlToText(liveContent ?? lesson.content ?? '')}`}
               />
             </div>

@@ -1,24 +1,22 @@
-// "Final test" card of the simple My Courses screen: an optional multiple-choice test at the very
-// end of a course, with an optional certificate for everyone who passes.
+// "Final test" card of the simple My Courses screen: an optional test at the very end of a course, with an optional
+// certificate for everyone who passes.
+//
+// The questions are edited with the same full test editor as every other test in the app (Induction, Projects, a lesson's own
+// test): write them one by one, make them with the AI Quiz Maker from the course's text, bulk upload a CSV (a sample is
+// downloadable), set marks, pick questions from a quiz or exam.
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
+import { supabase } from '../../lib/supabase';
 import * as testRepo from '../../repositories/simpleCourse/finalTestRepository';
-import type { FinalTest, TestQuestion } from '../../repositories/simpleCourse/finalTestRepository';
+import type { FinalTest } from '../../repositories/simpleCourse/finalTestRepository';
+import { loadQuestionsWithOptions } from '../../services/question/questionService';
+import type { Question } from '../../types/question';
+import { htmlToText } from '../../utils/htmlToText';
+import TestQuestionsEditor from '../../components/shared/TestQuestionsEditor';
 
 const INPUT = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-slate-400';
 const BTN = 'rounded-xl px-4 py-2 text-sm font-semibold transition disabled:opacity-50';
-const SLOTS = 4;
-
-function blankQuestion(): TestQuestion {
-  return { text: '', options: Array.from({ length: SLOTS }, () => ({ text: '', correct: false })) };
-}
-
-function padded(q: TestQuestion): TestQuestion {
-  const options = [...q.options];
-  while (options.length < SLOTS) options.push({ text: '', correct: false });
-  return { ...q, options };
-}
 
 export default function FinalTestCard({ courseId, courseName, companyId, canEdit, hasChapter, certificateReady }: {
   courseId: string; courseName: string; companyId: string | null; canEdit: boolean; hasChapter: boolean;
@@ -31,10 +29,14 @@ export default function FinalTestCard({ courseId, courseName, companyId, canEdit
   const [title, setTitle] = useState('Final test');
   const [passPct, setPassPct] = useState('60');
   const [certificate, setCertificate] = useState(true);
-  const [questions, setQuestions] = useState<TestQuestion[]>([]);
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [options, setOptions] = useState<Record<string, { option_text: string; is_correct: boolean }[]>>({});
+  const [aiText, setAiText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  function say(m: string) { setNotice(m); setTimeout(() => setNotice(''), 4000); }
 
   useEffect(() => {
     let cancelled = false;
@@ -45,47 +47,69 @@ export default function FinalTestCard({ courseId, courseName, companyId, canEdit
     return () => { cancelled = true; };
   }, [courseId]);
 
-  function startEditing(t: FinalTest | null) {
+  const loadQuestions = useCallback(async (assessmentId: string) => {
+    const loaded = await loadQuestionsWithOptions(assessmentId);
+    setQuestions(loaded.questions);
+    setOptions(loaded.optionsByQuestion);
+  }, []);
+
+  /** The AI Quiz Maker starts from the text of the whole course (the trainer can still change it there). */
+  async function loadCourseText() {
+    const { data: mods } = await supabase.from('modules').select('id, module_name, module_order').eq('course_id', courseId).order('module_order');
+    const ids = (mods ?? []).map((m) => m.id as string);
+    if (ids.length === 0) { setAiText(courseName); return; }
+    const { data: lessons } = await supabase.from('lessons').select('module_id, lesson_title, lesson_type, content, parts, display_order').in('module_id', ids).order('display_order');
+    const parts: string[] = [courseName];
+    for (const l of (lessons ?? []) as { lesson_title: string; lesson_type: string; content: string | null; parts: { title: string; html: string }[] | null }[]) {
+      if (l.lesson_type === 'quiz') continue;
+      const body = [htmlToText(l.content ?? ''), ...(l.parts ?? []).map((p) => `${p.title}\n${htmlToText(p.html ?? '')}`)].filter(Boolean).join('\n');
+      if (body.trim()) parts.push(`${l.lesson_title}\n${body}`);
+    }
+    setAiText(parts.join('\n\n').slice(0, 20000));
+  }
+
+  async function startEditing(t: FinalTest | null) {
     setError('');
     setTitle(t?.title ?? (courseName.trim() || 'Final test'));
     setPassPct(String(t?.passPct ?? 60));
     setCertificate(t ? t.certificate : true);
-    setQuestions(t && t.questions.length > 0 ? t.questions.map(padded) : [blankQuestion()]);
     setEditing(true);
+    if (t) {
+      try { await loadQuestions(t.assessmentId); void loadCourseText(); } catch (e) { setError(e instanceof Error ? e.message : 'Could not load the questions.'); }
+    }
   }
 
-  function updateQuestion(i: number, patch: Partial<TestQuestion>) {
-    setQuestions((qs) => qs.map((q, qi) => (qi === i ? { ...q, ...patch } : q)));
-  }
-
-  function updateOption(qi: number, oi: number, patch: { text?: string; correct?: boolean }) {
-    setQuestions((qs) => qs.map((q, i) => {
-      if (i !== qi) return q;
-      return {
-        ...q,
-        options: q.options.map((o, j) => {
-          if (patch.correct) return j === oi ? { ...o, correct: true } : { ...o, correct: false };
-          return j === oi ? { ...o, ...patch } : o;
-        }),
-      };
-    }));
-  }
-
-  async function save() {
+  /** Creates the test, or saves its name / pass mark / certificate. The questions below are saved by their own editor. */
+  async function saveSettings() {
     if (!companyId) return;
     setBusy(true);
     setError('');
     try {
-      const saved = await testRepo.saveFinalTest(companyId, courseId, { title, passPct: Number(passPct), certificate, questions }, test);
-      setTest(saved);
-      setEditing(false);
-      setNotice('Test saved.');
-      setTimeout(() => setNotice(''), 2500);
+      const input = { title, passPct: Number(passPct), certificate };
+      if (test) {
+        await testRepo.updateFinalTestSettings(test, input);
+        setTest(await testRepo.getFinalTest(courseId));
+        say('Test settings saved.');
+      } else {
+        const created = await testRepo.createFinalTest(companyId, courseId, input);
+        setTest(created);
+        await loadQuestions(created.assessmentId);
+        void loadCourseText();
+        say('Test created — now add its questions below.');
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save the test.');
     } finally {
       setBusy(false);
     }
+  }
+
+  async function questionsSaved() {
+    if (!test) return;
+    await loadQuestions(test.assessmentId);
+    const fresh = await testRepo.getFinalTest(courseId);
+    if (fresh) await testRepo.setFinalTestVisible(fresh.lessonId, fresh.questions.length > 0);
+    setTest(fresh);
   }
 
   async function remove() {
@@ -100,6 +124,7 @@ export default function FinalTestCard({ courseId, courseName, companyId, canEdit
       await testRepo.deleteFinalTest(test);
       setTest(null);
       setEditing(false);
+      setQuestions([]); setOptions({});
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not remove the test.');
     } finally {
@@ -116,18 +141,18 @@ export default function FinalTestCard({ courseId, courseName, companyId, canEdit
           <h3 className="text-sm font-bold text-slate-800">Final test <span className="font-normal text-slate-400">(optional)</span></h3>
           <p className="mt-0.5 text-xs text-slate-500">
             {test
-              ? `${test.questions.length} question${test.questions.length === 1 ? '' : 's'} · pass mark ${test.passPct}% · ${test.certificate ? 'certificate for those who pass' : 'no certificate'}`
+              ? `${test.questions.length} question${test.questions.length === 1 ? '' : 's'} · pass mark ${test.passPct}% · ${test.certificate ? 'certificate for those who pass' : 'no certificate'}${test.questions.length === 0 ? ' · add questions before employees reach it' : ''}`
               : 'End the course with a short test. Employees who pass can get a certificate automatically.'}
           </p>
         </div>
         {!editing && canEdit && (
           test ? (
             <div className="flex gap-2">
-              <button type="button" onClick={() => startEditing(test)} className={`${BTN} border border-slate-300 text-slate-700 hover:bg-slate-50`}>Edit test</button>
+              <button type="button" onClick={() => void startEditing(test)} className={`${BTN} border border-slate-300 text-slate-700 hover:bg-slate-50`}>Edit test</button>
               <button type="button" disabled={busy} onClick={() => void remove()} className={`${BTN} text-red-600 hover:bg-red-50`}>Remove</button>
             </div>
           ) : (
-            <button type="button" disabled={!hasChapter} onClick={() => startEditing(null)} className={`${BTN} bg-slate-900 text-white hover:bg-slate-700`}>+ Add a final test</button>
+            <button type="button" disabled={!hasChapter} onClick={() => void startEditing(null)} className={`${BTN} bg-slate-900 text-white hover:bg-slate-700`}>+ Add a final test</button>
           )
         )}
       </div>
@@ -154,46 +179,29 @@ export default function FinalTestCard({ courseId, courseName, companyId, canEdit
               {!certificateReady && <span className="block text-xs text-amber-600">Your company has no certificate design yet — ask your administrator to add one under Certificates.</span>}
             </span>
           </label>
-
-          <div className="space-y-4">
-            {questions.map((q, qi) => (
-              <div key={q.id ?? qi} className="rounded-xl bg-slate-50 p-4">
-                <div className="flex items-start gap-2">
-                  <span className="mt-2 text-xs font-bold text-slate-400">Q{qi + 1}</span>
-                  <textarea
-                    value={q.text} rows={2} onChange={(e) => updateQuestion(qi, { text: e.target.value })}
-                    className={INPUT} placeholder="Type the question"
-                  />
-                  {questions.length > 1 && (
-                    <button type="button" onClick={() => setQuestions((qs) => qs.filter((_, i) => i !== qi))} className="mt-1 rounded px-2 py-1 text-red-500 hover:bg-red-50" title="Remove question">🗑</button>
-                  )}
-                </div>
-                <div className="mt-3 space-y-2 pl-6">
-                  {q.options.map((o, oi) => (
-                    <label key={oi} className="flex items-center gap-2">
-                      <input type="radio" name={`correct-${qi}`} checked={o.correct} onChange={() => updateOption(qi, oi, { correct: true })} title="Mark as the correct answer" />
-                      <input
-                        value={o.text} onChange={(e) => updateOption(qi, oi, { text: e.target.value })}
-                        className={INPUT} placeholder={`Answer ${oi + 1}${oi < 2 ? '' : ' (optional)'}`}
-                      />
-                    </label>
-                  ))}
-                  <p className="text-xs text-slate-400">Tick the circle next to the correct answer.</p>
-                </div>
-              </div>
-            ))}
-            <button type="button" onClick={() => setQuestions((qs) => [...qs, blankQuestion()])}
-              className={`${BTN} w-full border border-dashed border-slate-300 text-slate-600 hover:bg-slate-50`}>
-              + Add question
-            </button>
-          </div>
-
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" disabled={busy} onClick={() => void save()} className={`${BTN} bg-emerald-600 text-white hover:bg-emerald-500`}>
-              {busy ? 'Saving…' : 'Save test'}
+            <button type="button" disabled={busy} onClick={() => void saveSettings()} className={`${BTN} bg-emerald-600 text-white hover:bg-emerald-500`}>
+              {busy ? 'Saving…' : test ? 'Save test settings' : 'Create test'}
             </button>
-            <button type="button" disabled={busy} onClick={() => setEditing(false)} className={`${BTN} text-slate-600 hover:bg-slate-100`}>Cancel</button>
+            <button type="button" disabled={busy} onClick={() => setEditing(false)} className={`${BTN} text-slate-600 hover:bg-slate-100`}>Close</button>
           </div>
+
+          {test ? (
+            <div>
+              <p className="mb-2 text-xs font-semibold text-slate-500">Questions ({questions.length}) — write them, make them with AI, or bulk upload a CSV</p>
+              <TestQuestionsEditor
+                assessmentId={test.assessmentId}
+                questions={questions}
+                optionsByQuestion={options}
+                onSaved={questionsSaved}
+                showToast={say}
+                csv
+                aiSourceText={aiText}
+              />
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400">Press “Create test” once to unlock adding questions (by hand, with AI, or from a CSV).</p>
+          )}
         </div>
       )}
     </div>

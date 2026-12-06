@@ -3,7 +3,7 @@
 // Project tests and Course tests (Assessment). Settings that are not shown here (difficulty, negative
 // marks, hint, picture…) are kept exactly as they are when a question is saved.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createQuestionsBulk, saveQuestion, removeQuestion, editQuestionText, setMarksForQuestions } from '../../services/question/questionService';
 import { defaultQuestionForm } from '../../types/question';
 import type { Question, QuestionWithOptionsForm } from '../../types/question';
@@ -11,6 +11,8 @@ import AiQuizMakerModal from './AiQuizMakerModal';
 import type { AiQuestion } from '../../services/aiQuiz/aiQuizService';
 import ImportFromQuizModal from './ImportFromQuizModal';
 import type { ImportedQuestion } from './ImportFromQuizModal';
+import { csvToQuestions, questionsToCsv, sampleQuestionsCsv } from './questionCsv';
+import { downloadTextFile } from './faqCsv';
 
 type Opt = { option_text: string; is_correct: boolean };
 
@@ -71,8 +73,10 @@ function rowsFrom(questions: Question[], optionsByQuestion: Record<string, Opt[]
 
 const isLocked = (r: Row) => r.id !== null && !OPTION_TYPES.includes(r.type);
 
-export default function TestQuestionsEditor({ assessmentId, questions, optionsByQuestion, onSaved, showToast, aiSourceText = '' }: {
+export default function TestQuestionsEditor({ assessmentId, questions, optionsByQuestion, onSaved, showToast, aiSourceText = '', csv = false }: {
   assessmentId: string;
+  /** Show Bulk Upload CSV / Download Sample CSV / Export CSV next to the add buttons. */
+  csv?: boolean;
   /** Text of the page / project this test belongs to — the AI Quiz Maker starts from it (the trainer can change it). */
   aiSourceText?: string;
   questions: Question[];
@@ -85,6 +89,7 @@ export default function TestQuestionsEditor({ assessmentId, questions, optionsBy
   const [bulkMarks, setBulkMarks] = useState('1');
   const [showAi, setShowAi] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const csvRef = useRef<HTMLInputElement>(null);
 
   // Start again from what is stored whenever it is (re)loaded. A text signature, not the array identity,
   // decides that — the parent may hand over a fresh array on every render without anything having changed.
@@ -127,6 +132,32 @@ export default function TestQuestionsEditor({ assessmentId, questions, optionsBy
     ]);
     setShowAi(false);
     showToast(`Added ${list.length} AI question${list.length === 1 ? '' : 's'} at the bottom — read them, fix anything, then press Save all changes.`);
+  }
+
+  /** A CSV file becomes NEW, unsaved rows - read, edit, then "Save all changes". */
+  async function importCsv(file: File) {
+    try {
+      const list = csvToQuestions(await file.text());
+      if (list.length === 0) { showToast('No valid rows found in that CSV - each row needs the question and at least two options. Download the sample to see the format.'); return; }
+      setRows((rs) => [
+        ...rs,
+        ...list.map((c) => ({
+          ...blankRow(0), text: c.text, marks: c.marks,
+          options: pad(c.options.map((t, i) => ({ option_text: t, is_correct: i === c.correctIndex })), 'mcq'),
+        })),
+      ]);
+      showToast(`Added ${list.length} question${list.length === 1 ? '' : 's'} from the CSV at the bottom - read them, then press Save all changes.`);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Could not read that CSV.');
+    }
+  }
+
+  function exportCsv() {
+    const list = rows.filter((r) => !r.removed && r.id !== null && OPTION_TYPES.includes(r.type) && r.type !== 'multiple_select').map((r) => {
+      const opts = r.options.filter((o) => o.option_text.trim()).slice(0, 4);
+      return { text: r.text, options: opts.map((o) => o.option_text), correctIndex: Math.max(0, opts.findIndex((o) => o.is_correct)), marks: Number(r.marks) || 1 };
+    });
+    downloadTextFile(questionsToCsv(list), 'questions.csv');
   }
 
   /** Questions picked from a Live Quiz / Exam also go in as NEW, unsaved rows - read, edit, then "Save all changes". */
@@ -347,6 +378,16 @@ export default function TestQuestionsEditor({ assessmentId, questions, optionsBy
           <button type="button" onClick={() => setShowImport(true)} className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100">
             📥 Import from a Quiz / Exam
           </button>
+          {csv && (
+            <>
+              <button type="button" onClick={() => csvRef.current?.click()} className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-semibold text-sky-800 hover:bg-sky-100">
+                📄 Bulk Upload CSV
+              </button>
+              <input ref={csvRef} type="file" accept=".csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importCsv(f); }} />
+              <button type="button" onClick={() => downloadTextFile(sampleQuestionsCsv(), 'questions-sample.csv')} className="px-2 py-2 text-xs font-semibold text-slate-500 hover:underline">Download Sample CSV</button>
+              {rows.some((r) => r.id !== null && !r.removed) && <button type="button" onClick={exportCsv} className="px-2 py-2 text-xs font-semibold text-slate-500 hover:underline">Export CSV</button>}
+            </>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <span className={`text-xs font-semibold ${changedCount ? 'text-amber-600' : 'text-slate-400'}`}>

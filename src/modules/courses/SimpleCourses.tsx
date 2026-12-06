@@ -517,16 +517,18 @@ function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDel
 }) {
   const [title, setTitle] = useState(m.module_name);
   const [openLesson, setOpenLesson] = useState<string | null>(null);
+  const [startWith, setStartWith] = useState<{ lessonId: string; kind: 'faq' | 'test' | 'parts' } | null>(null);
   const [copyOpen, setCopyOpen] = useState(false);
   const [syncNote, setSyncNote] = useState('');
   const [copiedTick, setCopiedTick] = useState(0);
 
   useEffect(() => { setTitle(m.module_name); }, [m.module_name]);
 
-  async function add(type: SimpleLessonType) {
+  async function add(type: SimpleLessonType, title = '', start?: 'faq' | 'test' | 'parts') {
     await guard(async () => {
-      const id = await repo.addLesson(m.id, type, '', m.lessons.length + 1);
+      const id = await repo.addLesson(m.id, type, title, m.lessons.length + 1);
       await refresh();
+      setStartWith(start ? { lessonId: id, kind: start } : null);
       setOpenLesson(id);
     });
   }
@@ -573,6 +575,7 @@ function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDel
         {m.lessons.map((l, li) => (
           <LessonRow
             key={l.id} lesson={l} index={li} total={m.lessons.length} canEdit={canEdit}
+            startWith={startWith?.lessonId === l.id ? startWith.kind : undefined}
             open={openLesson === l.id} onToggle={() => setOpenLesson(openLesson === l.id ? null : l.id)}
             onMove={(dir) => void moveLesson(li, dir)} guard={guard} refresh={refresh}
           />
@@ -586,6 +589,9 @@ function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDel
           <span className="text-xs font-semibold text-slate-500">Add:</span>
           <button type="button" onClick={() => void add('video')} className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">🎬 Video</button>
           <button type="button" onClick={() => void add('text')} className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">📄 Reading page</button>
+          <button type="button" onClick={() => void add('text', 'Reading in parts', 'parts')} title="A long article the employee reads one part at a time" className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">🧩 Reading in parts</button>
+          <button type="button" onClick={() => void add('text', 'FAQ', 'faq')} title="A page of questions and answers (bulk upload a CSV)" className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">❓ FAQ</button>
+          <button type="button" onClick={() => void add('text', 'Test', 'test')} title="A test with its own questions (by hand, with AI, or from a CSV)" className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">📝 Test</button>
           <button type="button" onClick={() => void add('document')} className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">📎 File (PDF, slides…)</button>
         </div>
       )}
@@ -595,8 +601,8 @@ function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDel
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guard, refresh }: {
-  lesson: SimpleLesson; index: number; total: number; canEdit: boolean; open: boolean;
+function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guard, refresh, startWith }: {
+  lesson: SimpleLesson; index: number; total: number; canEdit: boolean; open: boolean; startWith?: 'faq' | 'test' | 'parts';
   onToggle: () => void; onMove: (dir: -1 | 1) => void;
   guard: (fn: () => Promise<void>, ok?: string) => Promise<void>; refresh: () => Promise<void>;
 }) {
@@ -614,6 +620,12 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
   }, [lesson.id, lesson.lesson_title, lesson.content, lesson.video_url, lesson.duration_minutes]);
 
   const file = lesson.resources[0];
+
+  // a lesson made with "🧩 Reading in parts" opens with its first part ready to fill
+  useEffect(() => {
+    if (startWith === 'parts' && open) setParts((p) => (p.length > 0 ? p : addPart(readParts(p))));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startWith, open, lesson.id]);
 
   async function save() {
     setSaving(true);
@@ -665,11 +677,12 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
   const incomplete =
     (lesson.lesson_type === 'video' && !lesson.video_url) ||
     (lesson.lesson_type === 'document' && !file) ||
-    (lesson.lesson_type === 'text' && !(lesson.content ?? '').trim());
+    (lesson.lesson_type === 'text' && !(lesson.content ?? '').trim() && (lesson.faq_items ?? []).length === 0 && !lesson.assessment_id && readParts(lesson.parts).length === 0);
 
   return (
     <div>
       <div className="flex items-center gap-3 px-5 py-3">
+        <span className="w-6 shrink-0 text-right text-sm font-bold text-slate-400">{index + 1}.</span>
         <span className="text-lg">{TYPE_ICON[lesson.lesson_type] ?? '📄'}</span>
         <button type="button" onClick={onToggle} className="min-w-0 flex-1 text-left">
           <span className="block truncate text-sm font-semibold text-slate-800">{lesson.lesson_title}</span>
@@ -758,7 +771,7 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
             </div>
           )}
 
-          <LessonExtras lesson={lesson} liveContent={lesson.lesson_type === 'text' ? [content, partsText(parts, htmlToText)].filter(Boolean).join('\n\n') : undefined} guard={guard} refresh={refresh} />
+          <LessonExtras lesson={lesson} startOn={startWith === 'faq' || startWith === 'test' ? startWith : undefined} liveContent={lesson.lesson_type === 'text' ? [content, partsText(parts, htmlToText)].filter(Boolean).join('\n\n') : undefined} guard={guard} refresh={refresh} />
 
           <div className="flex justify-end gap-2">
             <button type="button" onClick={onToggle} className={`${BTN} border border-slate-200 text-slate-700 hover:bg-white`}>Close</button>
