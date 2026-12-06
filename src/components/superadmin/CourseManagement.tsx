@@ -1,4 +1,5 @@
 import CoursePlayerPreview from "../../modules/courses/CoursePlayerPreview";
+import { CourseContentEditor } from "../../modules/courses/SimpleCourses";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
@@ -1218,6 +1219,8 @@ type ModalKind =
 export default function CourseManagement() {
   // 'Preview' of a course the way an employee sees it (nothing saved).
   const [previewCourseId, setPreviewCourseId] = useState<string | null>(null);
+  // Edit the lessons of a course right here (chapters, reading pages, parts, FAQ, tests, pictures) - no Course Builder needed.
+  const [editContentCourseId, setEditContentCourseId] = useState<string | null>(null);
 
   // ── Single source of truth — loaded once, never duplicated
   const [courses,    setCourses]    = useState<Course[]>([]);
@@ -1579,6 +1582,13 @@ export default function CourseManagement() {
                       <td className="px-4 py-3 text-right">
                         <div className="flex items-center justify-end gap-2">
                           <button
+                            onClick={() => setEditContentCourseId(course.id)}
+                            title="Edit the chapters, lessons, parts, FAQ and tests of this course"
+                            className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                          >
+                            ✏️ Edit lessons
+                          </button>
+                          <button
                             onClick={() => setPreviewCourseId(course.id)}
                             aria-label="Preview course"
                             title="Preview as employee"
@@ -1653,6 +1663,14 @@ export default function CourseManagement() {
       )}
 
       {previewCourseId && <CoursePlayerPreview courseId={previewCourseId} onClose={() => setPreviewCourseId(null)} />}
+
+      {editContentCourseId && (
+        <div className="fixed inset-0 z-[60] overflow-y-auto bg-slate-100 p-3 sm:p-6">
+          <div className="mx-auto max-w-5xl">
+            <CourseContentEditor courseId={editContentCourseId} onBack={() => setEditContentCourseId(null)} />
+          </div>
+        </div>
+      )}
 
       {/* Add / Edit modal */}
       {(modal?.type === "add" || modal?.type === "edit") && (

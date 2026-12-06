@@ -23,6 +23,9 @@ import type { SectionPart } from '../../types/sectionParts';
 import { htmlToText } from '../../utils/htmlToText';
 import { protectionPatchFromCompany } from '../../components/shared/ContentWatermark';
 import { uploadDocument, uploadImage, uploadVideo } from '../../services/contentEditor/contentEditorService';
+import { fitCardImage } from '../../utils/fitCardImage';
+import DayModuleLinksBar from '../../components/shared/DayModuleLinksBar';
+import CopyDayModuleModal from '../../components/shared/CopyDayModuleModal';
 import * as repo from '../../repositories/simpleCourse/simpleCourseRepository';
 import type { AssignableEmployee, CourseAssignment, CourseProtection, SimpleCourse, SimpleLesson, SimpleLessonType, SimpleModule } from '../../repositories/simpleCourse/simpleCourseRepository';
 
@@ -172,6 +175,26 @@ export default function SimpleCourses() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+
+/** The course content editor on its own (chapters, lessons, reading pages with parts, FAQ, tests, pictures, who the course is for).
+ *  Used from the Courses screen so a course is edited right where it is listed - the Course Builder is not needed. Who may edit is
+ *  not fixed in the code: it follows the roles (Roles & Permissions -> Edit / Create / Delete Course), which the admin gives or takes. */
+export function CourseContentEditor({ courseId, onBack }: { courseId: string; onBack: () => void }) {
+  const { can, PERMISSIONS } = useAuthorization();
+  const [companyId, setCompanyId] = useState<string | null>(null);
+  useEffect(() => { getMyCompanyId().then(setCompanyId).catch(() => setCompanyId(null)); }, []);
+  const canEdit = can(PERMISSIONS.EDIT_COURSE);
+  return (
+    <div className="space-y-4">
+      {!canEdit && (
+        <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          👁 View only — your role does not include “Edit Course”. Your admin can give it in Roles &amp; Permissions.
+        </p>
+      )}
+      <CourseEditor courseId={courseId} companyId={companyId} canEdit={canEdit} canDelete={can(PERMISSIONS.DELETE_COURSE)} onBack={onBack} />
+    </div>
+  );
+}
 
 function CourseEditor({ courseId, companyId, canEdit, canDelete, onBack }: {
   courseId: string; companyId: string | null; canEdit: boolean; canDelete: boolean; onBack: () => void;
@@ -463,6 +486,30 @@ function CourseEditor({ courseId, companyId, canEdit, canDelete, onBack }: {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** One small picture picker (upload / replace / remove) used for a chapter's or a lesson's card picture. */
+function CardPicture({ label, url, onChange, guard }: { label: string; url: string | null; onChange: (url: string) => Promise<void>; guard: (fn: () => Promise<void>, ok?: string) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  async function pick(f: File | undefined) {
+    if (!f) return;
+    setBusy(true);
+    await guard(async () => { await onChange((await uploadImage(await fitCardImage(f))).url); }, 'Picture saved');
+    setBusy(false);
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {url ? <img src={url} alt="" className="h-14 w-24 rounded-lg object-cover ring-1 ring-slate-200" /> : <div className="flex h-14 w-24 items-center justify-center rounded-lg bg-slate-100 text-[11px] text-slate-400 ring-1 ring-slate-200">No picture</div>}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-semibold text-slate-500">{label}</span>
+        <label className={`${BTN} cursor-pointer border border-slate-300 bg-white py-1.5 text-xs text-slate-700 hover:bg-slate-50 ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+          {busy ? 'Uploading…' : url ? 'Replace' : 'Upload'}
+          <input type="file" accept="image/*" className="hidden" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
+        </label>
+        {url && <button type="button" disabled={busy} onClick={() => void guard(async () => { await onChange(''); }, 'Picture removed')} className="text-xs font-semibold text-red-500 hover:underline">Remove</button>}
+      </div>
+    </div>
+  );
+}
+
 function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDelete, onPreview, guard, refresh }: {
   module: SimpleModule; index: number; total: number; canEdit: boolean; onPreview: () => void;
   onMove: (dir: -1 | 1) => void; onRename: (name: string) => Promise<void>; onDelete: () => Promise<void>;
@@ -470,6 +517,9 @@ function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDel
 }) {
   const [title, setTitle] = useState(m.module_name);
   const [openLesson, setOpenLesson] = useState<string | null>(null);
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [syncNote, setSyncNote] = useState('');
+  const [copiedTick, setCopiedTick] = useState(0);
 
   useEffect(() => { setTitle(m.module_name); }, [m.module_name]);
 
@@ -499,12 +549,23 @@ function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDel
           className="min-w-[180px] flex-1 rounded-lg border border-transparent px-2 py-1 text-base font-semibold text-slate-900 hover:border-slate-200 focus:border-slate-300 focus:outline-none" />
         <button type="button" onClick={onPreview} title="See this chapter the way an employee sees it" className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100">👁 Preview chapter</button>
         {canEdit && (
+          <button type="button" onClick={() => setCopyOpen(true)} title="Make a Day of the Induction from this chapter" className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50">📋 Copy to Induction</button>
+        )}
+        {canEdit && (
           <div className="flex items-center gap-1 text-slate-500">
             <button type="button" disabled={index === 0} onClick={() => onMove(-1)} className="rounded px-2 py-1 hover:bg-slate-100 disabled:opacity-30" title="Move up">↑</button>
             <button type="button" disabled={index === total - 1} onClick={() => onMove(1)} className="rounded px-2 py-1 hover:bg-slate-100 disabled:opacity-30" title="Move down">↓</button>
             <button type="button" onClick={() => void onDelete()} className="rounded px-2 py-1 text-red-500 hover:bg-red-50" title="Delete chapter">🗑</button>
           </div>
         )}
+      </div>
+
+      <div className="space-y-2 border-b border-slate-100 px-5 py-3">
+        <DayModuleLinksBar kind="module" id={m.id} refreshKey={`${copiedTick}|${syncNote}|${m.module_name}|${m.lessons.length}`} onToast={setSyncNote} onSynced={() => void refresh()} />
+        {syncNote && <p className="text-xs text-emerald-700">{syncNote}</p>}
+        {canEdit ? (
+          <CardPicture label="Chapter picture" url={m.thumbnail || null} guard={guard} onChange={async (url) => { await repo.updateModule(m.id, { thumbnail: url }); await refresh(); }} />
+        ) : null}
       </div>
 
       <div className="divide-y divide-slate-100">
@@ -517,6 +578,8 @@ function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDel
           />
         ))}
       </div>
+
+      {copyOpen && <CopyDayModuleModal mode="module-to-day" sourceId={m.id} sourceName={m.module_name} onClose={() => setCopyOpen(false)} onCopied={() => setCopiedTick((t) => t + 1)} />}
 
       {canEdit && (
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-5 py-3">
@@ -615,6 +678,7 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
             {(lesson.faq_items ?? []).length > 0 && <span className="ml-2 font-semibold text-violet-600">· + FAQ</span>}
             {lesson.assessment_id && <span className="ml-2 font-semibold text-amber-600">· + Test{lesson.test_required === false ? ' (optional)' : ''}</span>}
             {incomplete && <span className="ml-2 font-semibold text-amber-600">· needs content</span>}
+            {lesson.active === false && <span className="ml-2 font-semibold text-slate-500">· hidden</span>}
           </span>
         </button>
         {canEdit && (
@@ -637,6 +701,12 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
               <input type="number" min={1} value={minutes} onChange={(e) => setMinutes(e.target.value)} className={`${INPUT} mt-1`} />
             </label>
           </div>
+
+          <CardPicture label="Lesson picture" url={lesson.thumbnail || null} guard={guard} onChange={async (url) => { await repo.updateLesson(lesson.id, { thumbnail: url }); await refresh(); }} />
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" checked={lesson.active !== false} onChange={() => void guard(async () => { await repo.updateLesson(lesson.id, { active: lesson.active === false }); await refresh(); }, lesson.active === false ? 'Lesson is visible to employees' : 'Lesson hidden from employees')} />
+            Visible to employees <span className="text-xs text-slate-500">(untick to hide this lesson without deleting it)</span>
+          </label>
 
           {lesson.lesson_type === 'video' && (
             <div className="space-y-2">

@@ -28,6 +28,10 @@ export interface SimpleLesson {
   faq_items: { question: string; answer: string }[] | null;
   /** Must the employee pass the lesson's own test (if it has one) before the lesson counts as done? */
   test_required: boolean | null;
+  /** The lesson's picture on its card. */
+  thumbnail: string | null;
+  /** Hidden lessons (false) are not shown to employees. */
+  active: boolean | null;
   /** A reading lesson split into parts read one at a time (first entry = the lesson's own text; empty = single page). */
   parts: { id: string; title: string; html: string }[] | null;
   /** The lesson's own test, when the admin added one. */
@@ -40,6 +44,8 @@ export interface SimpleModule {
   course_id: string;
   module_name: string;
   module_order: number | null;
+  /** The chapter's picture on its card. */
+  thumbnail: string | null;
   lessons: SimpleLesson[];
 }
 
@@ -162,7 +168,7 @@ export async function deleteCourse(id: string): Promise<void> {
 export async function getOutline(courseId: string): Promise<SimpleModule[]> {
   const { data: modules, error } = await supabase
     .from("modules")
-    .select("id, course_id, module_name, module_order")
+    .select("id, course_id, module_name, module_order, thumbnail")
     .eq("course_id", courseId)
     .order("module_order", { ascending: true });
   if (error) fail("getOutline (modules)", error);
@@ -171,7 +177,7 @@ export async function getOutline(courseId: string): Promise<SimpleModule[]> {
 
   const { data: lessons, error: lError } = await supabase
     .from("lessons")
-    .select("id, module_id, lesson_title, lesson_type, content, video_url, duration_minutes, display_order, faq_items, test_required, parts")
+    .select("id, module_id, lesson_title, lesson_type, content, video_url, duration_minutes, display_order, faq_items, test_required, parts, thumbnail, active")
     .in("module_id", mods.map((m) => m.id))
     .order("display_order", { ascending: true });
   if (lError) fail("getOutline (lessons)", lError);
