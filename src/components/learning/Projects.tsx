@@ -28,6 +28,7 @@ import type { Project } from '../../services/projects/projectsService';
 import TranslatableHtml from '../shared/TranslatableHtml';
 import PartsReader from '../shared/PartsReader';
 import SummaryPanel from '../shared/SummaryPanel';
+import ProjectLocationSection from '../shared/ProjectLocationSection';
 import { resolveParts } from '../../types/sectionParts';
 
 function IconBuilding({ className = 'h-7 w-7' }: { className?: string }) {
@@ -192,6 +193,8 @@ export function ProjectDetailCard({
             <BrochureDownload brochures={project.brochures.map((b) => ({ fileUrl: b.fileUrl, title: b.title }))} />
           </div>
         )}
+
+        <ProjectLocationSection latitude={project.latitude} longitude={project.longitude} label={project.locationLabel} places={project.nearbyPlaces} name={project.projectName} />
 
         {project.sections.length > 0 && (
           <div className="space-y-3 border-t border-slate-100 pt-4">

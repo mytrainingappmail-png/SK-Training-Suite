@@ -52,6 +52,8 @@ import { htmlToText } from '../../utils/htmlToText';
 import FaqItemsEditor from '../../components/shared/FaqItemsEditor';
 import { protectionPatchFromCompany } from '../../components/shared/ContentWatermark';
 import RichTextEditor from '../../components/shared/RichTextEditor';
+import ProjectLocationField from '../../components/shared/ProjectLocationField';
+import type { NearbyPlace } from '../../utils/nearbyPlaces';
 import SectionPartsEditor from '../../components/shared/SectionPartsEditor';
 import { fitCardImage } from '../../utils/fitCardImage';
 import { addPart, cleanParts, partsText, readParts } from '../../types/sectionParts';
@@ -296,9 +298,11 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
   const [toast, setToast] = useState('');
 
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<{ project_name: string; category_id: string | null; short_description: string; full_description: string; thumbnail_url: string }>(
-    { project_name: '', category_id: null, short_description: '', full_description: '', thumbnail_url: '' }
+  const [draft, setDraft] = useState<{ project_name: string; category_id: string | null; short_description: string; full_description: string; thumbnail_url: string; latitude: number | null; longitude: number | null; location_label: string; nearby_places: NearbyPlace[] | null }>(
+    { project_name: '', category_id: null, short_description: '', full_description: '', thumbnail_url: '', latitude: null, longitude: null, location_label: '', nearby_places: null }
   );
+  // did this project already have a location when it was opened (so clearing it must be saved)?
+  const [hadLocation, setHadLocation] = useState(false);
   const [savingProject, setSavingProject] = useState(false);
   const [uploadingThumb, setUploadingThumb] = useState(false);
   const [reorderOpen, setReorderOpen] = useState(false);
@@ -452,7 +456,8 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
 
   function startNewProject() {
     setEditingProjectId('new');
-    setDraft({ project_name: '', category_id: null, short_description: '', full_description: '', thumbnail_url: '' });
+    setDraft({ project_name: '', category_id: null, short_description: '', full_description: '', thumbnail_url: '', latitude: null, longitude: null, location_label: '', nearby_places: null });
+    setHadLocation(false);
     setSections([]);
     setSectionDraft(null);
   }
@@ -465,7 +470,12 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
       short_description: p.short_description,
       full_description: p.full_description,
       thumbnail_url: p.thumbnail_url,
+      latitude: p.latitude ?? null,
+      longitude: p.longitude ?? null,
+      location_label: p.location_label ?? '',
+      nearby_places: (p.nearby_places as NearbyPlace[] | null | undefined) ?? null,
     });
+    setHadLocation(p.latitude != null);
     setSectionDraft(null);
     fetchSections(p.id);
   }
@@ -500,12 +510,18 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
     fetchAll();
   }
 
+  /** The location columns are only sent when there is a location to save (or one to clear), so projects without one save exactly as before. */
+  function projectPayload() {
+    const { latitude, longitude, location_label, nearby_places, ...rest } = draft;
+    return latitude !== null || hadLocation ? { ...rest, latitude, longitude, location_label, nearby_places } : rest;
+  }
+
   async function handleSaveProject() {
     if (!user?.companyId) return;
     setSavingProject(true);
     try {
       if (editingProjectId === 'new') {
-        const created = await saveProject({ ...draft, company_id: user.companyId, active: true, display_order: projects.length, branch_id: null, source_id: null, induction_section_id: scope?.inductionSectionId ?? null });
+        const created = await saveProject({ ...projectPayload(), company_id: user.companyId, active: true, display_order: projects.length, branch_id: null, source_id: null, induction_section_id: scope?.inductionSectionId ?? null });
         if (scope && created) {
           // Inside an induction card: stay on this project so its Brochures (PDF or Google Drive link) and pages are right there.
           setEditingProjectId(created.id);
@@ -515,7 +531,7 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
           return;
         }
       } else if (editingProjectId) {
-        await editProject(editingProjectId, draft);
+        await editProject(editingProjectId, projectPayload());
         let copyNote = '';
         try {
           const n = await syncProjectCopiesAuto(editingProjectId);
@@ -929,6 +945,12 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
                 </button>
               </div>
             </div>
+
+            <ProjectLocationField
+              name={draft.project_name}
+              value={{ latitude: draft.latitude, longitude: draft.longitude, location_label: draft.location_label, nearby_places: draft.nearby_places }}
+              onChange={(v) => setDraft((d) => ({ ...d, ...v }))}
+            />
 
             {editingProjectId === 'new' && (
               <p className="rounded-xl bg-indigo-50 px-4 py-3 text-xs text-indigo-700">

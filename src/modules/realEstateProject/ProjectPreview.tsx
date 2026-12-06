@@ -1,6 +1,7 @@
 // "Preview" of one Project exactly as an employee sees it (same card the Projects screen uses),
 // for the owner/admin. Nothing is saved: "Mark complete" and the test button only explain themselves.
 
+import type { NearbyPlace } from '../../utils/nearbyPlaces';
 import { useEffect, useState } from 'react';
 import PreviewModal from '../../components/shared/PreviewModal';
 import { ProjectDetailCard } from '../../components/learning/Projects';
@@ -23,6 +24,10 @@ export default function ProjectPreview({ projectId, onClose }: { projectId: stri
           shortDescription: p.short_description,
           fullDescription: p.full_description,
           thumbnail: p.thumbnail_url,
+          latitude: p.latitude ?? null,
+          longitude: p.longitude ?? null,
+          locationLabel: p.location_label ?? '',
+          nearbyPlaces: (p.nearby_places as NearbyPlace[] | null | undefined) ?? null,
           brochures: brochures.filter((b) => b.project_id === p.id).map((b) => ({ resourceId: b.id, title: b.title, fileUrl: b.file_url })),
           sections: sections.filter((s) => s.project_id === p.id).sort((a, b) => a.display_order - b.display_order),
         });

@@ -52,6 +52,12 @@ export interface RealEstateProject {
   // Set = this project lives only inside that Induction "Focused projects" card (hidden from the main
   // Projects list, removed with the card). null = an ordinary project.
   induction_section_id: string | null;
+  // Where the project is on the map (all optional) - employees see it as a 3D map with the surroundings.
+  latitude?: number | null;
+  longitude?: number | null;
+  location_label?: string;
+  // Schools, hospitals, metro ... near the project, looked up once when the location was set.
+  nearby_places?: { id: string; kind: string; name: string; lat: number; lng: number; metres: number }[] | null;
   created_at: string;
   updated_at: string;
 }

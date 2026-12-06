@@ -19,12 +19,18 @@ export interface ProjectBrochure {
   fileUrl: string;
 }
 
+import type { NearbyPlace } from '../../utils/nearbyPlaces';
+
 export interface Project {
   projectId: string;
   projectName: string;
   shortDescription: string;
   fullDescription: string;
   thumbnail: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  locationLabel?: string;
+  nearbyPlaces?: NearbyPlace[] | null;
   brochures: ProjectBrochure[];
   sections: RealEstateProjectSection[];
 }
@@ -48,6 +54,10 @@ export async function loadProjectsForEmployee(
       shortDescription: p.short_description,
       fullDescription: p.full_description,
       thumbnail: p.thumbnail_url,
+      latitude: p.latitude ?? null,
+      longitude: p.longitude ?? null,
+      locationLabel: p.location_label ?? '',
+      nearbyPlaces: (p.nearby_places as NearbyPlace[] | null | undefined) ?? null,
       brochures: brochures
         .filter((b) => b.project_id === p.id)
         .map((b) => ({ resourceId: b.id, title: b.title, fileUrl: b.file_url })),
