@@ -12,6 +12,7 @@ import {
   convertCourseToModule as repositoryConvertCourseToModule,
   uploadCourseThumbnail as repositoryUploadCourseThumbnail,
 } from "../../repositories/course/courseRepository";
+import { normalizeLevel } from "../../types/course";
 
 function toCourseForm(course: Course): CourseForm {
   return {
@@ -22,7 +23,7 @@ function toCourseForm(course: Course): CourseForm {
     short_description: course.short_description,
     full_description: course.full_description,
     thumbnail: course.thumbnail,
-    level: course.level,
+    level: normalizeLevel(course.level),
     duration_days: course.duration_days,
     duration_hours: course.duration_hours,
     passing_percentage: course.passing_percentage,
@@ -143,10 +144,6 @@ function validateCourseForm(data: Partial<CourseForm>): void {
 
   if (!data.course_name?.trim()) {
     throw new Error("Course Name is required.");
-  }
-
-  if (!data.level) {
-    throw new Error("Course Level is required.");
   }
 
   if (

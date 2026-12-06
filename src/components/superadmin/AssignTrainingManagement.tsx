@@ -38,6 +38,7 @@ import type { LearningPath } from '../../types/learningPath';
 import type { LearningPathCourse } from '../../types/learningPathCourse';
 import type { Enrollment } from '../../types/enrollment';
 import type { LearningPathEnrollment } from '../../types/learningPathEnrollment';
+import { normalizeLevel } from '../../types/course';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Small UI primitives
@@ -182,9 +183,10 @@ function AssignTrainingManagement() {
     const map = new Map<CourseLevel, Course[]>();
     LEVEL_ORDER.forEach((lvl) => map.set(lvl, []));
     activeCoursesForCompany.forEach((c) => {
-      const list = map.get(c.level) ?? [];
+      const lvl = normalizeLevel(c.level);
+      const list = map.get(lvl) ?? [];
       list.push(c);
-      map.set(c.level, list);
+      map.set(lvl, list);
     });
     return map;
   }, [activeCoursesForCompany]);

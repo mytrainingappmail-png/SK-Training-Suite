@@ -3,7 +3,7 @@
 // they open follows it. The button only appears when translation has been switched on for the platform and the text has
 // real words in it. The translated HTML is sanitised exactly like the original before it is shown.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { sanitizeHtml } from "../../utils/sanitizeHtml";
 import { isTranslationAvailable, translateToHinglish, setContentLang, useContentLang } from "../../services/translate/hinglishService";
 
@@ -61,8 +61,11 @@ export default function TranslatableHtml({ html, className, ...rest }: Props) {
   const showing = wantHinglish && translated && translated.for === source && !error ? translated.html : source;
   const canOffer = available && hasWords(source);
 
-  // after every render of the content (original or translated), turn dragged pixel widths into proportions
-  useEffect(() => { if (contentRef.current) fitTableColumns(contentRef.current); }, [showing]);
+  // after every render of the content (original or translated), turn dragged pixel widths into proportions - before the screen is
+  // painted, so a wide table never pushes the page wider even for a moment
+  // (on EVERY render: React can write the content in again after a state change - e.g. when the translation check finishes -
+  // and the widths must be converted again; the conversion is safe to repeat)
+  useLayoutEffect(() => { if (contentRef.current) fitTableColumns(contentRef.current); });
 
   return (
     <div>

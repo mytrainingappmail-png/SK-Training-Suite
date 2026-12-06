@@ -62,6 +62,7 @@ import type { Designation } from '../../../types/designation';
 import type { Employee } from '../../../types/employee';
 import type { Course } from '../../../types/course';
 import { fitCardImage } from "../../../utils/fitCardImage";
+import { normalizeLevel } from '../../../types/course';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Icons (inline SVG only)
@@ -511,7 +512,7 @@ function LearningPathManagement() {
         description: path.description,
         thumbnail_url: path.thumbnail_url,
         estimated_duration: path.estimated_duration,
-        difficulty_level: path.difficulty_level,
+        difficulty_level: normalizeLevel(path.difficulty_level),
         prerequisite_path_id: path.prerequisite_path_id,
         certificate_template_id: path.certificate_template_id,
         active: true,
@@ -563,7 +564,7 @@ function LearningPathManagement() {
       description:             p.description,
       thumbnail_url:           p.thumbnail_url,
       estimated_duration:      p.estimated_duration,
-      difficulty_level:        p.difficulty_level,
+      difficulty_level:        normalizeLevel(p.difficulty_level),
       prerequisite_path_id:    p.prerequisite_path_id,
       certificate_template_id: p.certificate_template_id,
       active:                  p.active,

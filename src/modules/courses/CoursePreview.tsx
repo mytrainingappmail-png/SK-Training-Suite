@@ -5,9 +5,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import PreviewModal from '../../components/shared/PreviewModal';
 import PartsReader from '../../components/shared/PartsReader';
+import TranslatableHtml from '../../components/shared/TranslatableHtml';
 import { resolveParts } from '../../types/sectionParts';
 import ContentWatermark, { noCopyProps } from '../../components/shared/ContentWatermark';
-import { sanitizeHtml } from '../../utils/sanitizeHtml';
 import * as repo from '../../repositories/simpleCourse/simpleCourseRepository';
 import { getFinalTest } from '../../repositories/simpleCourse/finalTestRepository';
 import type { SimpleLesson, SimpleModule } from '../../repositories/simpleCourse/simpleCourseRepository';
@@ -29,6 +29,8 @@ export default function CoursePreview({ courseId, onClose }: { courseId: string;
   const [selected, setSelected] = useState<string | 'test' | null>(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
+  // on a phone the list of chapters is folded away so the lesson itself is what the reader sees first
+  const [showOutline, setShowOutline] = useState(false);
 
   useEffect(() => {
     Promise.all([repo.getCourse(courseId), repo.getOutline(courseId), getFinalTest(courseId).catch(() => null)])
@@ -59,9 +61,16 @@ export default function CoursePreview({ courseId, onClose }: { courseId: string;
       {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
       {!course && !error && <p className="text-sm text-slate-500">Loading…</p>}
       {course && (
-        <div className="grid gap-5 lg:grid-cols-[300px_1fr]">
+        <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-5">
+          <button
+            type="button" onClick={() => setShowOutline((v) => !v)}
+            className="flex w-full items-center justify-between rounded-2xl bg-white px-4 py-3 text-left text-sm font-semibold text-slate-800 shadow-sm ring-1 ring-slate-200 lg:hidden"
+          >
+            <span>☰ Chapters &amp; lessons <span className="font-normal text-slate-500">· {lesson?.lesson_title ?? (selected === 'test' ? 'Final test' : 'choose a lesson')}</span></span>
+            <span className="text-slate-400">{showOutline ? '▲' : '▼'}</span>
+          </button>
           {/* chapters and lessons */}
-          <aside className="space-y-3 lg:sticky lg:top-0 lg:h-fit">
+          <aside className={`min-w-0 space-y-3 lg:sticky lg:top-0 lg:block lg:h-fit ${showOutline ? 'block' : 'hidden'}`}>
             <div className="rounded-2xl bg-slate-900 p-5 text-white">
               <h2 className="text-lg font-bold">{course.course_name}</h2>
               {course.short_description && <p className="mt-1 text-xs text-white/70">{course.short_description}</p>}
@@ -73,7 +82,7 @@ export default function CoursePreview({ courseId, onClose }: { courseId: string;
                 {m.lessons.length === 0 && <p className="px-2 py-1 text-xs text-slate-400">No lessons yet.</p>}
                 {m.lessons.map((l) => (
                   <button
-                    key={l.id} type="button" onClick={() => setSelected(l.id)}
+                    key={l.id} type="button" onClick={() => { setSelected(l.id); setShowOutline(false); }}
                     className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm ${selected === l.id ? 'bg-indigo-50 font-semibold text-indigo-700' : 'text-slate-700 hover:bg-slate-50'}`}
                   >
                     <span>{ICON[l.lesson_type] ?? '📄'}</span><span className="min-w-0 flex-1 truncate">{l.lesson_title}</span>
@@ -83,7 +92,7 @@ export default function CoursePreview({ courseId, onClose }: { courseId: string;
             ))}
             {test && (
               <button
-                type="button" onClick={() => setSelected('test')}
+                type="button" onClick={() => { setSelected('test'); setShowOutline(false); }}
                 className={`flex w-full items-center gap-2 rounded-2xl px-4 py-3 text-left text-sm shadow-sm ring-1 ${selected === 'test' ? 'bg-amber-50 font-semibold text-amber-800 ring-amber-300' : 'bg-white text-slate-700 ring-slate-200 hover:bg-slate-50'}`}
               >
                 <span>📝</span><span className="min-w-0 flex-1 truncate">Final test</span>
@@ -92,7 +101,7 @@ export default function CoursePreview({ courseId, onClose }: { courseId: string;
           </aside>
 
           {/* the selected lesson */}
-          <section className="min-h-[320px] rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+          <section className="min-h-[320px] min-w-0 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:p-6">
             {selected === 'test' && test && (
               <div className="space-y-3">
                 <h3 className="text-xl font-bold text-slate-900">{test.title}</h3>
@@ -142,7 +151,7 @@ export default function CoursePreview({ courseId, onClose }: { courseId: string;
                   (lesson.content ?? '').trim() ? (
                     <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
                       <ContentWatermark config={{ enabled: !!course.watermark_enabled, text: course.watermark_text ?? '', orientation: course.watermark_orientation ?? 'diagonal', opacity: course.watermark_opacity ?? 8 }} />
-                      <div className="prose prose-slate relative max-w-none p-6 text-sm leading-relaxed text-slate-700" dangerouslySetInnerHTML={{ __html: sanitizeHtml(lesson.content ?? '') }} {...noCopyProps(!!course.no_copy)} />
+                      <TranslatableHtml className="prose prose-slate relative max-w-none p-4 text-sm leading-relaxed text-slate-700 sm:p-6" html={lesson.content ?? ''} {...noCopyProps(!!course.no_copy)} />
                     </div>
                   ) : <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-700">This reading page is empty.</p>
                 )}

@@ -9,6 +9,18 @@ export type CourseLevel =
   | "intermediate"
   | "advanced";
 
+/** Whatever is stored ("Intermediate", "Beginner to Intermediate", empty ...) -> one of the three levels the screens understand.
+ *  A level that does not match a dropdown option made the dropdown LOOK like "Beginner" while the form held something else - so
+ *  choosing Beginner did nothing and saving complained that no level was chosen. */
+export function normalizeLevel(value: unknown): CourseLevel {
+  const text = String(value ?? "").toLowerCase();
+  const found = (["beginner", "intermediate", "advanced"] as CourseLevel[])
+    .map((l) => ({ l, at: text.indexOf(l) }))
+    .filter((x) => x.at >= 0)
+    .sort((a, b) => a.at - b.at)[0];
+  return found ? found.l : "beginner";
+}
+
 // Matches every column in the courses table exactly.
 export interface Course {
 

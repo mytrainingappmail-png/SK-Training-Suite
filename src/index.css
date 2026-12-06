@@ -98,6 +98,14 @@ main [contenteditable="true"] table, .prose table { width: 100% !important; min-
 main [contenteditable="true"] col, .prose col { min-width: 0 !important; }
 main [contenteditable="true"] td, main [contenteditable="true"] th, .prose td, .prose th { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
 
+/* A two-column layout like "300px sidebar + 1fr content" used to be pushed wider than the screen by one wide thing inside the
+   content (a table, a long line): the content column simply grew, and the reader had to scroll sideways. Grid items may now shrink
+   to the column (any layout whose template contains a 1fr column); text then wraps and tables fit. */
+[class*="1fr"] > *, .flex > .flex-1 { min-width: 0; }
+.prose pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.prose iframe, .prose video, .prose canvas, .prose svg { max-width: 100%; }
+.prose blockquote { overflow-wrap: anywhere; }
+
 /* Phones: cards inside the page use less padding so the content gets the width (desktop is unchanged). */
 @media (max-width: 639px) {
   main .p-8 { padding: 1rem; }

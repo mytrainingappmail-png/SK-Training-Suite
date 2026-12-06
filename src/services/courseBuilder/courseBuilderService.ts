@@ -9,6 +9,7 @@ import {
   updateCourseById,
   deleteCourseById,
 } from '../../repositories/courseBuilder/courseBuilderRepository';
+import { normalizeLevel } from '../../types/course';
 
 function validateCourseForm(data: Partial<CourseForm>): void {
   if (!data.company_id) {
@@ -25,10 +26,6 @@ function validateCourseForm(data: Partial<CourseForm>): void {
 
   if (!data.course_name?.trim()) {
     throw new Error('Course Name is required.');
-  }
-
-  if (!data.level) {
-    throw new Error('Course Level is required.');
   }
 
   if (
@@ -53,7 +50,7 @@ export async function loadCourseBuilder(): Promise<Course[]> {
 
 export async function createCourse(data: CourseForm): Promise<Course> {
   validateCourseForm(data);
-  return await insertCourse(data);
+  return await insertCourse({ ...data, level: normalizeLevel(data.level) });
 }
 
 export async function updateCourse(
@@ -65,7 +62,7 @@ export async function updateCourse(
   }
 
   validateCourseForm(data);
-  return await updateCourseById(id, data);
+  return await updateCourseById(id, data.level === undefined ? data : { ...data, level: normalizeLevel(data.level) });
 }
 
 export async function deleteCourse(id: string): Promise<void> {

@@ -38,6 +38,7 @@ import type { Company } from "../../types/company";
 import type { Category } from "../../types/category";
 import { defaultCourseForm } from "../../types/course";
 import { fitCardImage } from "../../utils/fitCardImage";
+import { normalizeLevel } from "../../types/course";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -460,7 +461,7 @@ function CourseModal({
           short_description:   editing.short_description,
           full_description:    editing.full_description,
           thumbnail:           editing.thumbnail,
-          level:               editing.level,
+          level:               normalizeLevel(editing.level),
           duration_days:       editing.duration_days,
           duration_hours:      editing.duration_hours,
           passing_percentage:  editing.passing_percentage,
@@ -718,7 +719,7 @@ function CourseModal({
             {/* Level */}
             <FL label="Level" required>
               <select
-                value={form.level}
+                value={normalizeLevel(form.level)}
                 onChange={(e) => field("level", e.target.value as CourseLevel)}
                 disabled={saving}
                 className={CLS_SELECT}

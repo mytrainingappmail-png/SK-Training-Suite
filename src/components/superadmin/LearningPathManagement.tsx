@@ -19,6 +19,7 @@ import type {
 import type { CertificateTemplate } from "../../types/certificateTemplate";
 import { defaultLearningPathForm } from "../../types/learningPath";
 import { fitCardImage } from "../../utils/fitCardImage";
+import { normalizeLevel } from "../../types/course";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -284,7 +285,7 @@ function LearningPathModal({
           description:             editing.description,
           thumbnail_url:           editing.thumbnail_url,
           estimated_duration:      editing.estimated_duration,
-          difficulty_level:        editing.difficulty_level,
+          difficulty_level:        normalizeLevel(editing.difficulty_level),
           prerequisite_path_id:    editing.prerequisite_path_id,
           certificate_template_id: editing.certificate_template_id,
           active:                  editing.active,
