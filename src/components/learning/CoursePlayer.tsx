@@ -476,7 +476,9 @@ function CoursePlayer({ enrollmentId, preview, onBack, onLaunchAssignment, onLau
           if (mod && les) { setSelectedModule(mod); setActiveLesson(les); setView('lesson'); }
         } else if (preview?.startModuleId) {
           const start = d.course.modules.find((m) => m.id === preview.startModuleId);
-          if (start) { setSelectedModule(start); setView('lessons'); }
+          // a module with only one lesson opens that lesson straight away (the same as pressing its card)
+          if (start?.lessons.length === 1) { setSelectedModule(start); setActiveLesson(start.lessons[0]); setView('lesson'); }
+          else if (start) { setSelectedModule(start); setView('lessons'); }
         }
         setLocalPct(d.enrollment.completionPercentage);
         // Land on the Modules grid by default — "Continue Learning"
@@ -563,6 +565,16 @@ function CoursePlayer({ enrollmentId, preview, onBack, onLaunchAssignment, onLau
     setSelectedModule(mod);
     setActiveLesson(lesson);
     setView('lesson');
+  }
+
+  // Opening a module: with only one lesson inside, a screen holding a single card is just an extra tap - go straight to the
+  // lesson. (A locked lesson still shows on the lessons screen, so the employee sees why it cannot be opened.)
+  function openModule(mod: CoursePlayerModule) {
+    const only = mod.lessons.length === 1 ? mod.lessons[0] : null;
+    if (only && !isLessonLocked(only)) { selectLesson(mod, only); return; }
+    setSelectedModule(mod);
+    setLessonsPage(0);
+    setView('lessons');
   }
 
   function nextModuleAfter(mod: CoursePlayerModule): CoursePlayerModule | null {
@@ -808,7 +820,7 @@ function CoursePlayer({ enrollmentId, preview, onBack, onLaunchAssignment, onLau
                           cornerTag={<OrderPill order={mod.moduleOrder} />}
                           badge={locked ? <LockedPill /> : isModuleComplete ? <CompletedPill /> : undefined}
                           disabled={locked}
-                          onClick={() => { setSelectedModule(mod); setLessonsPage(0); setView('lessons'); }}
+                          onClick={() => openModule(mod)}
                         />
                       );
                     })}
@@ -881,7 +893,7 @@ function CoursePlayer({ enrollmentId, preview, onBack, onLaunchAssignment, onLau
                       </p>
                     )}
                     <button
-                      onClick={() => { setSelectedModule(nextModuleAfter(selectedModule)); setLessonsPage(0); }}
+                      onClick={() => { const next = nextModuleAfter(selectedModule); if (next) openModule(next); }}
                       disabled={!canAdvanceFromModule(selectedModule)}
                       className="inline-flex items-center gap-2 rounded-xl bg-yellow-500 px-5 py-2.5 text-sm font-semibold text-slate-900 shadow-sm transition hover:bg-yellow-400 active:scale-95 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:active:scale-100"
                     >
@@ -899,14 +911,19 @@ function CoursePlayer({ enrollmentId, preview, onBack, onLaunchAssignment, onLau
             {view === 'lesson' && activeLesson && (
               <>
                 <button
-                  onClick={() => setView('lessons')}
+                  onClick={() => setView(selectedModule?.lessons.length === 1 ? 'modules' : 'lessons')}
                   className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 transition hover:text-slate-800"
                 >
                   <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
                   </svg>
-                  Back to {selectedModule?.moduleName ?? 'Lessons'}
+                  Back to {selectedModule?.lessons.length === 1 ? 'Modules' : selectedModule?.moduleName ?? 'Lessons'}
                 </button>
+
+                {/* the lessons screen is skipped for a one-lesson module, so its description is shown here instead */}
+                {selectedModule?.lessons.length === 1 && selectedModule.description && (
+                  <p className="mb-4 text-sm text-slate-500">{selectedModule.description}</p>
+                )}
 
                 <LessonContent
                   lesson={activeLesson}
