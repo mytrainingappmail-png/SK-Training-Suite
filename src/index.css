@@ -101,7 +101,11 @@ main [contenteditable="true"] td, main [contenteditable="true"] th, .prose td, .
 /* A two-column layout like "300px sidebar + 1fr content" used to be pushed wider than the screen by one wide thing inside the
    content (a table, a long line): the content column simply grew, and the reader had to scroll sideways. Grid items may now shrink
    to the column (any layout whose template contains a 1fr column); text then wraps and tables fit. */
-[class*="1fr"] > *, .flex > .flex-1 { min-width: 0; }
+/* Kept in the base layer on purpose: an element that asks for its own width (min-w-[220px] and the like) must win over this.
+   Without the layer this rule beat every such class and squeezed search boxes and settings panels into thin columns. */
+@layer base {
+  [class*="1fr"] > *, .flex > .flex-1 { min-width: 0; }
+}
 .prose pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .prose iframe, .prose video, .prose canvas, .prose svg { max-width: 100%; }
 .prose blockquote { overflow-wrap: anywhere; }
