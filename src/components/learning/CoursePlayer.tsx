@@ -811,11 +811,13 @@ function CoursePlayer({ enrollmentId, preview, onBack, onLaunchAssignment, onLau
                     {course.modules.slice(modulesPage * cardsPerPage, (modulesPage + 1) * cardsPerPage).map((mod) => {
                       const isModuleComplete = moduleCompleted(mod);
                       const locked = isModuleLocked(mod);
+                      // the time on the card is what the lessons inside add up to (the module's own figure was often left at 1)
+                      const minutes = mod.lessons.reduce((sum, l) => sum + (l.durationMinutes || 0), 0) || mod.estimatedMinutes;
                       return (
                         <ThumbnailCard
                           key={mod.id}
                           title={mod.moduleName}
-                          subtitle={`${mod.lessons.length} lesson${mod.lessons.length === 1 ? '' : 's'} · ${mod.estimatedMinutes} min`}
+                          subtitle={`${mod.lessons.length} lesson${mod.lessons.length === 1 ? '' : 's'} · ${minutes} min`}
                           thumbnailUrl={mod.thumbnail}
                           cornerTag={<OrderPill order={mod.moduleOrder} />}
                           badge={locked ? <LockedPill /> : isModuleComplete ? <CompletedPill /> : undefined}
