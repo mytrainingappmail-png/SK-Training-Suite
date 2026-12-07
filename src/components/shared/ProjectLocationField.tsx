@@ -3,6 +3,8 @@
 import { Suspense, lazy, useState } from 'react';
 
 import { searchPlace } from '../../utils/nearbyPlaces';
+import { isGoogleMapsLink, parseCoordinates } from '../../utils/mapLink';
+import type { PastedPlace } from '../../utils/mapLink';
 import type { NearbyPlace } from '../../utils/nearbyPlaces';
 
 const ProjectLocationMap = lazy(() => import('./ProjectLocationMap'));
@@ -10,20 +12,6 @@ const ProjectLocationMap = lazy(() => import('./ProjectLocationMap'));
 const INPUT = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-slate-400';
 
 export interface ProjectLocationValue { latitude: number | null; longitude: number | null; location_label: string; nearby_places: NearbyPlace[] | null }
-
-/** Reads "26.9124, 75.7873", or a Google Maps link containing @26.9124,75.7873 or !3d26.9124!4d75.7873. */
-export function parseCoordinates(text: string): { lat: number; lng: number } | null {
-  const t = text.trim();
-  const patterns = [/@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/, /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/, /^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/];
-  for (const re of patterns) {
-    const m = t.match(re);
-    if (m) {
-      const lat = Number(m[1]); const lng = Number(m[2]);
-      if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
-    }
-  }
-  return null;
-}
 
 export default function ProjectLocationField({ value, name, onChange }: { value: ProjectLocationValue; name: string; onChange: (v: ProjectLocationValue) => void }) {
   const [query, setQuery] = useState('');
@@ -51,10 +39,20 @@ export default function ProjectLocationField({ value, name, onChange }: { value:
     } finally { setBusy(false); }
   }
 
-  function applyPaste() {
-    const c = parseCoordinates(paste);
-    if (!c) { setMsg('Could not read that. Paste like 26.9124, 75.7873 or a Google Maps link.'); return; }
-    setMsg(''); set(c.lat, c.lng); setPaste('');
+  async function applyPaste() {
+    setMsg('');
+    let place: PastedPlace | null = parseCoordinates(paste);
+    // a short Google link (maps.app.goo.gl/...) holds no numbers itself - our server opens it and reads the place behind it
+    if (!place && isGoogleMapsLink(paste)) {
+      setBusy(true);
+      try {
+        const res = await fetch(`/api/resolve-map-link?u=${encodeURIComponent(paste.trim())}`);
+        if (res.ok) place = (await res.json()) as PastedPlace;
+      } catch { /* shown below */ } finally { setBusy(false); }
+    }
+    if (!place) { setMsg('Could not read that link. In Google Maps press and hold the spot, then copy the two numbers at the top (like 26.9124, 75.7873) and paste them here.'); return; }
+    set(place.lat, place.lng, value.location_label || place.name);
+    setPaste('');
   }
 
   return (
@@ -79,8 +77,8 @@ export default function ProjectLocationField({ value, name, onChange }: { value:
       )}
 
       <div className="flex gap-2">
-        <input value={paste} onChange={(e) => setPaste(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyPaste(); } }} placeholder="…or paste coordinates / a Google Maps link" className={INPUT} />
-        <button type="button" disabled={!paste.trim()} onClick={applyPaste} className="flex-shrink-0 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-white disabled:opacity-50">Use</button>
+        <input value={paste} onChange={(e) => setPaste(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void applyPaste(); } }} placeholder="…or paste coordinates / a Google Maps link" className={INPUT} />
+        <button type="button" disabled={busy || !paste.trim()} onClick={() => void applyPaste()} className="flex-shrink-0 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-white disabled:opacity-50">Use</button>
       </div>
       {msg && <p className="text-xs text-amber-700">{msg}</p>}
 

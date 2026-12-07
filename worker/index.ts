@@ -12,6 +12,8 @@
 //    the platform's own logo (Platform Console -> marketing settings, readable by anyone) as its preview image, looked up
 //    here and kept for a few minutes. If the lookup fails the page is served untouched with the bundled /share-logo.png.
 
+import { isGoogleMapsLink, parseCoordinates } from "../src/utils/mapLink";
+
 export interface Env {
   ASSETS: Fetcher;
   /** Public project URL and public (anon) key - the same two values the app itself ships with. */
@@ -44,6 +46,32 @@ async function platformLogoUrl(env: Env): Promise<string | null> {
   }
 }
 
+/**
+ * 3. /api/resolve-map-link?u=<Google Maps link> - a short link (maps.app.goo.gl/...) holds no coordinates itself, only a
+ *    redirect to the full address, which a browser page cannot follow (Google blocks it). We follow the redirect here, only
+ *    ever to Google's own map addresses, and hand back { lat, lng, name }.
+ */
+async function resolveMapLink(raw: string): Promise<Response> {
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  if (!isGoogleMapsLink(raw)) return json({ error: "Not a Google Maps link" }, 400);
+  let current = raw.trim();
+  for (let hop = 0; hop < 6; hop++) {
+    const found = parseCoordinates(current);
+    if (found) return json(found);
+    let res: Response;
+    try {
+      res = await fetch(current, { redirect: "manual", signal: AbortSignal.timeout(5000), headers: { "user-agent": "Mozilla/5.0 (compatible; RealTrainerMapLink/1.0)" } });
+    } catch {
+      return json({ error: "Could not open the link" }, 502);
+    }
+    const next = res.headers.get("location");
+    if (!next) break;
+    current = new URL(next, current).toString();
+    if (!isGoogleMapsLink(current)) break; // never follow a redirect off Google's map addresses
+  }
+  return json({ error: "No place found in that link" }, 404);
+}
+
 const escapeAttr = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
 export default {
@@ -55,6 +83,8 @@ export default {
       url.protocol = "https:";
       return Response.redirect(url.toString(), 301);
     }
+
+    if (url.pathname === "/api/resolve-map-link" && request.method === "GET") return resolveMapLink(url.searchParams.get("u") ?? "");
 
     const response = await env.ASSETS.fetch(request);
     if (request.method !== "GET" || !(response.headers.get("content-type") ?? "").includes("text/html")) return response;
