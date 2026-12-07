@@ -711,6 +711,13 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
       else if (desc !== base.current.desc) patch.content = desc.trim();
       if (lesson.lesson_type === 'video') patch.video_url = link.trim();
       await repo.updateLesson(lesson.id, patch);
+      // Saved: from now on this is the "nothing to save" state. (Without this, a change only inside the Parts kept being
+      // reported as unsaved - the lesson's main text had not changed, so nothing reloaded the comparison.)
+      base.current.content = content;
+      base.current.parts = partsSig(parts);
+      base.current.desc = desc;
+      setTitle(String(patch.lesson_title));
+      setMinutes(String(patch.duration_minutes));
       await refresh();
     }, 'Saved');
     setSaving(false);
