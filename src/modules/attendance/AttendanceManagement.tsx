@@ -11,6 +11,7 @@ import { ATTENDANCE_STATUS_OPTIONS } from '../../types/attendance';
 import type { AttendanceStatus } from '../../types/attendance';
 import type { DailyAttendanceRow } from '../../services/attendance/attendanceService';
 import type { Company } from '../../types/company';
+import { companyLabel, preferredCompanyId } from "../../utils/ownCompany";
 
 function IconSpinner({ className = 'h-4 w-4' }: { className?: string }) {
   return (<svg className={`animate-spin ${className}`} fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4z" /></svg>);
@@ -60,7 +61,7 @@ function AttendanceManagement() {
     loadCompanies()
       .then((rows) => {
         setCompanies(rows);
-        if (rows.length > 0) setSelectedCompanyId(rows[0].id);
+        if (rows.length > 0) setSelectedCompanyId(preferredCompanyId(rows));
       })
       .catch((err: unknown) => showToast(err instanceof Error ? err.message : 'Failed to load companies.'))
       .finally(() => setLoadingCompanies(false));
@@ -133,7 +134,7 @@ function AttendanceManagement() {
         <div>
           <label className="mb-1 block text-xs font-semibold text-slate-500">Company</label>
           <select value={selectedCompanyId} onChange={(e) => setSelectedCompanyId(e.target.value)} className={INPUT_CLS}>
-            {companies.map((c) => (<option key={c.id} value={c.id}>{c.company_name}</option>))}
+            {companies.map((c) => (<option key={c.id} value={c.id}>{companyLabel(c)}</option>))}
           </select>
         </div>
         <div>

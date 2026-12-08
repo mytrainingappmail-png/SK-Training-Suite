@@ -42,6 +42,7 @@ import type { Category } from "../../types/category";
 import { defaultCourseForm } from "../../types/course";
 import { fitCardImage } from "../../utils/fitCardImage";
 import { normalizeLevel } from "../../types/course";
+import { ownCompanyId, companyLabel } from "../../utils/ownCompany";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -480,7 +481,7 @@ function CourseModal({
           active:              editing.active,
           created_by:          editing.created_by,
         }
-      : { ...defaultCourseForm }
+      : { ...defaultCourseForm, company_id: ownCompanyId() }
   );
 
   const [errs, setErrs] = useState<FormErrs>({});
@@ -627,7 +628,7 @@ function CourseModal({
               >
                 <option value="">— Select Company —</option>
                 {companies.map((c) => (
-                  <option key={c.id} value={c.id}>{c.company_name}</option>
+                  <option key={c.id} value={c.id}>{companyLabel(c)}</option>
                 ))}
               </select>
             </FL>

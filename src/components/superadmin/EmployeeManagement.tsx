@@ -14,6 +14,7 @@ import type { Company } from "../../types/company";
 import type { Branch } from "../../types/branch";
 import type { Department } from "../../types/department";
 import type { Designation } from "../../types/designation";
+import { ownCompanyId, companyLabel } from "../../utils/ownCompany";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -371,7 +372,7 @@ function EmployeeModal({
           attendance_location_scope: editing.attendance_location_scope,
           password: "",
         }
-      : { ...BLANK }
+      : { ...BLANK, company_id: ownCompanyId() }
   );
 
   const [errs, setErrs] = useState<FormErrs>({});
@@ -554,7 +555,7 @@ function EmployeeModal({
               >
                 <option value="">— Select Company —</option>
                 {companies.map((c) => (
-                  <option key={c.id} value={c.id}>{c.company_name}</option>
+                  <option key={c.id} value={c.id}>{companyLabel(c)}</option>
                 ))}
               </select>
             </FL>

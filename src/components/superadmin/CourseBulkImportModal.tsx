@@ -15,6 +15,7 @@ import type { Category } from "../../types/category";
 import type { Course } from "../../types/course";
 import type { Module } from "../../types/module";
 import type { Company } from "../../types/company";
+import { companyLabel, preferredCompanyId } from "../../utils/ownCompany";
 
 type Step = "upload" | "preview" | "importing" | "results" | "error";
 
@@ -27,7 +28,7 @@ export default function CourseBulkImportModal({
   onClose: () => void;
   onImported: () => void;
 }) {
-  const [companyId, setCompanyId] = useState(companies[0]?.id ?? "");
+  const [companyId, setCompanyId] = useState(preferredCompanyId(companies));
   const [modules, setModules] = useState<Module[] | null>(null);
   const [step, setStep] = useState<Step>("upload");
   const [fileName, setFileName] = useState("");
@@ -111,7 +112,7 @@ export default function CourseBulkImportModal({
                 <div>
                   <label className="mb-1 block text-sm font-medium text-slate-700">Company</label>
                   <select value={companyId} onChange={(e) => setCompanyId(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
-                    {companies.map((c) => <option key={c.id} value={c.id}>{c.company_name}</option>)}
+                    {companies.map((c) => <option key={c.id} value={c.id}>{companyLabel(c)}</option>)}
                   </select>
                 </div>
               )}

@@ -5,6 +5,7 @@ import { loadCompanies } from "../../services/company/companyService";
 
 import type { Branch, BranchForm } from "../../types/branch";
 import type { Company } from "../../types/company";
+import { ownCompanyId, companyLabel } from "../../utils/ownCompany";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -298,7 +299,7 @@ function BranchFormModal({
           head_office: branch.head_office,
           active: branch.active,
         }
-      : { ...EMPTY_FORM }
+      : { ...EMPTY_FORM, company_id: ownCompanyId() }
   );
 
   const [errors, setErrors] = useState<FormErrors>({});
@@ -399,7 +400,7 @@ function BranchFormModal({
                 <option value="">— Select Company —</option>
                 {companies.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.company_name}
+                    {companyLabel(c)}
                   </option>
                 ))}
               </select>

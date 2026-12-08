@@ -51,6 +51,7 @@ import type { Assessment } from '../../../types/assessment';
 import type { Lesson } from '../../../types/lessonBuilder';
 import type { LearningPath } from '../../../types/learningPath';
 import type { Certificate } from '../../../types/certificate';
+import { companyLabel, preferredCompanyId } from "../../../utils/ownCompany";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Email template domain — session-local only, no backend exists for this yet
@@ -541,7 +542,7 @@ function EmailTemplateBuilder() {
         setLearningPaths(pathRows);
         setCertificates(certificateRows);
         setTemplates(templateRows.map(dbRowToLocal));
-        setSelectedCompanyId((prev) => prev || companyRows[0]?.id || '');
+        setSelectedCompanyId((prev) => prev || preferredCompanyId(companyRows));
       })
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : 'Failed to load data.');
@@ -691,7 +692,7 @@ function EmailTemplateBuilder() {
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Branding Company</span>
           <select value={selectedCompanyId} onChange={(e) => setSelectedCompanyId(e.target.value)} className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-400/40">
-            {companies.map((c) => (<option key={c.id} value={c.id}>{c.company_name}</option>))}
+            {companies.map((c) => (<option key={c.id} value={c.id}>{companyLabel(c)}</option>))}
           </select>
         </div>
         <PrimaryButton onClick={handleCreate}><IconPlus className="h-3.5 w-3.5" /> Create Template</PrimaryButton>

@@ -24,6 +24,7 @@ import type { Course }       from "../../types/course";
 import type { LearningPath } from "../../types/learningPath";
 import type { Employee }     from "../../types/employee";
 import { defaultTrainingBatchForm } from "../../types/trainingBatch";
+import { ownCompanyId, companyLabel } from "../../utils/ownCompany";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -307,7 +308,7 @@ function TrainingBatchModal({
           remarks:          editing.remarks,
           is_active:        editing.is_active,
         }
-      : { ...defaultTrainingBatchForm }
+      : { ...defaultTrainingBatchForm, company_id: ownCompanyId() }
   );
 
   const [errs, setErrs] = useState<FormErrs>({});
@@ -413,7 +414,7 @@ function TrainingBatchModal({
                   onChange={(e) => field("company_id", e.target.value)}
                   disabled={saving} className={CLS_SELECT}>
                   <option value="">— Select Company —</option>
-                  {companies.map((c) => <option key={c.id} value={c.id}>{c.company_name}</option>)}
+                  {companies.map((c) => <option key={c.id} value={c.id}>{companyLabel(c)}</option>)}
                 </select>
               </FL>
               <FL label="Branch">

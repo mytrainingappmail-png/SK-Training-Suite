@@ -22,6 +22,7 @@ import type { Branch }        from "../../types/branch";
 import type { TrainingBatch } from "../../types/trainingBatch";
 import type { Employee }      from "../../types/employee";
 import { defaultTrainerAssignmentForm } from "../../types/trainerAssignment";
+import { ownCompanyId, companyLabel } from "../../utils/ownCompany";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -297,7 +298,7 @@ function TrainerAssignmentModal({
           remarks:         editing.remarks,
           is_active:       editing.is_active,
         }
-      : { ...defaultTrainerAssignmentForm }
+      : { ...defaultTrainerAssignmentForm, company_id: ownCompanyId() }
   );
 
   const [errs, setErrs] = useState<FormErrs>({});
@@ -370,7 +371,7 @@ function TrainerAssignmentModal({
                   disabled={saving} className={CLS_SELECT}>
                   <option value="">— Select Company —</option>
                   {companies.map((c) => (
-                    <option key={c.id} value={c.id}>{c.company_name}</option>
+                    <option key={c.id} value={c.id}>{companyLabel(c)}</option>
                   ))}
                 </select>
               </FL>

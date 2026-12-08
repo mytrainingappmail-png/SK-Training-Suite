@@ -12,6 +12,7 @@ import { loadCompanies } from "../../services/company/companyService";
 import type { Role, RoleForm } from "../../types/role";
 import type { Company } from "../../types/company";
 import { defaultRoleForm } from "../../types/role";
+import { ownCompanyId, companyLabel } from "../../utils/ownCompany";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -259,7 +260,7 @@ function RoleModal({
           system_role:     editing.system_role,
           active:          editing.active,
         }
-      : { ...defaultRoleForm }
+      : { ...defaultRoleForm, company_id: ownCompanyId() }
   );
 
   const [errs, setErrs] = useState<FormErrs>({});
@@ -340,7 +341,7 @@ function RoleModal({
                 disabled={saving} className={CLS_SELECT}>
                 <option value="">— Select Company —</option>
                 {companies.map((c) => (
-                  <option key={c.id} value={c.id}>{c.company_name}</option>
+                  <option key={c.id} value={c.id}>{companyLabel(c)}</option>
                 ))}
               </select>
             </FL>
@@ -608,7 +609,7 @@ export default function RoleManagement() {
           className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 transition focus:border-yellow-400 focus:outline-none focus:ring-2 focus:ring-yellow-400/30">
           <option value="">All Companies</option>
           {companies.map((c) => (
-            <option key={c.id} value={c.id}>{c.company_name}</option>
+            <option key={c.id} value={c.id}>{companyLabel(c)}</option>
           ))}
         </select>
 

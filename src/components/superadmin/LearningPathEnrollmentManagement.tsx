@@ -39,6 +39,7 @@ import type { Designation }   from "../../types/designation";
 import type { Employee }      from "../../types/employee";
 import type { Enrollment }    from "../../types/enrollment";
 import { defaultEnrollmentForm } from "../../types/learningPathEnrollment";
+import { companyLabel } from "../../utils/ownCompany";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -503,7 +504,7 @@ function EnrollmentModal({
                   onChange={(e) => field("company_id", e.target.value)}
                   disabled={saving} className={CLS_SELECT}>
                   <option value="">— Select Company —</option>
-                  {companies.map((c) => <option key={c.id} value={c.id}>{c.company_name}</option>)}
+                  {companies.map((c) => <option key={c.id} value={c.id}>{companyLabel(c)}</option>)}
                 </select>
               </FL>
             )}

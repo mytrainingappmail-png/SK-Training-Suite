@@ -11,6 +11,7 @@ import { loadCompanies } from "../../services/company/companyService";
 
 import type { Category, CategoryForm } from "../../types/category";
 import type { Company } from "../../types/company";
+import { ownCompanyId, companyLabel } from "../../utils/ownCompany";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -320,7 +321,7 @@ function CategoryModal({
           display_order: editing.display_order,
           active:        editing.active,
         }
-      : { ...BLANK_FORM }
+      : { ...BLANK_FORM, company_id: ownCompanyId() }
   );
 
   const [errs, setErrs] = useState<FormErrs>({});
@@ -410,7 +411,7 @@ function CategoryModal({
               >
                 <option value="">— Select Company —</option>
                 {companies.map((c) => (
-                  <option key={c.id} value={c.id}>{c.company_name}</option>
+                  <option key={c.id} value={c.id}>{companyLabel(c)}</option>
                 ))}
               </select>
             </FL>

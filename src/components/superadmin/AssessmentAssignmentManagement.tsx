@@ -28,6 +28,7 @@ import type { Department } from "../../types/department";
 import type { Designation } from "../../types/designation";
 import type { Employee } from "../../types/employee";
 import { defaultAssignmentForm } from "../../types/assessmentAssignment";
+import { companyLabel } from "../../utils/ownCompany";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -504,7 +505,7 @@ function AssignmentModal({
               <FL label="Company" required error={errs.target}>
                 <select value={form.company_id} onChange={(e) => field("company_id", e.target.value)} disabled={saving} className={CLS_SELECT}>
                   <option value="">— Select Company —</option>
-                  {companies.map((c) => <option key={c.id} value={c.id}>{c.company_name}</option>)}
+                  {companies.map((c) => <option key={c.id} value={c.id}>{companyLabel(c)}</option>)}
                 </select>
               </FL>
             )}

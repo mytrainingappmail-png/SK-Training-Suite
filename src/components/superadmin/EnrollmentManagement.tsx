@@ -34,6 +34,7 @@ import type { Company }      from "../../types/company";
 import type { Branch }       from "../../types/branch";
 import type { Employee }     from "../../types/employee";
 import { defaultEnrollmentForm } from "../../types/enrollment";
+import { ownCompanyId, companyLabel } from "../../utils/ownCompany";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants — exact enum values from schema
@@ -388,7 +389,7 @@ function EnrollmentModal({
           remarks:               editing.remarks,
           is_active:             editing.is_active,
         }
-      : { ...defaultEnrollmentForm }
+      : { ...defaultEnrollmentForm, company_id: ownCompanyId() }
   );
 
   // "Complete within X hours/days" — computes due_date from now, rather
@@ -591,7 +592,7 @@ function EnrollmentModal({
                   onChange={(e) => field("company_id", e.target.value)}
                   disabled={saving} className={CLS_SELECT}>
                   <option value="">— None —</option>
-                  {companies.map((c) => <option key={c.id} value={c.id}>{c.company_name}</option>)}
+                  {companies.map((c) => <option key={c.id} value={c.id}>{companyLabel(c)}</option>)}
                 </select>
               </FL>
 
