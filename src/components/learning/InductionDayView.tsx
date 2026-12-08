@@ -187,6 +187,8 @@ export default function InductionDayView({
               if (readable.length > 0) {
                 return (
                   <PartsReader
+                    key={openSection.id}
+                    progressKey={preview ? undefined : `induction:${openSection.id}`}
                     parts={readable}
                     watermark={watermark}
                     noCopy={openSection.no_copy}

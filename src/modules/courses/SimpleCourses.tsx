@@ -18,7 +18,9 @@ import FinalTestCard from './FinalTestCard';
 import CoursePlayerPreview from './CoursePlayerPreview';
 import LessonExtras from './LessonExtras';
 import SectionPartsEditor from '../../components/shared/SectionPartsEditor';
-import { addPart, cleanParts, partsText, readParts } from '../../types/sectionParts';
+import { addPart, cleanParts, partsText, readParts, readingHtmls } from '../../types/sectionParts';
+import { autoMinutes, wordsPerMinute } from '../../utils/readingTime';
+import { loadPlatformText } from '../../services/platformTexts/platformTextService';
 import type { SectionPart } from '../../types/sectionParts';
 import { htmlToText } from '../../utils/htmlToText';
 import { protectionPatchFromCompany } from '../../components/shared/ContentWatermark';
@@ -655,6 +657,13 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
   const [parts, setParts] = useState<SectionPart[]>(readParts(lesson.parts));
   const [link, setLink] = useState(lesson.video_url ?? '');
   const [minutes, setMinutes] = useState(String(lesson.duration_minutes ?? 5));
+  // a reading lesson times itself from its text until somebody types a number
+  const [manual, setManual] = useState(!!lesson.duration_manual);
+  const [speed, setSpeed] = useState(() => wordsPerMinute(null));
+  useEffect(() => { void loadPlatformText('reading_words_per_minute').then((v) => setSpeed(wordsPerMinute(v))); }, []);
+  const isReading = lesson.lesson_type === 'text';
+  const autoTime = isReading && open ? autoMinutes(readingHtmls(content, parts), speed) : null;
+  const minutesShown = isReading && !manual && autoTime !== null ? String(autoTime) : minutes;
   const [desc, setDesc] = useState(htmlToText(lesson.content ?? ''));
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -665,12 +674,12 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
 
   function resetFromLesson() {
     setParts(readParts(lesson.parts));
-    setTitle(lesson.lesson_title); setContent(lesson.content ?? ''); setLink(lesson.video_url ?? ''); setMinutes(String(lesson.duration_minutes ?? 5));
+    setTitle(lesson.lesson_title); setContent(lesson.content ?? ''); setLink(lesson.video_url ?? ''); setMinutes(String(lesson.duration_minutes ?? 5)); setManual(!!lesson.duration_manual);
     setDesc(htmlToText(lesson.content ?? ''));
     base.current = { content: lesson.content ?? '', parts: partsSig(readParts(lesson.parts)), desc: htmlToText(lesson.content ?? ''), openedAt: base.current.openedAt };
   }
 
-  useEffect(() => { resetFromLesson(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [lesson.id, lesson.lesson_title, lesson.content, lesson.video_url, lesson.duration_minutes]);
+  useEffect(() => { resetFromLesson(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [lesson.id, lesson.lesson_title, lesson.content, lesson.video_url, lesson.duration_minutes, lesson.duration_manual]);
   // closing the panel throws away anything that was typed but not saved (the person was asked first); opening notes the time
   useEffect(() => { if (open) base.current.openedAt = Date.now(); else resetFromLesson(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [open]);
 
@@ -679,7 +688,8 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
   const onParts = (next: SectionPart[]) => { if (justOpened()) base.current.parts = partsSig(next); setParts(next); };
 
   const dirty = open && canEdit && (
-    title.trim() !== lesson.lesson_title.trim() || minutes !== String(lesson.duration_minutes ?? 5)
+    title.trim() !== lesson.lesson_title.trim()
+    || (isReading ? manual !== !!lesson.duration_manual || (manual && minutes !== String(lesson.duration_minutes ?? 5)) : minutes !== String(lesson.duration_minutes ?? 5))
     || (lesson.lesson_type === 'text' && (content !== base.current.content || partsSig(parts) !== base.current.parts))
     || (lesson.lesson_type === 'video' && link.trim() !== (lesson.video_url ?? '').trim())
     || (lesson.lesson_type !== 'text' && desc !== base.current.desc)
@@ -706,7 +716,8 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
   async function save() {
     setSaving(true);
     await guard(async () => {
-      const patch: Record<string, unknown> = { lesson_title: title.trim() || 'Untitled lesson', duration_minutes: Math.max(1, Number(minutes) || 5) };
+      const patch: Record<string, unknown> = { lesson_title: title.trim() || 'Untitled lesson', duration_minutes: Math.max(1, Number(minutesShown) || 5) };
+      if (isReading) patch.duration_manual = manual;
       if (lesson.lesson_type === 'text') { patch.content = content; patch.parts = cleanParts(parts); }
       else if (desc !== base.current.desc) patch.content = desc.trim();
       if (lesson.lesson_type === 'video') patch.video_url = link.trim();
@@ -805,9 +816,15 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
             <label className="text-xs font-semibold text-slate-500">Lesson title
               <input value={title} onChange={(e) => setTitle(e.target.value)} className={`${INPUT} mt-1`} placeholder="e.g. Welcome" />
             </label>
-            <label className="text-xs font-semibold text-slate-500">Minutes
-              <input type="number" min={1} value={minutes} onChange={(e) => setMinutes(e.target.value)} className={`${INPUT} mt-1`} />
-            </label>
+            <div>
+              <label className="text-xs font-semibold text-slate-500">Minutes
+                <input type="number" min={1} value={minutesShown} onChange={(e) => { setMinutes(e.target.value); setManual(true); }} className={`${INPUT} mt-1`} />
+              </label>
+              {isReading && !manual && <p className="mt-1 text-[11px] text-emerald-700">Automatic, from the text. Type a number to change it.</p>}
+              {isReading && manual && (
+                <button type="button" onClick={() => setManual(false)} className="mt-1 text-left text-[11px] font-semibold text-indigo-600 hover:underline">↺ Use automatic time</button>
+              )}
+            </div>
           </div>
 
           <CardPicture label="Lesson picture" url={lesson.thumbnail || null} guard={guard} onChange={async (url) => { await repo.updateLesson(lesson.id, { thumbnail: url }); await refresh(); }} />

@@ -125,10 +125,12 @@ interface ProjectDetailCardProps {
   passedIds?: Set<string>;
   indexBadge?: number;
   onRemove?: () => void;
+  /** The owner's / admin's preview: nothing is recorded. */
+  preview?: boolean;
 }
 
 export function ProjectDetailCard({
-  project, gradient, completed, marking, onMarkComplete, onLaunchQuiz, passedIds, indexBadge, onRemove,
+  project, gradient, completed, marking, onMarkComplete, onLaunchQuiz, passedIds, indexBadge, onRemove, preview = false,
 }: ProjectDetailCardProps) {
   // Tests added inside reading sections: the employee reads, then starts the test right there.
   const attachedTests = project.sections.filter((s) => s.section_type === 'page' && !!s.assessment_id);
@@ -260,7 +262,7 @@ export function ProjectDetailCard({
                       if (readable.length > 0) {
                         return (
                           <div className="mt-3">
-                            <PartsReader parts={readable} watermark={watermark} noCopy={section.no_copy} endSlot={hasExtras ? extras : undefined} endUnlocked={!!section.assessment_id && !!passedIds?.has(section.assessment_id)} />
+                            <PartsReader key={section.id} progressKey={preview ? undefined : `project:${section.id}`} parts={readable} watermark={watermark} noCopy={section.no_copy} endSlot={hasExtras ? extras : undefined} endUnlocked={!!section.assessment_id && !!passedIds?.has(section.assessment_id)} />
                           </div>
                         );
                       }

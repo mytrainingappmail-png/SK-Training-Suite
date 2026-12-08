@@ -1,8 +1,8 @@
 // Reads a long section the way a good course page does: the OVERVIEW (headline + intro) first, then the PARTS as cards below it.
 // Tapping a part card opens that part on its own (with "Previous / Next part" and a way back to the overview); a part that was
 // read gets a tick on its card. The section's questions & answers and its test (passed in as `endSlot`) appear under the cards
-// once every part has been opened, so the employee reads first. Nothing is saved here - opening the section is what the screens
-// already record.
+// once every part has been opened, so the employee reads first. Which parts were opened is remembered for the employee when a
+// `progressKey` is given (a preview gives none, so nothing is recorded there).
 
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -12,6 +12,9 @@ import TranslatableHtml from './TranslatableHtml';
 import SummaryPanel from './SummaryPanel';
 import type { ReadablePart } from '../../types/sectionParts';
 import PartsHeading from './PartsHeading';
+import { loadReadParts, markPartRead } from '../../repositories/readingProgress/readingProgressRepository';
+import { loadPlatformText } from '../../services/platformTexts/platformTextService';
+import { autoMinutes, shareOfMinutes, wordsPerMinute } from '../../utils/readingTime';
 
 const ACCENTS = [
   'from-indigo-500 to-violet-500',
@@ -22,9 +25,7 @@ const ACCENTS = [
   'from-fuchsia-500 to-purple-500',
 ];
 
-const readMinutes = (html: string) => Math.max(1, Math.round(html.replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean).length / 200));
-
-export default function PartsReader({ parts, watermark, noCopy = false, endSlot, endUnlocked = false, proseClassName }: {
+export default function PartsReader({ parts, watermark, noCopy = false, endSlot, endUnlocked = false, proseClassName, progressKey, minutes }: {
   /** parts[0] is the overview (the section's own text); the others are Part 1, Part 2 ... */
   parts: ReadablePart[];
   watermark?: WatermarkConfig;
@@ -34,23 +35,51 @@ export default function PartsReader({ parts, watermark, noCopy = false, endSlot,
   /** Show the end slot right away (e.g. the test was already passed). */
   endUnlocked?: boolean;
   proseClassName?: string;
+  /** e.g. 'lesson:<id>' - remember for this employee which parts were read. */
+  progressKey?: string;
+  /** The section's reading time if it is already known (a lesson's own time); otherwise it is worked out from the text. */
+  minutes?: number;
 }) {
   const overview = parts[0];
   const items = parts.slice(1);
   const total = items.length;
   // null = the overview with the part cards; a number = that part (1-based) is open
   const [open, setOpen] = useState<number | null>(null);
-  const [seen, setSeen] = useState<Set<number>>(() => new Set());
+  const [seen, setSeen] = useState<Set<string>>(() => new Set());
+  const [speed, setSpeed] = useState(() => wordsPerMinute(null));
   const top = useRef<HTMLDivElement>(null);
   const first = useRef(true);
 
   useEffect(() => {
-    if (open !== null) setSeen((prev) => (prev.has(open) ? prev : new Set(prev).add(open)));
+    let cancelled = false;
+    void loadPlatformText('reading_words_per_minute').then((v) => { if (!cancelled) setSpeed(wordsPerMinute(v)); });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!progressKey) return undefined;
+    let cancelled = false;
+    void loadReadParts(progressKey).then((ids) => { if (!cancelled && ids.length > 0) setSeen((prev) => new Set([...prev, ...ids])); });
+    return () => { cancelled = true; };
+  }, [progressKey]);
+
+  const openId = open === null ? undefined : items[open - 1]?.id;
+  useEffect(() => {
+    if (!openId) return;
+    setSeen((prev) => (prev.has(openId) ? prev : new Set(prev).add(openId)));
+    if (progressKey) void markPartRead(progressKey, openId);
+  }, [openId, progressKey]);
+
+  useEffect(() => {
     if (first.current) { first.current = false; return; }
     top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [open]);
 
-  const finished = total > 0 && seen.size >= total;
+  const readCount = items.filter((p) => seen.has(p.id)).length;
+  const finished = total > 0 && readCount >= total;
+  const nextUnread = items.findIndex((p) => !seen.has(p.id)) + 1; // 0 = all read
+  const htmls = parts.map((p) => p.html);
+  const totalMinutes = minutes || autoMinutes(htmls, speed) || 1;
   const prose = proseClassName ?? 'prose prose-sm relative max-w-none p-4 text-sm leading-relaxed text-slate-700 sm:p-6 [&_table]:w-full [&_td]:border [&_td]:border-slate-200 [&_td]:p-2';
 
   // ── one part on its own page ────────────────────────────────────────────────
@@ -65,7 +94,7 @@ export default function PartsReader({ parts, watermark, noCopy = false, endSlot,
         <div className="rounded-2xl bg-gradient-to-r from-indigo-50 to-violet-50 p-3 ring-1 ring-indigo-100 sm:p-4">
           <div className="flex items-center justify-between gap-3 text-xs font-bold text-indigo-900">
             <span>Part {open} of {total}</span>
-            <span className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] text-indigo-700">{seen.size} of {total} read</span>
+            <span className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] text-indigo-700">{readCount} of {total} read</span>
           </div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/80" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={open}>
             <div className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all duration-300" style={{ width: `${Math.round((open / total) * 100)}%` }} />
@@ -121,15 +150,25 @@ export default function PartsReader({ parts, watermark, noCopy = false, endSlot,
         </div>
       </article>
 
+      {nextUnread > 0 && (
+        <button
+          type="button"
+          onClick={() => setOpen(nextUnread)}
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-center text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 active:scale-[0.99] sm:w-auto"
+        >
+          {readCount > 0 ? 'Continue reading' : 'Start reading'}: Part {nextUnread} · {items[nextUnread - 1].title} →
+        </button>
+      )}
+
       <div className="mt-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          {total > 1 ? <PartsHeading count={total} /> : <span />}
-          <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700">{finished ? '✓ All parts read' : `${seen.size} of ${total} read`}</span>
+          {total > 1 ? <PartsHeading count={total} minutes={totalMinutes} /> : <span />}
+          <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700">{finished ? '✓ All parts read' : `${readCount} of ${total} read`}</span>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((p, i) => {
             const n = i + 1;
-            const read = seen.has(n);
+            const read = seen.has(p.id);
             return (
               <button
                 key={p.id}
@@ -140,7 +179,6 @@ export default function PartsReader({ parts, watermark, noCopy = false, endSlot,
                 {p.thumbnail ? (
                   <div className="relative aspect-video bg-slate-100">
                     <img src={p.thumbnail} alt="" loading="lazy" className="h-full w-full object-cover" />
-                    <span className="absolute left-3 top-3 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-bold text-white">Part {n}</span>
                     {read && <span className="absolute right-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-emerald-700">✓ Read</span>}
                   </div>
                 ) : (
@@ -151,8 +189,9 @@ export default function PartsReader({ parts, watermark, noCopy = false, endSlot,
                   </div>
                 )}
                 <div className="flex flex-1 flex-col gap-1 p-4">
+                  {p.thumbnail && <p className="text-[11px] font-bold uppercase tracking-wide text-indigo-500">Part {n}</p>}
                   <p className="text-sm font-bold leading-snug text-slate-900">{p.title}</p>
-                  <p className="text-xs text-slate-500">{readMinutes(p.html)} min read</p>
+                  <p className="text-xs text-slate-500">{shareOfMinutes(p.html, htmls, totalMinutes)} min read</p>
                   <span className="mt-2 text-xs font-bold text-indigo-600 group-hover:underline">{read ? 'Read again →' : 'Start reading →'}</span>
                 </div>
               </button>

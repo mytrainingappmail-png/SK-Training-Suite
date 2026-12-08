@@ -25,6 +25,8 @@ export interface SimpleLesson {
   content: string | null;
   video_url: string | null;
   duration_minutes: number | null;
+  /** false = a reading lesson's time follows its text; true = the minutes were typed. */
+  duration_manual: boolean | null;
   display_order: number | null;
   /** A FAQ that belongs to this lesson (shown below it). */
   faq_items: { question: string; answer: string }[] | null;
@@ -182,7 +184,7 @@ export async function getOutline(courseId: string): Promise<SimpleModule[]> {
 
   const { data: lessons, error: lError } = await supabase
     .from("lessons")
-    .select("id, module_id, lesson_title, lesson_type, content, video_url, duration_minutes, display_order, faq_items, test_required, parts, thumbnail, active")
+    .select("id, module_id, lesson_title, lesson_type, content, video_url, duration_minutes, duration_manual, display_order, faq_items, test_required, parts, thumbnail, active")
     .in("module_id", mods.map((m) => m.id))
     .order("display_order", { ascending: true });
   if (lError) fail("getOutline (lessons)", lError);

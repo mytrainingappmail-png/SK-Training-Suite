@@ -1843,7 +1843,7 @@ function LessonCommonSettings({
                 type="number"
                 min={0}
                 defaultValue={lesson.duration_minutes}
-                onBlur={(e) => onLessonChange({ duration_minutes: Number(e.target.value) })}
+                onBlur={(e) => { const v = Number(e.target.value); if (v !== lesson.duration_minutes) onLessonChange({ duration_minutes: v, duration_manual: true }); }}
                 className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
               />
             </div>
@@ -2105,7 +2105,7 @@ function ItemProperties({
               type="number"
               min={0}
               defaultValue={lesson.duration_minutes}
-              onBlur={(e) => onLessonChange({ duration_minutes: Number(e.target.value) })}
+              onBlur={(e) => { const v = Number(e.target.value); if (v !== lesson.duration_minutes) onLessonChange({ duration_minutes: v, duration_manual: true }); }}
               className={PROPERTY_INPUT_CLS}
             />
           </PropertyField>

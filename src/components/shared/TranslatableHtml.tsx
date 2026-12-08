@@ -5,11 +5,14 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { sanitizeHtml } from "../../utils/sanitizeHtml";
+import ListenButton from "./ListenButton";
 import { isTranslationAvailable, translateToHinglish, setContentLang, useContentLang } from "../../services/translate/hinglishService";
 
 type Props = { html: string | null | undefined; className?: string } & Omit<React.HTMLAttributes<HTMLDivElement>, "dangerouslySetInnerHTML" | "children">;
 
 const hasWords = (html: string) => /[A-Za-z]{3,}/.test(html.replace(/<[^>]*>/g, " "));
+/** Only a real piece of reading gets the Listen button, not a one-line note. */
+const worthListening = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().length >= 200;
 
 /** A table whose columns were dragged / auto-fitted keeps those widths, but as percentages of the table — so on a phone the
  * same proportions simply get narrower instead of forcing sideways scrolling. */
@@ -60,6 +63,7 @@ export default function TranslatableHtml({ html, className, ...rest }: Props) {
 
   const showing = wantHinglish && translated && translated.for === source && !error ? translated.html : source;
   const canOffer = available && hasWords(source);
+  const canListen = worthListening(source);
 
   // after every render of the content (original or translated), turn dragged pixel widths into proportions - before the screen is
   // painted, so a wide table never pushes the page wider even for a moment
@@ -69,15 +73,16 @@ export default function TranslatableHtml({ html, className, ...rest }: Props) {
 
   return (
     <div>
-      {canOffer && (
-        <div className="mb-2 flex flex-wrap items-center gap-2 print:hidden">
-          <button
+      {(canOffer || canListen) && (
+        <div className="mb-2 flex flex-wrap items-center gap-2 px-2 pt-2 print:hidden">
+          {canListen && <ListenButton resetKey={showing} getText={() => contentRef.current?.innerText ?? ""} />}
+          {canOffer && <button
             type="button"
             onClick={() => setContentLang(lang === "hinglish" ? "en" : "hinglish")}
             className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 active:scale-95"
           >
             🌐 {lang === "hinglish" ? "Read in English" : "Read in Hinglish"}
-          </button>
+          </button>}
           {busy && <span className="text-xs text-slate-500">Translating to Hinglish…</span>}
           {error && <span className="text-xs text-amber-700">{error}</span>}
           {wantHinglish && !busy && !error && translated?.for === source && (

@@ -12,6 +12,9 @@
 // "Course not found." This now handles both shapes safely via unwrap().
 
 import { supabase } from '../../lib/supabase';
+import { loadPlatformText } from '../../services/platformTexts/platformTextService';
+import { readingHtmls } from '../../types/sectionParts';
+import { autoMinutes, wordsPerMinute } from '../../utils/readingTime';
 import type {
   CoursePlayerData,
   CoursePlayerCourse,
@@ -41,6 +44,7 @@ interface SBLesson {
   video_url:        string;
   thumbnail:        string;
   duration_minutes: number;
+  duration_manual:  boolean | null;
   display_order:    number;
   downloadable:     boolean;
   learning_resources: SBResource[] | null;
@@ -114,8 +118,10 @@ function normaliseResource(r: SBResource): CoursePlayerResource {
   };
 }
 
-function normaliseLesson(l: SBLesson, completedIds: Set<string>): CoursePlayerLesson {
+function normaliseLesson(l: SBLesson, completedIds: Set<string>, wpm: number): CoursePlayerLesson {
   const assessment = unwrap(l.assessments);
+  // a reading lesson's time follows its text unless somebody typed it
+  const timed = l.lesson_type === 'text' && !l.duration_manual ? autoMinutes(readingHtmls(l.content ?? '', l.parts), wpm) : null;
   return {
     id:              l.id,
     lessonTitle:     l.lesson_title,
@@ -123,7 +129,7 @@ function normaliseLesson(l: SBLesson, completedIds: Set<string>): CoursePlayerLe
     content:         l.content          ?? '',
     videoUrl:        l.video_url        ?? '',
     thumbnail:       l.thumbnail        ?? '',
-    durationMinutes: l.duration_minutes ?? 0,
+    durationMinutes: timed ?? l.duration_minutes ?? 0,
     displayOrder:    l.display_order    ?? 1,
     downloadable:    l.downloadable     ?? false,
     resources:       (l.learning_resources ?? []).map(normaliseResource)
@@ -137,7 +143,7 @@ function normaliseLesson(l: SBLesson, completedIds: Set<string>): CoursePlayerLe
   };
 }
 
-function normaliseModule(m: SBModule, completedIds: Set<string>): CoursePlayerModule {
+function normaliseModule(m: SBModule, completedIds: Set<string>, wpm: number): CoursePlayerModule {
   return {
     id:               m.id,
     moduleCode:       m.module_code       ?? '',
@@ -147,12 +153,12 @@ function normaliseModule(m: SBModule, completedIds: Set<string>): CoursePlayerMo
     estimatedMinutes: m.estimated_minutes ?? 0,
     thumbnail:        m.thumbnail         ?? '',
     lessons:          (m.lessons ?? [])
-                        .map((l) => normaliseLesson(l, completedIds))
+                        .map((l) => normaliseLesson(l, completedIds, wpm))
                         .sort((a, b) => a.displayOrder - b.displayOrder),
   };
 }
 
-function normaliseCourse(c: SBCourse, completedIds: Set<string>): CoursePlayerCourse {
+function normaliseCourse(c: SBCourse, completedIds: Set<string>, wpm: number): CoursePlayerCourse {
   return {
     id:                 c.id,
     courseCode:         c.course_code         ?? '',
@@ -173,10 +179,13 @@ function normaliseCourse(c: SBCourse, completedIds: Set<string>): CoursePlayerCo
     watermarkOpacity:   c.watermark_opacity ?? 8,
     noCopy:             c.no_copy ?? false,
     modules:            (c.modules ?? [])
-                          .map((m) => normaliseModule(m, completedIds))
+                          .map((m) => normaliseModule(m, completedIds, wpm))
                           .sort((a, b) => a.moduleOrder - b.moduleOrder),
   };
 }
+
+/** The owner's reading speed, for the automatic lesson times. */
+const readingSpeed = async () => wordsPerMinute(await loadPlatformText('reading_words_per_minute'));
 
 // ── Public repository function ────────────────────────────────────────────────
 
@@ -228,6 +237,7 @@ export async function getCoursePlayerData(
              video_url,
              thumbnail,
              duration_minutes,
+             duration_manual,
              display_order,
              downloadable,
              learning_resources (
@@ -286,7 +296,7 @@ export async function getCoursePlayerData(
     completedAt:          row.completed_at          ?? null,
   };
 
-  const course = normaliseCourse(sbCourse, completedIds);
+  const course = normaliseCourse(sbCourse, completedIds, await readingSpeed());
 
   return { course, enrollment };
 }
@@ -365,7 +375,7 @@ export async function getCoursePreviewData(courseId: string): Promise<CoursePlay
        modules (
          id, module_code, module_name, description, module_order, estimated_minutes, thumbnail, active,
          lessons (
-           id, lesson_title, lesson_type, content, video_url, thumbnail, duration_minutes, display_order, downloadable, active,
+           id, lesson_title, lesson_type, content, video_url, thumbnail, duration_minutes, duration_manual, display_order, downloadable, active,
            learning_resources ( id, resource_title, resource_type, file_url, description, display_order, downloadable ),
            faq_items, test_required, parts,
            assessments ( id, must_pass )
@@ -387,7 +397,7 @@ export async function getCoursePreviewData(courseId: string): Promise<CoursePlay
   } as unknown as SBCourse;
 
   return {
-    course: normaliseCourse(tree, new Set<string>()),
+    course: normaliseCourse(tree, new Set<string>(), await readingSpeed()),
     enrollment: { enrollmentId: 'preview', status: 'in_progress', completionPercentage: 0, dueDate: '', completedAt: null },
   };
 }

@@ -46,6 +46,7 @@ export default function ProjectPreview({ projectId, onClose }: { projectId: stri
       {!project && !error && <p className="text-sm text-slate-500">Loading…</p>}
       {project && (
         <ProjectDetailCard
+          preview
           project={project}
           gradient="from-indigo-500 to-violet-500"
           completed={false}

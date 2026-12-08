@@ -1,6 +1,6 @@
 -- ============================================================================
 -- PLATFORM TEXTS - small pieces of wording on employee screens that the platform owner can change without any code
--- (first one: the line above the part cards, "This topic is divided into {count} parts").
+-- (first one: the line above the part cards, "This topic is divided into {count} parts · about {minutes} minutes").
 --
 -- One set for every company (no company_id). Everybody can READ; only the platform operator can write
 -- (the same rule as info tips / plans / discount codes).
@@ -39,5 +39,5 @@ grant select on public.platform_texts to anon;
 grant select, insert, update, delete on public.platform_texts to authenticated;
 
 insert into public.platform_texts (key, value)
-values ('parts_heading', 'This topic is divided into {count} parts')
+values ('parts_heading', 'This topic is divided into {count} parts · about {minutes} minutes')
 on conflict (key) do nothing;

@@ -203,7 +203,7 @@ function ResourceItem({ resource }: { resource: CoursePlayerResource }) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function LessonContent({
-  lesson, onLaunchAssignment, onLaunchQuiz, watermarkEnabled, watermarkText, watermarkOrientation, watermarkOpacity, noCopy, endSlot, endUnlocked,
+  lesson, onLaunchAssignment, onLaunchQuiz, watermarkEnabled, watermarkText, watermarkOrientation, watermarkOpacity, noCopy, endSlot, endUnlocked, recordReading,
 }: {
   lesson: CoursePlayerLesson;
   onLaunchAssignment?: (lesson: CoursePlayerLesson) => void;
@@ -219,6 +219,8 @@ function LessonContent({
   endSlot?: React.ReactNode;
   /** Show the end slot without having to open every part (e.g. the lesson's test was already passed). */
   endUnlocked?: boolean;
+  /** Remember which parts were read (not in a preview). */
+  recordReading?: boolean;
 }) {
   const readableParts = lesson.lessonType === 'text' ? resolveParts(lesson.content, lesson.parts) : [];
   const primaryDownload = lesson.resources.find((r) => r.downloadable) ?? null;
@@ -254,7 +256,10 @@ function LessonContent({
       {/* Text / Reading Material content */}
       {readableParts.length > 0 && (
         <PartsReader
+          key={lesson.id}
           parts={readableParts}
+          progressKey={recordReading ? `lesson:${lesson.id}` : undefined}
+          minutes={lesson.durationMinutes || undefined}
           watermark={{ enabled: !!watermarkEnabled, text: watermarkText ?? '', orientation: watermarkOrientation ?? 'diagonal', opacity: watermarkOpacity ?? 8 }}
           noCopy={!!noCopy}
           endSlot={endSlot}
@@ -936,6 +941,7 @@ function CoursePlayer({ enrollmentId, preview, onBack, onLaunchAssignment, onLau
                   watermarkOrientation={data.course.watermarkOrientation}
                   watermarkOpacity={data.course.watermarkOpacity}
                   noCopy={data.course.noCopy}
+                  recordReading={!preview}
                   endSlot={lessonExtrasNode}
                   endUnlocked={lessonOwnTestPassed || (!!activeLesson.assessmentId && activeLesson.testRequired === false)}
                 />

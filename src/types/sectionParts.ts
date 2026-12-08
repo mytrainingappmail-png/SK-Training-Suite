@@ -52,6 +52,12 @@ export function resolveParts(mainHtml: string, parts: unknown): ReadablePart[] {
   return list.map((p, i) => ({ id: p.id, title: p.title || (i === 0 ? 'Overview' : `Part ${i}`), html: i === 0 ? mainHtml : p.html, ...(i > 0 && p.thumbnail ? { thumbnail: p.thumbnail } : {}) }));
 }
 
+/** Every text the employee reads in a section (the whole page, or the overview and each part) - used to time it. */
+export function readingHtmls(mainHtml: string, parts: unknown): string[] {
+  const list = resolveParts(mainHtml, parts);
+  return list.length > 0 ? list.map((p) => p.html) : [mainHtml];
+}
+
 /** Plain text of the extra parts (for the AI question maker, searches...). */
 export function partsText(parts: unknown, stripHtml: (html: string) => string): string {
   return cleanParts(readParts(parts)).slice(1).map((p) => `${p.title}\n${stripHtml(p.html)}`).join('\n\n');

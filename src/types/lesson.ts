@@ -29,6 +29,8 @@ export interface Lesson {
   thumbnail: string;
 
   duration_minutes: number;
+  /** true = the minutes were typed; otherwise a reading lesson's time follows its text. */
+  duration_manual?: boolean;
 
   display_order: number;
 
