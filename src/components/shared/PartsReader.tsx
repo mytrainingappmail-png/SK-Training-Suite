@@ -11,6 +11,7 @@ import type { WatermarkConfig } from './ContentWatermark';
 import TranslatableHtml from './TranslatableHtml';
 import SummaryPanel from './SummaryPanel';
 import type { ReadablePart } from '../../types/sectionParts';
+import PartsHeading from './PartsHeading';
 
 const ACCENTS = [
   'from-indigo-500 to-violet-500',
@@ -122,7 +123,7 @@ export default function PartsReader({ parts, watermark, noCopy = false, endSlot,
 
       <div className="mt-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold uppercase tracking-wide text-slate-500">Parts · {total}</h3>
+          {total > 1 ? <PartsHeading count={total} /> : <span />}
           <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700">{finished ? '✓ All parts read' : `${seen.size} of ${total} read`}</span>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

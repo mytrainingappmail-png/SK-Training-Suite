@@ -1,0 +1,44 @@
+// Wording on employee screens that the platform owner can change (table platform_texts). Read once per page load.
+
+import { supabase } from '../../lib/supabase';
+import { checkInfoTipOwner } from '../../repositories/infoTips/infoTipRepository';
+
+export type PlatformTextKey = 'parts_heading';
+
+/** Used only if the stored wording cannot be read. */
+export const DEFAULT_TEXTS: Record<PlatformTextKey, string> = {
+  parts_heading: 'This topic is divided into {count} parts',
+};
+
+const cache = new Map<PlatformTextKey, Promise<string>>();
+
+export function fillText(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole));
+}
+
+export function loadPlatformText(key: PlatformTextKey): Promise<string> {
+  let hit = cache.get(key);
+  if (!hit) {
+    hit = Promise.resolve(supabase.from('platform_texts').select('value').eq('key', key).maybeSingle())
+      .then(({ data }) => (data as { value?: string } | null)?.value?.trim() || DEFAULT_TEXTS[key])
+      .catch(() => { cache.delete(key); return DEFAULT_TEXTS[key]; });
+    cache.set(key, hit);
+  }
+  return hit;
+}
+
+export async function savePlatformText(key: PlatformTextKey, value: string): Promise<string> {
+  const clean = value.trim() || DEFAULT_TEXTS[key];
+  const { data, error } = await supabase.from('platform_texts')
+    .upsert({ key, value: clean, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+    .select('value');
+  if (error) throw new Error(error.message);
+  if (!data || data.length === 0) throw new Error('Only the platform owner can change this wording.');
+  cache.set(key, Promise.resolve(clean));
+  return clean;
+}
+
+/** Is the signed-in person the platform owner? (Only decides whether to show the pencil - the database enforces it.) */
+export function isPlatformOwner(): Promise<boolean> {
+  return checkInfoTipOwner().catch(() => false);
+}
