@@ -12,6 +12,9 @@ import TranslatableHtml from './TranslatableHtml';
 import SummaryPanel from './SummaryPanel';
 import type { ReadablePart } from '../../types/sectionParts';
 import PartsHeading from './PartsHeading';
+import PartCheckCard from './PartCheckCard';
+import TopicCelebration from './TopicCelebration';
+import { ALL_ON, loadLearningSettings } from '../../services/learningSettings/learningSettingsService';
 import { loadReadParts, markPartRead } from '../../repositories/readingProgress/readingProgressRepository';
 import { loadPlatformText } from '../../services/platformTexts/platformTextService';
 import { autoMinutes, shareOfMinutes, wordsPerMinute } from '../../utils/readingTime';
@@ -25,7 +28,7 @@ const ACCENTS = [
   'from-fuchsia-500 to-purple-500',
 ];
 
-export default function PartsReader({ parts, watermark, noCopy = false, endSlot, endUnlocked = false, proseClassName, progressKey, minutes }: {
+export default function PartsReader({ parts, watermark, noCopy = false, endSlot, endUnlocked = false, proseClassName, progressKey, minutes, initialPartId, finishAction }: {
   /** parts[0] is the overview (the section's own text); the others are Part 1, Part 2 ... */
   parts: ReadablePart[];
   watermark?: WatermarkConfig;
@@ -39,15 +42,28 @@ export default function PartsReader({ parts, watermark, noCopy = false, endSlot,
   progressKey?: string;
   /** The section's reading time if it is already known (a lesson's own time); otherwise it is worked out from the text. */
   minutes?: number;
+  /** Open straight on this part (e.g. from the home page card). */
+  initialPartId?: string;
+  /** The button on the "Congratulations!" screen. */
+  finishAction?: { label: string; onClick: () => void };
 }) {
   const overview = parts[0];
   const items = parts.slice(1);
   const total = items.length;
   // null = the overview with the part cards; a number = that part (1-based) is open
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<number | null>(() => {
+    const at = initialPartId ? items.findIndex((p) => p.id === initialPartId) : -1;
+    return at >= 0 ? at + 1 : null;
+  });
+  // null until we know whether the whole topic had been read before this visit
+  const [readBefore, setReadBefore] = useState<boolean | null>(() => (progressKey ? null : false));
+  const [celebrated, setCelebrated] = useState(false);
+  const [switches, setSwitches] = useState(ALL_ON);
+  useEffect(() => { void loadLearningSettings().then(setSwitches); }, []);
   const [seen, setSeen] = useState<Set<string>>(() => new Set());
   const [speed, setSpeed] = useState(() => wordsPerMinute(null));
   const top = useRef<HTMLDivElement>(null);
+  const end = useRef<HTMLDivElement>(null);
   const first = useRef(true);
 
   useEffect(() => {
@@ -59,8 +75,14 @@ export default function PartsReader({ parts, watermark, noCopy = false, endSlot,
   useEffect(() => {
     if (!progressKey) return undefined;
     let cancelled = false;
-    void loadReadParts(progressKey).then((ids) => { if (!cancelled && ids.length > 0) setSeen((prev) => new Set([...prev, ...ids])); });
+    void loadReadParts(progressKey).then((ids) => {
+      if (cancelled) return;
+      // (a part we were sent straight to had not been read, even if saving it overtook this answer)
+      setReadBefore(!initialPartId && items.every((p) => ids.includes(p.id)));
+      if (ids.length > 0) setSeen((prev) => new Set([...prev, ...ids]));
+    });
     return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progressKey]);
 
   const openId = open === null ? undefined : items[open - 1]?.id;
@@ -80,6 +102,8 @@ export default function PartsReader({ parts, watermark, noCopy = false, endSlot,
   const nextUnread = items.findIndex((p) => !seen.has(p.id)) + 1; // 0 = all read
   const htmls = parts.map((p) => p.html);
   const totalMinutes = minutes || autoMinutes(htmls, speed) || 1;
+  // celebrate once, back on the overview, after the last unread part was read during this visit
+  const celebrate = switches.celebration && open === null && finished && readBefore === false && !celebrated;
   const prose = proseClassName ?? 'prose prose-sm relative max-w-none p-4 text-sm leading-relaxed text-slate-700 sm:p-6 [&_table]:w-full [&_td]:border [&_td]:border-slate-200 [&_td]:p-2';
 
   // ── one part on its own page ────────────────────────────────────────────────
@@ -113,6 +137,8 @@ export default function PartsReader({ parts, watermark, noCopy = false, endSlot,
           </div>
         </article>
 
+        {switches.quickCheck && part.check && <PartCheckCard key={part.id} check={part.check} />}
+
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
@@ -138,6 +164,17 @@ export default function PartsReader({ parts, watermark, noCopy = false, endSlot,
   // ── the overview, then the part cards ───────────────────────────────────────
   return (
     <div ref={top} className="scroll-mt-4">
+      {celebrate && (
+        <TopicCelebration
+          parts={total}
+          action={finishAction
+            ? { label: finishAction.label, onClick: () => { setCelebrated(true); finishAction.onClick(); } }
+            : endSlot
+            ? { label: 'See the questions & test ↓', onClick: () => { setCelebrated(true); end.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
+            : undefined}
+          onClose={() => setCelebrated(true)}
+        />
+      )}
       <SummaryPanel html={parts.map((p) => p.html).join('\n')} label="⚡ Summarise this whole section" />
       <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <header className="border-b border-slate-100 bg-slate-50 px-4 py-3 sm:px-6">
@@ -200,7 +237,7 @@ export default function PartsReader({ parts, watermark, noCopy = false, endSlot,
         </div>
       </div>
 
-      {endSlot && (finished || endUnlocked) && <div className="mt-8">{endSlot}</div>}
+      {endSlot && (finished || endUnlocked) && <div ref={end} className="mt-8 scroll-mt-4">{endSlot}</div>}
       {endSlot && !finished && !endUnlocked && (
         <p className="mt-6 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-3 text-center text-xs font-medium text-slate-500">
           Read all {total} parts to see the questions and the test for this section.

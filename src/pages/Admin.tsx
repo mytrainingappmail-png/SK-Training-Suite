@@ -55,6 +55,7 @@ const NotificationLog = lazyWithRetry(() => import("../modules/license/Notificat
 const PaymentSettingsManagement = lazyWithRetry(() => import("../modules/payment/PaymentSettingsManagement"));
 const CompanyModulesManagement = lazyWithRetry(() => import("../components/superadmin/CompanyModulesManagement"));
 const CompanyControls = lazyWithRetry(() => import("../components/superadmin/CompanyControls"));
+const ServerSpace = lazyWithRetry(() => import("../components/superadmin/ServerSpace"));
 const ContentDistributionManagement = lazyWithRetry(() => import("../components/superadmin/ContentDistributionManagement"));
 const CourseVisibilityMatrix = lazyWithRetry(() => import("../modules/courseVisibility/CourseVisibilityMatrix"));
 const RealEstateProjectManagement = lazyWithRetry(() => import("../modules/realEstateProject/RealEstateProjectManagement"));
@@ -557,6 +558,7 @@ function Admin() {
 
             {(isPlatformOperator && matches("Customer Directory")) ||
              (isPlatformOperator && matches("App Errors")) ||
+             (isPlatformOperator && matches("Server Space")) ||
              (isPlatformOperator && matches("Plans")) ||
              (isPlatformOperator && matches("Add Company")) ||
              matches("Company Licenses") ||
@@ -573,6 +575,9 @@ function Admin() {
                   )}
                   {isPlatformOperator && matches("App Errors") && (
                     <button onClick={() => setActiveTab("app-errors")} className={getTabClass()} style={getTabStyle("app-errors")}>App Errors</button>
+                  )}
+                  {isPlatformOperator && matches("Server Space") && (
+                    <button onClick={() => setActiveTab("server-space")} className={getTabClass()} style={getTabStyle("server-space")}>Server Space</button>
                   )}
                   {isPlatformOperator && matches("Plans") && (
                     <button onClick={() => setActiveTab("plans")} className={getTabClass()} style={getTabStyle("plans")}>Plans</button>
@@ -726,6 +731,7 @@ function Admin() {
 
             {activeTab === "company-modules" && isPlatformOperator && <CompanyModulesManagement />}
             {activeTab === "company-controls" && isPlatformOperator && <CompanyControls />}
+            {activeTab === "server-space" && isPlatformOperator && <ServerSpace />}
             {activeTab === "content-distribution" && isPlatformOperator && <ContentDistributionManagement />}
 
             {activeTab === "course-visibility" && moduleAllowed("course-visibility") && <CourseVisibilityMatrix />}

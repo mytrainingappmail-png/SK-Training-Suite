@@ -5,6 +5,7 @@ import Header from "../components/dashboard/Header";
 import Footer from "../components/dashboard/Footer";
 import LicenseGuard from "../components/license/LicenseGuard";
 import HelpBotWidget from "../components/help/HelpBotWidget";
+import ServerSpaceAlarm from "../components/superadmin/ServerSpaceAlarm";
 
 function AppLayout() {
   return (
@@ -24,6 +25,7 @@ function AppLayout() {
         <Header />
 
         <main className="min-w-0 flex-1 overflow-y-auto p-3 sm:p-5 lg:p-8 print:overflow-visible print:p-0">
+          <ServerSpaceAlarm />
           <LicenseGuard>
             <Outlet />
           </LicenseGuard>

@@ -18,6 +18,7 @@ const TABLE_TITLES: Record<string, { title: string; hint: string }> = {
   pt_settings: { title: "Performance Tracker", hint: "Targets, scoring, leaderboard formula, reminders and what is tracked." },
   calling_app_settings: { title: "Calling App", hint: "Auto-distribution of leads." },
   company_backup_settings: { title: "Backup & Restore", hint: "Weekly automatic backup and how many backups are kept." },
+  learning_settings: { title: "Reading extras", hint: "Quick check questions after a part, the Congratulations screen, and the Today's 5 minutes card on the home page." },
 };
 
 function Toggle({ on, onChange, disabled }: { on: boolean; onChange: () => void; disabled?: boolean }) {
@@ -179,7 +180,7 @@ function CompanyControls() {
 
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4">
         <label className="text-sm font-semibold text-slate-700">Company</label>
-        <select value={companyId} onChange={(e) => setCompanyId(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+        <select value={companyId} onChange={(e) => setCompanyId(e.target.value)} className="min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
           <option value={TEMPLATE}>⭐ New companies (the standard they start with)</option>
           {companies.map((c) => <option key={c.id} value={c.id}>{c.company_name} ({c.company_code})</option>)}
         </select>

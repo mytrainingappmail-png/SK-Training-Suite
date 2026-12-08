@@ -36,6 +36,8 @@ interface CoursePlayerProps {
   /** Preview as an employee (owner / admin screens): the same screens, read from the course itself, nothing is recorded.
    *  startModuleId opens straight on that chapter's lessons; unlockAll ignores the "finish this first" locks. */
   preview?:            { courseId: string; startModuleId?: string; startLessonId?: string; unlockAll?: boolean };
+  /** Open straight on this lesson (and part) - the home page's "Today's 5 minutes" card. */
+  startAt?:            { lessonId: string; partId?: string };
   onBack?:             () => void;
   onLaunchAssignment?: (lesson: CoursePlayerLesson) => void;
   onLaunchQuiz?:       (lesson: CoursePlayerLesson) => void;
@@ -203,7 +205,7 @@ function ResourceItem({ resource }: { resource: CoursePlayerResource }) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function LessonContent({
-  lesson, onLaunchAssignment, onLaunchQuiz, watermarkEnabled, watermarkText, watermarkOrientation, watermarkOpacity, noCopy, endSlot, endUnlocked, recordReading,
+  lesson, onLaunchAssignment, onLaunchQuiz, watermarkEnabled, watermarkText, watermarkOrientation, watermarkOpacity, noCopy, endSlot, endUnlocked, recordReading, initialPartId, finishAction,
 }: {
   lesson: CoursePlayerLesson;
   onLaunchAssignment?: (lesson: CoursePlayerLesson) => void;
@@ -221,6 +223,8 @@ function LessonContent({
   endUnlocked?: boolean;
   /** Remember which parts were read (not in a preview). */
   recordReading?: boolean;
+  initialPartId?: string;
+  finishAction?: { label: string; onClick: () => void };
 }) {
   const readableParts = lesson.lessonType === 'text' ? resolveParts(lesson.content, lesson.parts) : [];
   const primaryDownload = lesson.resources.find((r) => r.downloadable) ?? null;
@@ -260,6 +264,8 @@ function LessonContent({
           parts={readableParts}
           progressKey={recordReading ? `lesson:${lesson.id}` : undefined}
           minutes={lesson.durationMinutes || undefined}
+          initialPartId={initialPartId}
+          finishAction={finishAction}
           watermark={{ enabled: !!watermarkEnabled, text: watermarkText ?? '', orientation: watermarkOrientation ?? 'diagonal', opacity: watermarkOpacity ?? 8 }}
           noCopy={!!noCopy}
           endSlot={endSlot}
@@ -349,8 +355,9 @@ function LessonContent({
 // CoursePlayer
 // ─────────────────────────────────────────────────────────────────────────────
 
-function CoursePlayer({ enrollmentId, preview, onBack, onLaunchAssignment, onLaunchQuiz }: CoursePlayerProps) {
+function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignment, onLaunchQuiz }: CoursePlayerProps) {
   const user = getCurrentUser();
+  const startDone = useRef(false);
 
   const [data,           setData]           = useState<CoursePlayerData | null>(null);
   const [loading,        setLoading]        = useState(true);
@@ -581,6 +588,18 @@ function CoursePlayer({ enrollmentId, preview, onBack, onLaunchAssignment, onLau
     setLessonsPage(0);
     setView('lessons');
   }
+
+  // Opened from the home page card: go straight to that lesson once it is known to be unlocked (a passed test may arrive a
+  // moment after the course). If the person has already moved somewhere else, leave them there.
+  useEffect(() => {
+    if (!startAt || startDone.current || !data || view !== 'modules') return;
+    const mod = data.course.modules.find((m) => m.lessons.some((l) => l.id === startAt.lessonId));
+    const lesson = mod?.lessons.find((l) => l.id === startAt.lessonId);
+    if (!mod || !lesson || isLessonLocked(lesson)) return;
+    startDone.current = true;
+    selectLesson(mod, lesson);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, passedAssessmentIds, view]);
 
   function nextModuleAfter(mod: CoursePlayerModule): CoursePlayerModule | null {
     if (!data) return null;
@@ -942,6 +961,14 @@ function CoursePlayer({ enrollmentId, preview, onBack, onLaunchAssignment, onLau
                   watermarkOpacity={data.course.watermarkOpacity}
                   noCopy={data.course.noCopy}
                   recordReading={!preview}
+                  initialPartId={startAt?.lessonId === activeLesson.id ? startAt.partId : undefined}
+                  finishAction={
+                    !activeLessonDone && !lessonOwnTestBlocks
+                      ? { label: 'Mark complete & continue', onClick: () => void handleMarkComplete() }
+                      : activeLessonDone && hasNext && !nextLessonLocked
+                      ? { label: 'Next topic →', onClick: goNext }
+                      : undefined
+                  }
                   endSlot={lessonExtrasNode}
                   endUnlocked={lessonOwnTestPassed || (!!activeLesson.assessmentId && activeLesson.testRequired === false)}
                 />

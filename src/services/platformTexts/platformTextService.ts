@@ -3,12 +3,15 @@
 import { supabase } from '../../lib/supabase';
 import { checkInfoTipOwner } from '../../repositories/infoTips/infoTipRepository';
 
-export type PlatformTextKey = 'parts_heading' | 'reading_words_per_minute';
+export type PlatformTextKey = 'parts_heading' | 'reading_words_per_minute' | 'celebrate_title' | 'celebrate_message' | 'daily_card_title';
 
 /** Used only if the stored wording cannot be read. */
 export const DEFAULT_TEXTS: Record<PlatformTextKey, string> = {
   parts_heading: 'This topic is divided into {count} parts · about {minutes} minutes',
   reading_words_per_minute: '200',
+  celebrate_title: 'Congratulations!',
+  celebrate_message: 'You finished all {count} parts of this topic.',
+  daily_card_title: "Today's 5 minutes",
 };
 
 const cache = new Map<PlatformTextKey, Promise<string>>();

@@ -15,6 +15,7 @@ import { loadVisibleCoursesForEmployee } from '../../services/courseVisibility/c
 import { ROUTES } from '../../constants/routes';
 import SectionHeroBanner from './SectionHeroBanner';
 import EmployeeOfTheMonthCard from './EmployeeOfTheMonthCard';
+import DailyReadingCard from './DailyReadingCard';
 import { MiniBarChart, MiniDonutChart } from '../shared/MiniCharts';
 import type { LearningHome }   from '../../types/learning';
 
@@ -286,6 +287,8 @@ export default function LearningHome() {
         statLabel="Overall Progress"
         statValue={`${summary.overallProgressPct}%`}
       />
+
+      <DailyReadingCard courses={courses} />
 
       <EmployeeOfTheMonthCard />
 

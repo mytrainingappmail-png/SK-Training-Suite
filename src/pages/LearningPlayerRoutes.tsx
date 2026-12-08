@@ -6,7 +6,7 @@
 // or LessonPlayer.tsx themselves.
 
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import CoursePlayer from '../components/learning/CoursePlayer';
 import LessonPlayer from '../components/learning/LessonPlayer';
 import ResourceViewer from '../components/learning/ResourceViewer';
@@ -21,12 +21,14 @@ import { ROUTES } from '../constants/routes';
 export function CoursePlayerRoute() {
   const { courseId } = useParams<{ courseId: string }>();
   const navigate = useNavigate();
+  const [query] = useSearchParams();
   if (!courseId) return null;
+  const lessonId = query.get('lesson');
   function goBack() {
     if (window.history.length > 1) navigate(-1);
     else navigate(ROUTES.MY_COURSES);
   }
-  return <CoursePlayer enrollmentId={courseId} onBack={goBack} />;
+  return <CoursePlayer enrollmentId={courseId} onBack={goBack} startAt={lessonId ? { lessonId, partId: query.get('part') ?? undefined } : undefined} />;
 }
 
 // ROUTES.LESSON_PLAYER only carries :lessonId, but LessonPlayer also

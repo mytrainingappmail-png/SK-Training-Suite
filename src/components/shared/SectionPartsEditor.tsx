@@ -7,6 +7,7 @@ import RichTextEditor from './RichTextEditor';
 import { fitCardImage } from '../../utils/fitCardImage';
 import { addPart } from '../../types/sectionParts';
 import type { SectionPart } from '../../types/sectionParts';
+import PartCheckEditor from './PartCheckEditor';
 
 const INPUT = 'w-full rounded-lg bg-white px-3 py-2 text-sm ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-400/40';
 
@@ -79,6 +80,7 @@ export default function SectionPartsEditor({ parts, onChange, onImageUpload, res
                 {!p.thumbnail && <span className="text-xs text-slate-400">Optional — a colourful card with the part number is shown if you skip it.</span>}
               </div>
               <RichTextEditor value={p.html} onChange={(html) => setAt(i, { html })} onImageUpload={onImageUpload} minHeight={160} resetKey={`${resetKey}:${p.id}`} />
+              <PartCheckEditor check={p.check} title={p.title} html={p.html} onChange={(check) => setAt(i, { check })} />
             </div>
           );
         })}
