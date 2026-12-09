@@ -74,6 +74,9 @@ import { defaultQuestionForm } from '../../types/question';
 import type { Employee } from '../../types/employee';
 import type { Branch } from '../../types/branch';
 import type { Company } from '../../types/company';
+import { useLockedRoots, LockedNotice, OwnerLockSwitch } from '../../components/shared/OwnerLock';
+import { LOCKED_MESSAGE } from '../../services/ownerLock/ownerLockService';
+import { ownCompanyId } from '../../utils/ownCompany';
 
 // How a Day opens for employees — the admin picks this day by day.
 const UNLOCK_CHOICES: { value: InductionUnlockMode; title: string; short: string; help: string }[] = [
@@ -358,6 +361,10 @@ function InductionManagement() {
   }
 
   const [editingDayId, setEditingDayId] = useState<string | null>(null);
+  // Days the platform owner sent to this company and locked: they can be hidden (whole day or single cards), not edited or deleted.
+  const { isLocked } = useLockedRoots();
+  const dayLocked = !!editingDayId && editingDayId !== 'new' && isLocked('induction_day', editingDayId);
+  const stopLocked = () => { window.alert(LOCKED_MESSAGE); };
   const [draft, setDraft] = useState<{ title: string; description: string; thumbnail_url: string | null; active: boolean; unlock_mode: InductionUnlockMode; label_mode: 'auto' | 'custom' | 'none'; label_text: string; standalone: boolean; locations: string[] | null }>({ title: '', description: '', thumbnail_url: null, active: true, unlock_mode: 'next_day', label_mode: 'auto', label_text: '', standalone: false, locations: null });
   const [savingDay, setSavingDay] = useState(false);
   const [reorderOpen, setReorderOpen] = useState(false);
@@ -574,7 +581,7 @@ function InductionManagement() {
   /** Leaving the Day editor: the linked Course Modules that are set to follow this Day are brought up to date first. */
   async function closeDayEditor() {
     const id = editingDayId;
-    if (id && id !== 'new') {
+    if (id && id !== 'new' && !dayLocked) {
       try {
         const n = await syncDayModuleCopiesAuto('day', id);
         if (n > 0) showToast(n === 1 ? 'The linked Course Module was updated too.' : `${n} linked Course Modules were updated too.`);
@@ -589,6 +596,7 @@ function InductionManagement() {
   }
 
   async function handleSaveDay() {
+    if (dayLocked) { stopLocked(); return; }
     if (!user?.companyId) return;
     setSavingDay(true);
     try {
@@ -610,6 +618,7 @@ function InductionManagement() {
   }
 
   async function handleDeleteDay(id: string) {
+    if (isLocked('induction_day', id)) { stopLocked(); return; }
     if (!window.confirm('Delete this day with all its cards? Projects that live inside its “Focused projects” cards are deleted with them (your main Projects section is not affected). This cannot be undone.')) return;
     try {
       await removeDay(id);
@@ -661,6 +670,7 @@ function InductionManagement() {
   }
 
   function startNewSection() {
+    if (dayLocked) { stopLocked(); return; }
     setEditingSectionId('new');
     const defaults = company ? protectionPatchFromCompany(company) : { watermark_enabled: false, watermark_text: '', watermark_orientation: DEFAULT_WATERMARK.orientation, watermark_opacity: DEFAULT_WATERMARK.opacity, no_copy: false };
     setSectionDraft({ section_type: 'page', title: '', page_content: '', assessment_id: null, faq_items: [], config: {}, requirement: 'open', project_ids: null, thumbnail_url: null, locations: null, ...defaults });
@@ -669,6 +679,7 @@ function InductionManagement() {
 
   /** One click: a feedback card already holding the standard "after training" questions (all editable). */
   function startNewFeedbackSection() {
+    if (dayLocked) { stopLocked(); return; }
     setEditingSectionId('new');
     const defaults = company ? protectionPatchFromCompany(company) : { watermark_enabled: false, watermark_text: '', watermark_orientation: DEFAULT_WATERMARK.orientation, watermark_opacity: DEFAULT_WATERMARK.opacity, no_copy: false };
     setSectionDraft({
@@ -689,6 +700,7 @@ function InductionManagement() {
   }
 
   function startEditSection(s: InductionDaySection) {
+    if (dayLocked) { stopLocked(); return; }
     setEditingSectionId(s.id);
     setSectionDraft({
       section_type: s.section_type, title: s.title, page_content: s.page_content, assessment_id: s.assessment_id, faq_items: s.faq_items, config: s.config ?? {}, requirement: s.requirement ?? 'open', project_ids: s.project_ids, thumbnail_url: s.thumbnail_url, locations: s.locations && s.locations.length > 0 ? s.locations : null,
@@ -866,6 +878,7 @@ function InductionManagement() {
 
   /** An old separate Test / FAQ card becomes part of the reading card right above it (its questions are kept). */
   async function handleMergeIntoAbove(index: number) {
+    if (dayLocked) { stopLocked(); return; }
     if (!editingDayId || editingDayId === 'new') return;
     const s = sections[index];
     const above = sections[index - 1];
@@ -891,6 +904,7 @@ function InductionManagement() {
   }
 
   async function handleDeleteSection(id: string) {
+    if (dayLocked) { stopLocked(); return; }
     if (!editingDayId || editingDayId === 'new') return;
     const target = sections.find((x) => x.id === id);
     const message = target?.section_type === 'projects'
@@ -1006,12 +1020,13 @@ function InductionManagement() {
           ) : null; })()}
         </div>
         {previewModal}
+        {dayLocked && <LockedNotice what="day" />}
 
         {editingDayId !== 'new' && <DayModuleLinksBar kind="day" id={editingDayId} refreshKey={toast} onToast={showToast} onSynced={fetchAll} />}
 
         <div className="rounded-2xl bg-white p-6 shadow-sm">
           <h2 className="mb-4 text-lg font-bold text-slate-900">{editingDayId === 'new' ? 'New Day' : 'Edit Day'}</h2>
-          <div className="space-y-4">
+          <fieldset disabled={dayLocked} className="m-0 min-w-0 space-y-4 border-0 p-0">
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-500">Title</label>
               <input value={draft.title} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} placeholder="e.g. Company Overview & Culture" className={INPUT_CLS} />
@@ -1086,7 +1101,7 @@ function InductionManagement() {
               <input type="checkbox" checked={draft.active} onChange={(e) => setDraft((d) => ({ ...d, active: e.target.checked }))} />
               Active (visible to employees)
             </label>
-          </div>
+          </fieldset>
 
           {editingDayId !== 'new' && (
             <div className="mt-6">
@@ -1534,6 +1549,7 @@ function InductionManagement() {
                     </span>
                     {d.locations && d.locations.length > 0 && <span className="inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">📍 {d.locations.map(locationLabel).join(', ')}</span>}
                     {staleDayIds.has(d.id) && <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800" title="This Day changed after its linked Course Module was last updated. Open it and press Update the Module now.">⚠ Linked Module is behind</span>}
+                    {isLocked('induction_day', d.id) && <span title={LOCKED_MESSAGE} className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">🔒 Locked</span>}
                     {!d.active && <span className="inline-flex items-center rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-600">🙈 Hidden from trainees</span>}
                   </div>
                   </div>
@@ -1563,7 +1579,8 @@ function InductionManagement() {
                     {d.active ? '🙈 Hide' : '👁 Show'}
                   </button>
                   <button onClick={() => setPreviewDay(d)} className="text-xs font-semibold text-emerald-700 hover:underline">👁 Preview</button>
-                  <button onClick={() => startEditDay(d)} className="text-xs font-semibold text-indigo-600 hover:underline">Edit</button>
+                  {d.company_id === ownCompanyId() && <OwnerLockSwitch kind="induction_day" id={d.id} compact />}
+                  <button onClick={() => startEditDay(d)} className="text-xs font-semibold text-indigo-600 hover:underline">{isLocked('induction_day', d.id) ? 'Open' : 'Edit'}</button>
                   <button onClick={() => handleDeleteDay(d.id)} className="text-xs font-semibold text-red-500 hover:underline">Delete</button>
                 </div>
               </div>

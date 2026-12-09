@@ -18,6 +18,7 @@ const TABLE_TITLES: Record<string, { title: string; hint: string }> = {
   pt_settings: { title: "Performance Tracker", hint: "Targets, scoring, leaderboard formula, reminders and what is tracked." },
   calling_app_settings: { title: "Calling App", hint: "Auto-distribution of leads." },
   company_backup_settings: { title: "Backup & Restore", hint: "Weekly automatic backup and how many backups are kept." },
+  owner_lock_settings: { title: "Owner's content lock", hint: "ON: the Courses, Induction Days and Projects you send to this company are locked — the company can hide them but not edit or delete them. Which of your items are locked is set in Content Distribution (or on each item). OFF: this company can edit and delete the copies it received." },
   learning_settings: { title: "Reading extras", hint: "Quick check questions after a part, the Congratulations screen, and the Today's 5 minutes card on the home page." },
 };
 

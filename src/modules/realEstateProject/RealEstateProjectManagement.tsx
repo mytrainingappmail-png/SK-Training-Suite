@@ -61,6 +61,9 @@ import type { RealEstateProject, RealEstateProjectBrochure } from '../../types/r
 import type { RealEstateProjectSection, RealEstateProjectSectionForm } from '../../types/realEstateProjectSection';
 import { defaultProjectSectionForm } from '../../types/realEstateProjectSection';
 import type { Company } from '../../types/company';
+import { useLockedRoots, OwnerLockSwitch } from '../../components/shared/OwnerLock';
+import { LOCKED_MESSAGE } from '../../services/ownerLock/ownerLockService';
+import { ownCompanyId } from '../../utils/ownCompany';
 import { defaultAssessmentForm } from '../../types/assessment';
 import type { Question, QuestionOption } from '../../types/question';
 
@@ -462,7 +465,21 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
     setSectionDraft(null);
   }
 
+  // Projects the platform owner sent to this company and locked: hide / show only, no edit, no delete.
+  const { isLocked } = useLockedRoots();
+
+  async function handleToggleProjectActive(p: RealEstateProject) {
+    try {
+      await editProject(p.id, { active: !p.active });
+      showToast(p.active ? 'Hidden — employees no longer see this project.' : 'Visible — employees can see this project again.');
+      fetchAll();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not change this project.');
+    }
+  }
+
   function startEditProject(p: RealEstateProject) {
+    if (isLocked('project', p.id)) { window.alert(LOCKED_MESSAGE); return; }
     setEditingProjectId(p.id);
     setDraft({
       project_name: p.project_name,
@@ -615,6 +632,7 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
   }
 
   async function handleDeleteProject(id: string) {
+    if (isLocked('project', id)) { window.alert(LOCKED_MESSAGE); return; }
     const ok = scope
       ? window.confirm('Delete this project from the card? Your Projects section is not affected.')
       : window.confirm('Delete this project with all its pages, tests and brochures? Copies of it inside Induction cards are separate and are not affected. This cannot be undone.');
@@ -1389,7 +1407,7 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
                     <div className="h-10 w-10 rounded-lg bg-slate-100" />
                   )}
                   <div>
-                    <p className="text-sm font-semibold text-slate-800">{p.project_name}</p>
+                    <p className="text-sm font-semibold text-slate-800">{p.project_name}{isLocked('project', p.id) && <span title={LOCKED_MESSAGE} className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">🔒 Locked</span>}</p>
                     {staleIds.has(p.id) && (
                       <span className="mt-0.5 mr-1 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800" title="This project changed after its linked copy was last updated. Open it and press Update the copy now.">⚠ Linked copy is behind</span>
                     )}
@@ -1431,14 +1449,20 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
                     </button>
                   )}
                   <button onClick={() => setPreviewProjectId(p.id)} className="text-xs font-semibold text-emerald-700 hover:underline">👁 Preview</button>
+                  {!scope && (
+                    <button onClick={() => void handleToggleProjectActive(p)} title={p.active ? 'Hide this project from employees (nothing is deleted)' : 'Show this project to employees again'} className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                      {p.active ? '🙈 Hide' : '👁 Show'}
+                    </button>
+                  )}
+                  {!scope && p.company_id === ownCompanyId() && <OwnerLockSwitch kind="project" id={p.id} compact />}
                   {scope && (
                     <button onClick={() => handleCopyToMain(p.id)} disabled={copyingId === p.id} className="text-xs font-semibold text-violet-600 hover:underline disabled:opacity-40">
                       {copyingId === p.id ? 'Copying…' : 'Copy to Projects section'}
                     </button>
                   )}
-                  <button onClick={() => handleDuplicateProject(p.id)} disabled={copyingId === p.id} title="Make a separate copy of this project here, to start a similar one" className="text-xs font-semibold text-sky-600 hover:underline disabled:opacity-40">
+                  {!isLocked('project', p.id) && <button onClick={() => handleDuplicateProject(p.id)} disabled={copyingId === p.id} title="Make a separate copy of this project here, to start a similar one" className="text-xs font-semibold text-sky-600 hover:underline disabled:opacity-40">
                     {copyingId === p.id ? 'Duplicating…' : 'Duplicate'}
-                  </button>
+                  </button>}
                   <button onClick={() => startEditProject(p)} className="text-xs font-semibold text-indigo-600 hover:underline">Edit</button>
                   <button onClick={() => handleDeleteProject(p.id)} className="text-xs font-semibold text-red-500 hover:underline">Delete</button>
                 </div>

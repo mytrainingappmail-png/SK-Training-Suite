@@ -150,14 +150,14 @@ export interface CourseProtection {
   no_copy: boolean;
 }
 
-export async function getCourse(id: string): Promise<{ id: string; course_name: string; short_description: string | null; active: boolean } & CourseProtection> {
+export async function getCourse(id: string): Promise<{ id: string; company_id: string; course_name: string; short_description: string | null; active: boolean } & CourseProtection> {
   const { data, error } = await supabase
     .from("courses")
-    .select("id, course_name, short_description, active, watermark_enabled, watermark_text, watermark_orientation, watermark_opacity, no_copy")
+    .select("id, company_id, course_name, short_description, active, watermark_enabled, watermark_text, watermark_orientation, watermark_opacity, no_copy")
     .eq("id", id)
     .single();
   if (error) fail("getCourse", error);
-  return data as { id: string; course_name: string; short_description: string | null; active: boolean } & CourseProtection;
+  return data as { id: string; company_id: string; course_name: string; short_description: string | null; active: boolean } & CourseProtection;
 }
 
 export async function enrolledCount(courseId: string): Promise<number> {

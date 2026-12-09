@@ -43,6 +43,8 @@ import { defaultCourseForm } from "../../types/course";
 import { fitCardImage } from "../../utils/fitCardImage";
 import { normalizeLevel } from "../../types/course";
 import { ownCompanyId, companyLabel } from "../../utils/ownCompany";
+import { useLockedRoots, OwnerLockSwitch } from "../shared/OwnerLock";
+import { LOCKED_MESSAGE } from "../../services/ownerLock/ownerLockService";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -1245,6 +1247,8 @@ export default function CourseManagement() {
 
   const addBtnRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<Element | null>(null);
+  // Courses the platform owner sent to this company and locked: they can be hidden, but not edited or deleted.
+  const { isLocked } = useLockedRoots();
 
   // ── Derived — no secondary state
   const usedCodes = useMemo(
@@ -1291,6 +1295,10 @@ export default function CourseManagement() {
 
   // ── Modal focus management
   function openModal(m: ModalKind) {
+    if (m && (m.type === "edit" || m.type === "delete" || m.type === "convert") && isLocked("course", m.course.id)) {
+      setBanner(LOCKED_MESSAGE); // a clear warning instead of the form / the delete question
+      return;
+    }
     openerRef.current = document.activeElement;
     setModal(m);
   }
@@ -1546,7 +1554,7 @@ export default function CourseManagement() {
                       </td>
 
                       <td className="px-4 py-3">
-                        <p className="font-semibold text-slate-800">{course.course_name}</p>
+                        <p className="font-semibold text-slate-800">{course.course_name}{isLocked("course", course.id) && <span title={LOCKED_MESSAGE} className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">🔒 Locked</span>}</p>
                         {course.short_description && (
                           <p className="mt-0.5 max-w-xs truncate text-xs text-slate-400">
                             {course.short_description}
@@ -1565,8 +1573,17 @@ export default function CourseManagement() {
                             title="Edit the chapters, lessons, parts, FAQ and tests of this course"
                             className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
                           >
-                            ✏️ Edit lessons
+                            {isLocked("course", course.id) ? "📖 View lessons" : "✏️ Edit lessons"}
                           </button>
+                          <button
+                            onClick={() => void handleToggle(course)}
+                            disabled={togglingId === course.id}
+                            title={course.active ? "Hide this course from employees (nothing is deleted)" : "Show this course to employees again"}
+                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                          >
+                            {course.active ? "🙈 Hide" : "👁 Show"}
+                          </button>
+                          {course.company_id === ownCompanyId() && <OwnerLockSwitch kind="course" id={course.id} compact />}
                         </div>
                       </td>
 

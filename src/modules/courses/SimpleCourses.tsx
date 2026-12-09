@@ -28,6 +28,7 @@ import { uploadDocument, uploadImage, uploadVideo } from '../../services/content
 import { fitCardImage } from '../../utils/fitCardImage';
 import DayModuleLinksBar from '../../components/shared/DayModuleLinksBar';
 import CopyDayModuleModal from '../../components/shared/CopyDayModuleModal';
+import { LockedNotice, OwnerLockSwitch, useLockedRoots } from '../../components/shared/OwnerLock';
 import * as repo from '../../repositories/simpleCourse/simpleCourseRepository';
 import type { AssignableEmployee, CourseAssignment, CourseProtection, SimpleCourse, SimpleLesson, SimpleLessonType, SimpleModule } from '../../repositories/simpleCourse/simpleCourseRepository';
 
@@ -213,12 +214,19 @@ export function CourseContentEditor({ courseId, onBack }: { courseId: string; on
   );
 }
 
-function CourseEditor({ courseId, companyId, canEdit, canDelete, onBack }: {
+function CourseEditor({ courseId, companyId, canEdit: roleCanEdit, canDelete: roleCanDelete, onBack }: {
   courseId: string; companyId: string | null; canEdit: boolean; canDelete: boolean; onBack: () => void;
 }) {
+  // A course the platform owner sent and locked can be hidden and given to people, but not changed or deleted.
+  const { isLocked } = useLockedRoots();
+  const locked = isLocked('course', courseId);
+  const canEdit = roleCanEdit && !locked;
+  const canDelete = roleCanDelete && !locked;
+  const canHide = roleCanEdit;
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [active, setActive] = useState(false);
+  const [courseCompany, setCourseCompany] = useState<string | null>(null);
   const [outline, setOutline] = useState<SimpleModule[]>([]);
   const [people, setPeople] = useState<AssignableEmployee[]>([]);
   const [assignments, setAssignments] = useState<CourseAssignment[]>([]);
@@ -255,6 +263,7 @@ function CourseEditor({ courseId, companyId, canEdit, canDelete, onBack }: {
         setName(course.course_name);
         setDescription(course.short_description ?? '');
         setActive(course.active);
+        setCourseCompany(course.company_id);
         setProtection({
           watermark_enabled: course.watermark_enabled, watermark_text: course.watermark_text,
           watermark_orientation: course.watermark_orientation, watermark_opacity: course.watermark_opacity, no_copy: course.no_copy,
@@ -344,10 +353,12 @@ function CourseEditor({ courseId, companyId, canEdit, canDelete, onBack }: {
           <button type="button" disabled={busy} onClick={() => void copyCourse()} title="Make a copy of this course (chapters, lessons, tests). The copy starts as a Draft with nobody assigned." className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">⧉ Duplicate course</button>
         )}
         <button type="button" onClick={() => setPreviewOpen(true)} className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100">👁 Preview as employee</button>
+        {isOwner && courseCompany && courseCompany === companyId && <OwnerLockSwitch kind="course" id={courseId} />}
       </div>
       {previewOpen && <CoursePlayerPreview courseId={courseId} onClose={() => setPreviewOpen(false)} />}
       {previewModuleId && <CoursePlayerPreview courseId={courseId} moduleId={previewModuleId} onClose={() => setPreviewModuleId(null)} />}
 
+      {locked && <LockedNotice what="course" />}
       {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
       {notice && <p className="rounded-xl bg-emerald-50 px-4 py-2 text-sm text-emerald-700">{notice}</p>}
 
@@ -370,10 +381,10 @@ function CourseEditor({ courseId, companyId, canEdit, canDelete, onBack }: {
             <span className={`inline-block rounded-full px-3 py-1 text-xs font-semibold ${active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
               {active ? 'Published' : 'Draft — not visible to employees'}
             </span>
-            {canEdit && (
+            {canHide && (
               <button type="button" onClick={() => void togglePublish()} disabled={busy}
                 className={`${BTN} mt-3 block w-full ${active ? 'border border-slate-300 text-slate-700 hover:bg-slate-50' : 'bg-emerald-600 text-white hover:bg-emerald-500'}`}>
-                {active ? 'Unpublish' : 'Publish'}
+                {locked ? (active ? 'Hide from employees' : 'Show to employees') : active ? 'Unpublish' : 'Publish'}
               </button>
             )}
           </div>
@@ -441,7 +452,7 @@ function CourseEditor({ courseId, companyId, canEdit, canDelete, onBack }: {
                 : `${assignments.length} of ${people.length} employees have this course.`}
             </p>
           </div>
-          {canEdit && people.length > 0 && (
+          {roleCanEdit && people.length > 0 && (
             <button type="button" onClick={() => void assign(people)} className={`${BTN} bg-slate-900 text-white hover:bg-slate-700`}>
               Give to everyone
             </button>
@@ -463,11 +474,11 @@ function CourseEditor({ courseId, companyId, canEdit, canDelete, onBack }: {
                       {a ? (
                         <span className="flex items-center gap-3 text-xs">
                           <span className="font-semibold text-emerald-700">✓ Has this course</span>
-                          {canEdit && a.status === 'PENDING' && (
+                          {roleCanEdit && a.status === 'PENDING' && (
                             <button type="button" onClick={() => void takeAway(p.id)} className="text-red-600 hover:underline">Remove</button>
                           )}
                         </span>
-                      ) : canEdit ? (
+                      ) : roleCanEdit ? (
                         <button type="button" onClick={() => void assign([p])} className="text-xs font-semibold text-slate-700 hover:underline">Give course</button>
                       ) : null}
                     </div>
@@ -482,7 +493,7 @@ function CourseEditor({ courseId, companyId, canEdit, canDelete, onBack }: {
       <div className="space-y-4">
         {outline.map((m, mi) => (
           <ChapterCard
-            key={m.id} module={m} index={mi} total={outline.length} canEdit={canEdit}
+            key={m.id} module={m} index={mi} total={outline.length} canEdit={canEdit} canHide={canHide}
             onMove={(dir) => void moveChapter(mi, dir)}
             onRename={(n) => guard(() => repo.updateModule(m.id, { module_name: n.trim() || m.module_name }), 'Saved')}
             onDuplicate={() => guard(async () => { await repo.duplicateModule(m.id); await refreshOutline(); }, 'Chapter copied — it is at the end of the course')}
@@ -540,8 +551,8 @@ function CardPicture({ label, url, onChange, guard }: { label: string; url: stri
   );
 }
 
-function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDelete, onDuplicate, onPreview, guard, refresh }: {
-  module: SimpleModule; index: number; total: number; canEdit: boolean; onPreview: () => void; onDuplicate: () => Promise<void>;
+function ChapterCard({ module: m, index, total, canEdit, canHide, onMove, onRename, onDelete, onDuplicate, onPreview, guard, refresh }: {
+  module: SimpleModule; index: number; total: number; canEdit: boolean; canHide: boolean; onPreview: () => void; onDuplicate: () => Promise<void>;
   onMove: (dir: -1 | 1) => void; onRename: (name: string) => Promise<void>; onDelete: () => Promise<void>;
   guard: (fn: () => Promise<void>, ok?: string) => Promise<void>; refresh: () => Promise<void>;
 }) {
@@ -611,6 +622,11 @@ function ChapterCard({ module: m, index, total, canEdit, onMove, onRename, onDel
               Visible to employees <span className="text-xs text-slate-500">(untick to hide the whole chapter without deleting it)</span>
             </label>
           </>
+        ) : canHide ? (
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" checked={m.active !== false} onChange={() => void guard(async () => { await repo.updateModule(m.id, { active: m.active === false }); await refresh(); }, m.active === false ? 'Chapter is visible to employees' : 'Chapter hidden from employees')} />
+            Visible to employees <span className="text-xs text-slate-500">(untick to hide the whole chapter)</span>
+          </label>
         ) : null}
       </div>
 

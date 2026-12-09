@@ -17,6 +17,9 @@ import type { DistributionKind, DistributionLogRow, ContentChange } from "../../
 import { disableAutoSend, enableAutoSend, listAutoSendTargets, runAutoSend } from "../../services/contentDistribution/autoSendService";
 import type { AutoSendTarget } from "../../services/contentDistribution/autoSendService";
 import type { Company } from "../../types/company";
+import { OwnerLockSwitch } from "../shared/OwnerLock";
+import { setAllOwnerLocks } from "../../services/ownerLock/ownerLockService";
+import { ownCompanyId } from "../../utils/ownCompany";
 import type { Course } from "../../types/course";
 import type { LibraryVideo } from "../../types/videoLibraryContent";
 import type { RealEstateProject } from "../../types/realEstateProject";
@@ -34,6 +37,8 @@ function ContentDistributionManagement() {
   const [videos, setVideos] = useState<LibraryVideo[]>([]);
   const [projects, setProjects] = useState<RealEstateProject[]>([]);
   const [loadingContent, setLoadingContent] = useState(true);
+  const [lockTick, setLockTick] = useState(0);
+  const [lockBusy, setLockBusy] = useState(false);
 
   const [selectedCourseIds, setSelectedCourseIds] = useState<Set<string>>(new Set());
   const [selectedVideoIds, setSelectedVideoIds] = useState<Set<string>>(new Set());
@@ -212,6 +217,16 @@ function ContentDistributionManagement() {
     setPushing(false);
   }
 
+  async function changeAllLocks(locked: boolean) {
+    if (!window.confirm(locked
+      ? 'Lock everything you have? Companies that received your content can then only hide it - not edit or delete it.'
+      : 'Unlock everything? Companies that received your content can then edit and delete their copies.')) return;
+    setLockBusy(true);
+    try { await setAllOwnerLocks(locked); setLockTick((n) => n + 1); setSuccessMsg(locked ? 'Everything is locked for companies.' : 'Everything is unlocked for companies.'); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Could not change the locks.'); }
+    finally { setLockBusy(false); }
+  }
+
   if (loadingCompanies) return <div className="text-sm text-slate-400">Loading companies…</div>;
 
   return (
@@ -219,9 +234,15 @@ function ContentDistributionManagement() {
       <div>
         <h2 className="text-lg font-bold text-slate-800">Content Distribution</h2>
         <p className="text-sm text-slate-500">
-          Pick what to send, tick the companies that should get it (or "All"), and press Push. Each company receives its own copy — they can edit or delete it freely, and it never
-          links back to yours. Anything a company already has is skipped, so nothing is sent twice.
+          Pick what to send, tick the companies that should get it (or "All"), and press Push. Each company receives its own copy that never links back to yours. Anything a company
+          already has is skipped, so nothing is sent twice. A <b>🔒 locked</b> item can be hidden by a company but not edited or deleted by it; an unlocked item can be edited and deleted
+          freely. New items are locked by default. The switch next to each item changes it, and the button here changes everything at once.
         </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button type="button" disabled={lockBusy} onClick={() => void changeAllLocks(true)} className="rounded-xl bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-200 disabled:opacity-50">🔒 Lock everything I have</button>
+          <button type="button" disabled={lockBusy} onClick={() => void changeAllLocks(false)} className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-200 disabled:opacity-50">🔓 Unlock everything</button>
+          <span className="text-xs text-slate-400">Companies can also be switched off one by one in Company Controls → “Lock owner content”.</span>
+        </div>
       </div>
 
       {error && <div className="rounded-xl bg-red-50 px-4 py-2 text-sm text-red-700">{error}</div>}
@@ -404,6 +425,7 @@ function ContentDistributionManagement() {
                         onChange={() => toggle(selectedCourseIds, setSelectedCourseIds, c.id)}
                       />
                       <span className="flex-1 truncate text-slate-700">{c.course_name}</span>
+                      {c.company_id === ownCompanyId() && <OwnerLockSwitch key={lockTick} kind="course" id={c.id} compact />}
                       <span className="text-xs text-emerald-600">{sentNote("course", c.id)}</span>
                       <span className="text-xs text-slate-400">{c.course_code}</span>
                     </label>
@@ -422,6 +444,7 @@ function ContentDistributionManagement() {
                     <label key={d.id} className="flex cursor-pointer items-center gap-3 px-5 py-3 text-sm hover:bg-slate-50">
                       <input type="checkbox" checked={selectedDayIds.has(d.id)} onChange={() => toggle(selectedDayIds, setSelectedDayIds, d.id)} />
                       <span className="flex-1 truncate text-slate-700">{withLabel(dayLabels(inductionDays)[i], d.title)}</span>
+                      {d.company_id === ownCompanyId() && <OwnerLockSwitch key={lockTick} kind="induction_day" id={d.id} compact />}
                       <span className="text-xs text-emerald-600">{sentNote("induction_day", d.id)}</span>
                     </label>
                   ))}
@@ -462,6 +485,7 @@ function ContentDistributionManagement() {
                         onChange={() => toggle(selectedProjectIds, setSelectedProjectIds, p.id)}
                       />
                       <span className="flex-1 truncate text-slate-700">{p.project_name}</span>
+                      {p.company_id === ownCompanyId() && <OwnerLockSwitch key={lockTick} kind="project" id={p.id} compact />}
                       <span className="text-xs text-emerald-600">{sentNote("project", p.id)}</span>
                     </label>
                   ))}
