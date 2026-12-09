@@ -151,7 +151,9 @@ export function attachMoveGrip(host: HTMLElement, picture: HTMLImageElement, edi
       const t = target(e);
       const v = verticalPlace(editor.view, from, movingHeight, t.top);
       const h = horizontalPlace(t.left, rect.width, t.col.width);
-      const attrs = { ...node.attrs, ...h, gap: v.gap || null, width: node.attrs.width ?? Math.round(rect.width), height: node.attrs.height ?? Math.round(rect.height) };
+      // a picture with text beside it keeps its side (left / right); it is only moved to another spot between paragraphs
+      const wrapped = !!node.attrs.wrap;
+      const attrs = { ...node.attrs, ...(wrapped ? { align: null, x: null } : h), gap: wrapped ? null : v.gap || null, width: node.attrs.width ?? Math.round(rect.width), height: node.attrs.height ?? Math.round(rect.height) };
       const tr = editor.state.tr;
       if (v.pos === from || v.pos === from + node.nodeSize) {
         tr.setNodeMarkup(from, undefined, attrs);
@@ -179,7 +181,7 @@ export function attachMoveGrip(host: HTMLElement, picture: HTMLImageElement, edi
 export function nudgePicture(view: EditorView, event: KeyboardEvent): boolean {
   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return false;
   const sel = view.state.selection;
-  if (!(sel instanceof NodeSelection) || sel.node.type.name !== 'image') return false;
+  if (!(sel instanceof NodeSelection) || sel.node.type.name !== 'image' || sel.node.attrs.wrap) return false;
   const dom = view.nodeDOM(sel.from) as HTMLElement | null;
   const img = dom instanceof HTMLImageElement ? dom : dom?.querySelector('img');
   if (!img) return false;

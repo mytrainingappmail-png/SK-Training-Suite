@@ -106,6 +106,23 @@ main [contenteditable="true"] td, main [contenteditable="true"] th, .prose td, .
 @layer base {
   [class*="1fr"] > *, .flex > .flex-1 { min-width: 0; }
 }
+/* Pictures: a small picture inside a line of text keeps its own height; a big picture with text beside it floats left or right
+   (the style is also saved on the picture itself so e-mails and printouts match). Kept in the base layer like the rules above. */
+@layer base {
+  /* a heading, a line or a table after the text-beside-picture block starts below the picture instead of squeezing next to it */
+  [data-wrap] ~ h1, [data-wrap] ~ h2, [data-wrap] ~ h3, [data-wrap] ~ hr { clear: both; }
+  /* bullets and numbers of a list beside a picture stay visible: the whole list sits next to the picture */
+  [data-wrap] ~ ul, [data-wrap] ~ ol { display: flow-root; }
+  /* Bullets and numbers show to the reader exactly as the editor shows them (the reset style had removed them). A utility class like list-none still wins. */
+  .prose ul { list-style-type: disc; padding-left: 1.5rem; margin: 0.5rem 0; }
+  .prose ol { list-style-type: decimal; padding-left: 1.5rem; margin: 0.5rem 0; }
+  .prose li { margin: 0.15rem 0; }
+}
+/* On a phone there is no room for text beside a picture: it goes back to its own line, full width (important beats the saved style). */
+@media (max-width: 520px) {
+  img[data-wrap], [data-wrap] { float: none !important; max-width: 100% !important; margin: 0.5rem auto !important; }
+  img[data-wrap] { display: block !important; }
+}
 .prose pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .prose iframe, .prose video, .prose canvas, .prose svg { max-width: 100%; }
 .prose blockquote { overflow-wrap: anywhere; }

@@ -25,6 +25,7 @@ import { createPortal } from 'react-dom';
 import { TextSelection } from '@tiptap/pm/state';
 import { ResizableNodeView } from '@tiptap/core';
 import { attachMoveGrip, nudgePicture, stretchableShape } from './imageDrag';
+import { InlinePicture, INLINE_PICTURE_SIZES, INLINE_PICTURE_LINES, cleanInlineEm, cleanInlineLine } from './inlinePicture';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { MathNode } from './mathExtension';
 import FormulaModal from './FormulaModal';
@@ -90,6 +91,8 @@ const AnnotatableImage = ImageExtension.extend({
         el.style.width = n.attrs.width ? `${n.attrs.width}px` : '';
         el.style.height = n.attrs.height ? `${n.attrs.height}px` : '';
         if (!box) return;
+        // text running beside the picture (picture left / right) - the look itself comes from CSS keyed on this attribute
+        if (n.attrs.wrap === 'left' || n.attrs.wrap === 'right') box.setAttribute('data-wrap', n.attrs.wrap); else box.removeAttribute('data-wrap');
         box.style.justifyContent = n.attrs.align === 'center' ? 'center' : n.attrs.align === 'right' ? 'flex-end' : '';
         // free placement: space above, and distance from the left (never pushed off the page on a narrow screen)
         box.style.marginTop = n.attrs.gap ? `calc(0.5rem + ${n.attrs.gap}px)` : '';
@@ -133,9 +136,23 @@ const AnnotatableImage = ImageExtension.extend({
       return view;
     };
   },
+  parseHTML() {
+    return [{ tag: 'img[src]:not([data-inline])' }]; // pictures marked data-inline belong to the in-text picture
+  },
   addAttributes() {
     return {
       ...this.parent?.(),
+      // text beside the picture: the picture floats left or right and the following lines run next to it
+      wrap: {
+        default: null,
+        parseHTML: (el: HTMLElement) => {
+          const v = el.getAttribute('data-wrap');
+          return v === 'left' || v === 'right' ? v : null;
+        },
+        renderHTML: (attrs: Record<string, unknown>) =>
+          attrs.wrap === 'left' ? { 'data-wrap': 'left', style: 'float:left;margin:0.25rem 1rem 0.5rem 0;max-width:50%' }
+            : attrs.wrap === 'right' ? { 'data-wrap': 'right', style: 'float:right;margin:0.25rem 0 0.5rem 1rem;max-width:50%' } : {},
+      },
       opacity: {
         default: null,
         parseHTML: (el: HTMLElement) => {
@@ -548,6 +565,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
+  /** True when the picture being added is the small one that sits inside a line of text (not the big block picture). */
+  const inlinePickRef = useRef(false);
   const [showTextColors, setShowTextColors] = useState(false);
   const [showHighlights, setShowHighlights] = useState(false);
   const [showTableMenu, setShowTableMenu] = useState(false);
@@ -579,6 +598,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       Highlight.configure({ multicolor: true }),
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       Placeholder.configure({ placeholder: 'Start writing…' }),
+      InlinePicture,
       AnnotatableImage.configure({ inline: false, allowBase64: true }), // shapes are small inline SVG pictures - without this they vanished when the page was reopened
       TableWithStyle.configure({ resizable: true }),
       TableRowWithHeight,
@@ -772,7 +792,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     setUploadingImage(true);
     try {
       const url = await onImageUpload(file);
-      editor.chain().focus().setImage({ src: url }).run();
+      if (inlinePickRef.current) editor.chain().focus().insertInlinePicture(url).run();
+      else editor.chain().focus().setImage({ src: url }).run();
     } catch {
       // Upload failed — nothing inserted.
     } finally {
@@ -1074,6 +1095,13 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         .rte-content [data-move-grip]:active { cursor: grabbing; }
         .rte-content > [data-resize-container]:first-child { margin-top: 1.75rem; }
         .rte-content img { max-width: 100%; border-radius: 8px; margin: 0.5rem 0; }
+        .rte-content img[data-inline] { border-radius: 4px; }
+        .rte-content img[data-inline].ProseMirror-selectednode { outline: 2px solid #4F46E5; outline-offset: 2px; }
+        /* text running beside a picture: the picture floats, the lines after it flow along its side */
+        .rte-content [data-resize-container][data-wrap="left"] { float: left; margin: 0.25rem 1rem 0.5rem 0; max-width: 50%; }
+        .rte-content [data-resize-container][data-wrap="right"] { float: right; margin: 0.25rem 0 0.5rem 1rem; max-width: 50%; }
+        .rte-content > [data-resize-container][data-wrap]:first-child { margin-top: 1.75rem; }
+        .rte-content { display: flow-root; }
         .rte-content p.is-editor-empty:first-child::before { color: #94A3B8; content: attr(data-placeholder); float: left; pointer-events: none; height: 0; }
       `}</style>
 
@@ -1311,8 +1339,11 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           </div>,
           document.body
         )}
-        <ToolbarButton onClick={() => imageInputRef.current?.click()} title="Insert image">
+        <ToolbarButton onClick={() => { inlinePickRef.current = false; imageInputRef.current?.click(); }} title="Insert image">
           {uploadingImage ? <IconSpinner /> : <IconImage />}
+        </ToolbarButton>
+        <ToolbarButton onClick={() => { inlinePickRef.current = true; imageInputRef.current?.click(); }} title="Small picture inside the text - put the cursor in front of a word or line first. Good for icons, ticks and logos.">
+          <span className="flex items-center gap-0.5 text-[11px] font-bold"><IconImage className="h-3.5 w-3.5" />Aa</span>
         </ToolbarButton>
         {annotatable && (
           <button
@@ -1468,6 +1499,41 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         />
       )}
 
+      {editor.isActive('inlinePicture') && (() => {
+        const p = editor.getAttributes('inlinePicture') as Record<string, unknown>;
+        const em = cleanInlineEm(p.em);
+        const line = cleanInlineLine(p.line);
+        const btn = 'rounded-md border border-indigo-300 bg-white px-2.5 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100';
+        const on = 'rounded-md border border-indigo-600 bg-indigo-600 px-2.5 py-1.5 font-semibold text-white';
+        // the picture stays selected after a change, so several changes can be made one after another
+        const set = (attrs: Record<string, unknown>) => { const at = editor.state.selection.from; editor.chain().focus().updateAttributes('inlinePicture', attrs).setNodeSelection(at).run(); };
+        return (
+          <div className="space-y-2 border-b border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold">🖼 Small picture in the text</span>
+              <span className="text-indigo-600">— it moves with the words. Click just before or after it and type; press Delete to remove it. Copy and paste it to put the same picture in front of other lines.</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold">Size</span>
+                {INLINE_PICTURE_SIZES.map((z) => (
+                  <button key={z.label} type="button" onClick={() => set({ em: z.em })} className={em === z.em ? on : btn}>{z.label}</button>
+                ))}
+                <button type="button" onClick={() => set({ em: cleanInlineEm(em - 0.2) })} className={btn} title="A little smaller">−</button>
+                <button type="button" onClick={() => set({ em: cleanInlineEm(em + 0.2) })} className={btn} title="A little bigger">+</button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold">Position</span>
+                {INLINE_PICTURE_LINES.map((l) => (
+                  <button key={l.id} type="button" onClick={() => set({ line: l.id })} className={line === l.id ? on : btn}>{l.label}</button>
+                ))}
+              </div>
+              <button type="button" onClick={() => editor.chain().focus().deleteSelection().run()} className="rounded-md border border-red-300 bg-white px-2.5 py-1.5 font-semibold text-red-700 hover:bg-red-50">Remove picture</button>
+            </div>
+          </div>
+        );
+      })()}
+
       {editor.isActive('image') && (() => {
         const img = editor.getAttributes('image') as Record<string, unknown>;
         const shape = isShapeSrc(img.src) && !img.annot; // a saved drawing is a picture that can be drawn on again
@@ -1512,10 +1578,16 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
               <div className="flex items-center gap-1.5">
                 <span className="font-semibold">Place</span>
                 {(['left', 'center', 'right'] as const).map((a) => (
-                  <button key={a} type="button" onClick={() => editor.chain().focus().updateAttributes('image', { align: a, x: null }).run()} className={align === a && !img.x ? on : btn}>
+                  <button key={a} type="button" onClick={() => editor.chain().focus().updateAttributes('image', { align: a, x: null, gap: null, wrap: null }).run()} className={align === a && !img.x && !img.wrap ? on : btn}>
                     {a === 'left' ? '⬅ Left' : a === 'center' ? '↔ Centre' : 'Right ➡'}
                   </button>
                 ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold">Text beside it</span>
+                <button type="button" onClick={() => editor.chain().focus().updateAttributes('image', { wrap: 'left', align: null, x: null, gap: null }).run()} className={img.wrap === 'left' ? on : btn} title="The picture stays on the left and the next lines of text run along its right side">⬅ Picture left, text on right</button>
+                <button type="button" onClick={() => editor.chain().focus().updateAttributes('image', { wrap: 'right', align: null, x: null, gap: null }).run()} className={img.wrap === 'right' ? on : btn} title="The picture stays on the right and the next lines of text run along its left side">Picture right, text on left ➡</button>
+                {!!img.wrap && <button type="button" onClick={() => editor.chain().focus().updateAttributes('image', { wrap: null }).run()} className={btn}>No text beside it</button>}
               </div>
               {shape && (
                 <div className="flex items-center gap-1.5">
@@ -1556,7 +1628,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         <ImageEditModal
           file={pendingImageFile}
           title="Resize & Frame Photo"
-          onCancel={() => setPendingImageFile(null)}
+          onCancel={() => { setPendingImageFile(null); inlinePickRef.current = false; }}
           onConfirm={handleEditedImageConfirm}
         />
       )}
