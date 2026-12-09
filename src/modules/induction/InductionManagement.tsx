@@ -74,7 +74,9 @@ import { defaultQuestionForm } from '../../types/question';
 import type { Employee } from '../../types/employee';
 import type { Branch } from '../../types/branch';
 import type { Company } from '../../types/company';
-import { useLockedRoots, LockedNotice, OwnerLockSwitch } from '../../components/shared/OwnerLock';
+import { useLockedRoots, LockedNotice, OwnerLockSwitch, AskOwnerButton, OwnerUpdatedBadge } from '../../components/shared/OwnerLock';
+import DraftSafety from '../../components/shared/DraftSafety';
+import { deleteDraft, recordSaved } from '../../services/contentSafety/contentSafetyService';
 import { LOCKED_MESSAGE } from '../../services/ownerLock/ownerLockService';
 import { ownCompanyId } from '../../utils/ownCompany';
 
@@ -361,6 +363,9 @@ function InductionManagement() {
   }
 
   const [editingDayId, setEditingDayId] = useState<string | null>(null);
+  // bumped when a kept draft / older version is put back into the card editors (they reload their text only when their key changes)
+  const [sectionEditorTick, setSectionEditorTick] = useState(0);
+  const [sectionSavedTick, setSectionSavedTick] = useState(0);
   // Days the platform owner sent to this company and locked: they can be hidden (whole day or single cards), not edited or deleted.
   const { isLocked } = useLockedRoots();
   const dayLocked = !!editingDayId && editingDayId !== 'new' && isLocked('induction_day', editingDayId);
@@ -766,6 +771,13 @@ function InductionManagement() {
     return sectionDraft.requirement === 'complete' && !COMPLETABLE_TYPES.has(sectionDraft.section_type) ? ('open' as const) : sectionDraft.requirement;
   }
 
+  /** Cancel: the person chose to throw this card's editing away, so the kept draft goes too. */
+  function cancelSectionEdit() {
+    void deleteDraft('induction_section', editingSectionId && editingSectionId !== 'new' ? editingSectionId : `new:${editingDayId}`);
+    setEditingSectionId(null);
+    setSectionDraft(null);
+  }
+
   async function handleSaveSection() {
     if (!sectionDraft || !editingDayId || editingDayId === 'new' || !user?.companyId) return;
     setSavingSection(true);
@@ -850,6 +862,11 @@ function InductionManagement() {
         setEditingSectionId(null);
         setSectionDraft(null);
         showToast('Section saved.');
+      }
+      if (savedId) {
+        if (editingSectionId === 'new') await deleteDraft('induction_section', `new:${editingDayId}`);
+        await recordSaved('induction_section', savedId, sectionDraft);
+        setSectionSavedTick((n) => n + 1);
       }
       fetchSections(editingDayId);
     } catch (err) {
@@ -1020,7 +1037,7 @@ function InductionManagement() {
           ) : null; })()}
         </div>
         {previewModal}
-        {dayLocked && <LockedNotice what="day" />}
+        {dayLocked && <LockedNotice what="day" kind="induction_day" id={editingDayId ?? undefined} title={days.find((x) => x.id === editingDayId)?.title} />}
 
         {editingDayId !== 'new' && <DayModuleLinksBar kind="day" id={editingDayId} refreshKey={toast} onToast={showToast} onSynced={fetchAll} />}
 
@@ -1163,6 +1180,16 @@ function InductionManagement() {
 
               {sectionDraft ? (
                 <div className="rounded-xl border border-slate-200 p-4">
+                  {!dayLocked && (
+                    <div className="mb-3">
+                      <DraftSafety kind="induction_section" itemKey={editingSectionId && editingSectionId !== 'new' ? editingSectionId : `new:${editingDayId}`} snapshot={sectionDraft} savedTick={sectionSavedTick}
+                        onRestore={(snap: typeof sectionDraft) => {
+                          setSectionDraft((cur) => (cur ? { ...snap, section_type: cur.section_type, assessment_id: cur.assessment_id, project_ids: cur.project_ids } : snap));
+                          setAttachFaqOn((snap.faq_items ?? []).length > 0);
+                          setSectionEditorTick((n) => n + 1);
+                        }} />
+                    </div>
+                  )}
                   <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 block text-xs font-semibold text-slate-500">Title</label>
@@ -1214,7 +1241,7 @@ function InductionManagement() {
                       onChange={(html) => setSectionDraft((d) => d && { ...d, page_content: html })}
                       onImageUpload={uploadInlineImage}
                       minHeight={220}
-                      resetKey={editingSectionId ?? 'new'}
+                      resetKey={`${editingSectionId ?? 'new'}:${sectionEditorTick}`}
                       {...(isOperator ? {
                         watermark: { enabled: sectionDraft.watermark_enabled, text: sectionDraft.watermark_text, orientation: sectionDraft.watermark_orientation, opacity: sectionDraft.watermark_opacity } as WatermarkConfig,
                         onWatermarkChange: (w: WatermarkConfig) => {
@@ -1235,7 +1262,7 @@ function InductionManagement() {
                       parts={readParts(sectionDraft.config.parts)}
                       onChange={(next) => setSectionDraft((d) => (d ? { ...d, config: { ...d.config, parts: next } } : d))}
                       onImageUpload={uploadInlineImage}
-                      resetKey={editingSectionId ?? 'new'}
+                      resetKey={`${editingSectionId ?? 'new'}:${sectionEditorTick}`}
                     />
                   )}
 
@@ -1404,7 +1431,7 @@ function InductionManagement() {
                         onChange={(next) => setSectionDraft((d) => (d ? { ...d, faq_items: next } : d))}
                         footer={(
                           <>
-                            <button type="button" onClick={() => { setEditingSectionId(null); setSectionDraft(null); }} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+                            <button type="button" onClick={cancelSectionEdit} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
                             <button type="button" onClick={handleSaveSection} disabled={savingSection} className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
                               {savingSection ? 'Saving…' : 'Save Section'}
                             </button>
@@ -1416,7 +1443,7 @@ function InductionManagement() {
 
                   {sectionDraft.section_type !== 'faq' && (
                     <div className="mt-4 flex justify-end gap-2">
-                      <button onClick={() => { setEditingSectionId(null); setSectionDraft(null); }} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+                      <button onClick={cancelSectionEdit} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
                       <button onClick={handleSaveSection} disabled={savingSection} className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
                         {savingSection ? 'Saving…' : 'Save Section'}
                       </button>
@@ -1550,6 +1577,8 @@ function InductionManagement() {
                     {d.locations && d.locations.length > 0 && <span className="inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">📍 {d.locations.map(locationLabel).join(', ')}</span>}
                     {staleDayIds.has(d.id) && <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800" title="This Day changed after its linked Course Module was last updated. Open it and press Update the Module now.">⚠ Linked Module is behind</span>}
                     {isLocked('induction_day', d.id) && <span title={LOCKED_MESSAGE} className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">🔒 Locked</span>}
+                    {isLocked('induction_day', d.id) && <AskOwnerButton kind="induction_day" id={d.id} title={d.title} small />}
+                    <OwnerUpdatedBadge kind="induction_day" id={d.id} />
                     {!d.active && <span className="inline-flex items-center rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-600">🙈 Hidden from trainees</span>}
                   </div>
                   </div>

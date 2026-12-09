@@ -43,7 +43,7 @@ import { defaultCourseForm } from "../../types/course";
 import { fitCardImage } from "../../utils/fitCardImage";
 import { normalizeLevel } from "../../types/course";
 import { ownCompanyId, companyLabel } from "../../utils/ownCompany";
-import { useLockedRoots, OwnerLockSwitch } from "../shared/OwnerLock";
+import { useLockedRoots, OwnerLockSwitch, AskOwnerButton, OwnerUpdatedBadge } from "../shared/OwnerLock";
 import { LOCKED_MESSAGE } from "../../services/ownerLock/ownerLockService";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1554,7 +1554,7 @@ export default function CourseManagement() {
                       </td>
 
                       <td className="px-4 py-3">
-                        <p className="font-semibold text-slate-800">{course.course_name}{isLocked("course", course.id) && <span title={LOCKED_MESSAGE} className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">🔒 Locked</span>}</p>
+                        <p className="font-semibold text-slate-800">{course.course_name}{isLocked("course", course.id) && <span title={LOCKED_MESSAGE} className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">🔒 Locked</span>}{isLocked("course", course.id) && <span className="ml-2"><AskOwnerButton kind="course" id={course.id} title={course.course_name} small /></span>}<span className="ml-2"><OwnerUpdatedBadge kind="course" id={course.id} /></span></p>
                         {course.short_description && (
                           <p className="mt-0.5 max-w-xs truncate text-xs text-slate-400">
                             {course.short_description}

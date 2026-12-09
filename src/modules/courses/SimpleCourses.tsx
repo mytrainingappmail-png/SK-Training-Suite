@@ -29,6 +29,8 @@ import { fitCardImage } from '../../utils/fitCardImage';
 import DayModuleLinksBar from '../../components/shared/DayModuleLinksBar';
 import CopyDayModuleModal from '../../components/shared/CopyDayModuleModal';
 import { LockedNotice, OwnerLockSwitch, useLockedRoots } from '../../components/shared/OwnerLock';
+import DraftSafety from '../../components/shared/DraftSafety';
+import { recordSaved } from '../../services/contentSafety/contentSafetyService';
 import * as repo from '../../repositories/simpleCourse/simpleCourseRepository';
 import type { AssignableEmployee, CourseAssignment, CourseProtection, SimpleCourse, SimpleLesson, SimpleLessonType, SimpleModule } from '../../repositories/simpleCourse/simpleCourseRepository';
 
@@ -358,7 +360,7 @@ function CourseEditor({ courseId, companyId, canEdit: roleCanEdit, canDelete: ro
       {previewOpen && <CoursePlayerPreview courseId={courseId} onClose={() => setPreviewOpen(false)} />}
       {previewModuleId && <CoursePlayerPreview courseId={courseId} moduleId={previewModuleId} onClose={() => setPreviewModuleId(null)} />}
 
-      {locked && <LockedNotice what="course" />}
+      {locked && <LockedNotice what="course" kind="course" id={courseId} title={name} />}
       {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
       {notice && <p className="rounded-xl bg-emerald-50 px-4 py-2 text-sm text-emerald-700">{notice}</p>}
 
@@ -683,6 +685,9 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [previewing, setPreviewing] = useState(false);
+  // bumped when an older version / kept draft is put back into the editors (they only reload their text when their key changes)
+  const [editorTick, setEditorTick] = useState(0);
+  const [savedTick, setSavedTick] = useState(0);
   const partsSig = (p: SectionPart[]) => JSON.stringify(cleanParts(p));
   // What the editors held when they were last (re)loaded: the editor may tidy the text the moment it opens, which is not a change by the person.
   const base = useRef({ content: lesson.content ?? '', parts: partsSig(readParts(lesson.parts)), desc: htmlToText(lesson.content ?? ''), openedAt: 0 });
@@ -727,6 +732,17 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startWith, open, lesson.id]);
 
+  /** Everything typed in this lesson, kept on the server while unsaved and after each save. */
+  function safetySnapshot() {
+    return { title, content, parts, link, minutes: minutesShown, manual };
+  }
+  function bringBack(s: { title?: string; content?: string; parts?: unknown; link?: string; minutes?: string; manual?: boolean }) {
+    setTitle(s.title ?? title); setContent(s.content ?? ''); setParts(readParts(s.parts)); setLink(s.link ?? link);
+    if (s.minutes !== undefined) setMinutes(String(s.minutes));
+    if (s.manual !== undefined) setManual(!!s.manual);
+    setEditorTick((n) => n + 1);
+  }
+
   async function save() {
     setSaving(true);
     await guard(async () => {
@@ -743,6 +759,8 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
       base.current.desc = desc;
       setTitle(String(patch.lesson_title));
       setMinutes(String(patch.duration_minutes));
+      await recordSaved('lesson', lesson.id, safetySnapshot());
+      setSavedTick((n) => n + 1);
       await refresh();
     }, 'Saved');
     setSaving(false);
@@ -826,6 +844,7 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
 
       {open && canEdit && (
         <div className="space-y-3 bg-slate-50 px-5 py-4">
+          <DraftSafety kind="lesson" itemKey={lesson.id} snapshot={safetySnapshot()} dirty={dirty} savedTick={savedTick} onRestore={bringBack} />
           <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
             <label className="text-xs font-semibold text-slate-500">Lesson title
               <input value={title} onChange={(e) => setTitle(e.target.value)} className={`${INPUT} mt-1`} placeholder="e.g. Welcome" />
@@ -874,13 +893,13 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
               value={content}
               onChange={onContent}
               onImageUpload={async (f: File) => (await uploadImage(f)).url}
-              resetKey={lesson.id}
+              resetKey={`${lesson.id}:${editorTick}`}
               minHeight={220}
             />
           )}
           {lesson.lesson_type === 'text' && (
             <>
-              <SectionPartsEditor parts={parts} onChange={onParts} onImageUpload={async (f: File) => (await uploadImage(f)).url} resetKey={lesson.id} />
+              <SectionPartsEditor parts={parts} onChange={onParts} onImageUpload={async (f: File) => (await uploadImage(f)).url} resetKey={`${lesson.id}:${editorTick}`} />
               <div className="flex flex-wrap items-center gap-3">
                 <button type="button" onClick={() => setParts((p) => addPart(readParts(p)))} className="rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">+ Add part</button>
                 <span className="text-xs text-slate-500">A long article is easier to read in parts — the employee reads them one at a time. Press “Save lesson” to store them.</span>

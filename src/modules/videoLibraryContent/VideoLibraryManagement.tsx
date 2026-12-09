@@ -12,6 +12,8 @@ import {
   uploadRealVideoFile, uploadRealThumbnail, youtubeThumbnailFor,
 } from '../../services/videoLibraryContent/videoLibraryContentService';
 import { getCurrentUser } from '../../services/auth/session';
+import { useLockedRoots, AskOwnerButton, OwnerUpdatedBadge, OwnerLockSwitch, LOCKED_MESSAGE } from '../../components/shared/OwnerLock';
+import { ownCompanyId } from '../../utils/ownCompany';
 import type { VideoSubject, LibraryVideo, VideoSourceType } from '../../types/videoLibraryContent';
 
 function IconSpinner({ className = 'h-4 w-4' }: { className?: string }) {
@@ -31,6 +33,7 @@ function extractYoutubeIdLocal(url: string): string {
 
 function VideoLibraryManagement() {
   const user = getCurrentUser();
+  const { isLocked } = useLockedRoots();
   const [subjects, setSubjects] = useState<VideoSubject[]>([]);
   const [videos, setVideos] = useState<LibraryVideo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -175,6 +178,7 @@ function VideoLibraryManagement() {
   }
 
   async function handleDeleteVideo(id: string) {
+    if (isLocked('video', id)) { showToast(LOCKED_MESSAGE); return; }
     try {
       await removeVideo(id);
       fetchAll();
@@ -403,10 +407,13 @@ function VideoLibraryManagement() {
                 </button>
 
                 <button onClick={() => setPreviewVideo(v)} className="min-w-0 flex-1 text-left">
-                  <p className="truncate text-sm font-semibold text-slate-800 hover:text-indigo-600">{v.title}</p>
+                  <p className="truncate text-sm font-semibold text-slate-800 hover:text-indigo-600">{v.title}{isLocked('video', v.id) && <span title={LOCKED_MESSAGE} className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">🔒 Locked</span>}</p>
                   <p className="text-xs text-slate-400">{subjects.find((s) => s.id === v.subject_id)?.subject_name ?? '—'} · {SOURCE_LABELS[v.source_type]}</p>
                 </button>
 
+                <OwnerUpdatedBadge kind="video" id={v.id} />
+                {isLocked('video', v.id) && <AskOwnerButton kind="video" id={v.id} title={v.title} small />}
+                {v.company_id === ownCompanyId() && <OwnerLockSwitch kind="video" id={v.id} compact />}
                 <button onClick={() => handleDeleteVideo(v.id)} className="flex-shrink-0 text-xs font-semibold text-red-500 hover:underline">Delete</button>
               </div>
             ))

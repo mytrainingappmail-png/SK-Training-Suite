@@ -61,7 +61,9 @@ import type { RealEstateProject, RealEstateProjectBrochure } from '../../types/r
 import type { RealEstateProjectSection, RealEstateProjectSectionForm } from '../../types/realEstateProjectSection';
 import { defaultProjectSectionForm } from '../../types/realEstateProjectSection';
 import type { Company } from '../../types/company';
-import { useLockedRoots, OwnerLockSwitch } from '../../components/shared/OwnerLock';
+import { useLockedRoots, OwnerLockSwitch, AskOwnerButton, OwnerUpdatedBadge } from '../../components/shared/OwnerLock';
+import DraftSafety from '../../components/shared/DraftSafety';
+import { deleteDraft, recordSaved } from '../../services/contentSafety/contentSafetyService';
 import { LOCKED_MESSAGE } from '../../services/ownerLock/ownerLockService';
 import { ownCompanyId } from '../../utils/ownCompany';
 import { defaultAssessmentForm } from '../../types/assessment';
@@ -323,6 +325,9 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
   const [attachTestOn, setAttachTestOn] = useState(false);
   const [attachFaqOn, setAttachFaqOn] = useState(false);
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
+  // bumped when a kept draft / older version is put back into the section editors (they reload their text only when their key changes)
+  const [sectionEditorTick, setSectionEditorTick] = useState(0);
+  const [sectionSavedTick, setSectionSavedTick] = useState(0);
   const [savingSection, setSavingSection] = useState(false);
   const [draggedSectionId, setDraggedSectionId] = useState<string | null>(null);
 
@@ -743,6 +748,13 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
     }
   }
 
+  /** Cancel: the person chose to throw this section's editing away, so the kept draft goes too. */
+  function cancelSectionEdit() {
+    void deleteDraft('project_section', editingSectionId && editingSectionId !== 'new' ? editingSectionId : `new:${editingProjectId}`);
+    setEditingSectionId(null);
+    setSectionDraft(null);
+  }
+
   async function handleSaveSection() {
     if (!sectionDraft) return;
     setSavingSection(true);
@@ -803,6 +815,11 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
         setEditingSectionId(null);
         setSectionDraft(null);
         showToast('Section saved');
+      }
+      if (savedId) {
+        if (editingSectionId === 'new') await deleteDraft('project_section', `new:${editingProjectId}`);
+        await recordSaved('project_section', savedId, sectionDraft);
+        setSectionSavedTick((n) => n + 1);
       }
       if (editingProjectId && editingProjectId !== 'new') fetchSections(editingProjectId);
     } catch (err) {
@@ -1088,6 +1105,16 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
 
                 {sectionDraft ? (
                   <div className="rounded-xl border border-slate-200 p-4">
+                    {!(editingProjectId && isLocked('project', editingProjectId)) && (
+                      <div className="mb-3">
+                        <DraftSafety kind="project_section" itemKey={editingSectionId && editingSectionId !== 'new' ? editingSectionId : `new:${editingProjectId}`} snapshot={sectionDraft} savedTick={sectionSavedTick}
+                          onRestore={(snap: typeof sectionDraft) => {
+                            setSectionDraft((cur) => (cur ? { ...snap, section_type: cur.section_type, assessment_id: cur.assessment_id } : snap));
+                            setAttachFaqOn(((snap?.faq_items) ?? []).length > 0);
+                            setSectionEditorTick((n) => n + 1);
+                          }} />
+                      </div>
+                    )}
                     <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
                         <label className="mb-1 block text-xs font-semibold text-slate-500">Subject Line</label>
@@ -1119,7 +1146,7 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
                         onImageUpload={uploadInlineImage}
                         annotatable
                         minHeight={220}
-                        resetKey={editingSectionId ?? 'new-section'}
+                        resetKey={`${editingSectionId ?? 'new-section'}:${sectionEditorTick}`}
                         {...(isOperator ? {
                           watermark: { enabled: sectionDraft.watermark_enabled, text: sectionDraft.watermark_text, orientation: sectionDraft.watermark_orientation, opacity: sectionDraft.watermark_opacity } as WatermarkConfig,
                           onWatermarkChange: (w: WatermarkConfig) => {
@@ -1140,7 +1167,7 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
                         parts={readParts(sectionDraft.parts)}
                         onChange={(next) => setSectionDraft((d) => (d ? { ...d, parts: next } : d))}
                         onImageUpload={uploadInlineImage}
-                        resetKey={editingSectionId ?? 'new-section'}
+                        resetKey={`${editingSectionId ?? 'new-section'}:${sectionEditorTick}`}
                       />
                     )}
 
@@ -1252,7 +1279,7 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
                         onChange={(next) => setSectionDraft((d) => (d ? { ...d, faq_items: next } : d))}
                         footer={(
                           <>
-                            <button type="button" onClick={() => { setEditingSectionId(null); setSectionDraft(null); }} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+                            <button type="button" onClick={cancelSectionEdit} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
                             <button type="button" onClick={handleSaveSection} disabled={savingSection} className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
                               {savingSection ? 'Saving…' : 'Save Section'}
                             </button>
@@ -1264,7 +1291,7 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
 
                     {sectionDraft.section_type !== 'faq' && (
                       <div className="mt-4 flex justify-end gap-2">
-                        <button onClick={() => { setEditingSectionId(null); setSectionDraft(null); }} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                        <button onClick={cancelSectionEdit} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                           Cancel
                         </button>
                         <button
@@ -1407,7 +1434,7 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
                     <div className="h-10 w-10 rounded-lg bg-slate-100" />
                   )}
                   <div>
-                    <p className="text-sm font-semibold text-slate-800">{p.project_name}{isLocked('project', p.id) && <span title={LOCKED_MESSAGE} className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">🔒 Locked</span>}</p>
+                    <p className="text-sm font-semibold text-slate-800">{p.project_name}{isLocked('project', p.id) && <span title={LOCKED_MESSAGE} className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">🔒 Locked</span>}{isLocked('project', p.id) && <span className="ml-2"><AskOwnerButton kind="project" id={p.id} title={p.project_name} small /></span>}<span className="ml-2"><OwnerUpdatedBadge kind="project" id={p.id} /></span></p>
                     {staleIds.has(p.id) && (
                       <span className="mt-0.5 mr-1 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800" title="This project changed after its linked copy was last updated. Open it and press Update the copy now.">⚠ Linked copy is behind</span>
                     )}

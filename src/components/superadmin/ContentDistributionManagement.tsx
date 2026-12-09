@@ -20,6 +20,8 @@ import type { Company } from "../../types/company";
 import { OwnerLockSwitch } from "../shared/OwnerLock";
 import { setAllOwnerLocks } from "../../services/ownerLock/ownerLockService";
 import { ownCompanyId } from "../../utils/ownCompany";
+import { closeChangeRequest, listChangeRequests } from "../../services/contentSafety/contentSafetyService";
+import type { ChangeRequest } from "../../services/contentSafety/contentSafetyService";
 import type { Course } from "../../types/course";
 import type { LibraryVideo } from "../../types/videoLibraryContent";
 import type { RealEstateProject } from "../../types/realEstateProject";
@@ -39,6 +41,9 @@ function ContentDistributionManagement() {
   const [loadingContent, setLoadingContent] = useState(true);
   const [lockTick, setLockTick] = useState(0);
   const [lockBusy, setLockBusy] = useState(false);
+  const [requests, setRequests] = useState<ChangeRequest[]>([]);
+  const refreshRequests = () => { void listChangeRequests().then(setRequests).catch(() => setRequests([])); };
+  useEffect(() => { refreshRequests(); }, []);
 
   const [selectedCourseIds, setSelectedCourseIds] = useState<Set<string>>(new Set());
   const [selectedVideoIds, setSelectedVideoIds] = useState<Set<string>>(new Set());
@@ -244,6 +249,25 @@ function ContentDistributionManagement() {
           <span className="text-xs text-slate-400">Companies can also be switched off one by one in Company Controls → “Lock owner content”.</span>
         </div>
       </div>
+
+      {requests.length > 0 && (
+        <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4">
+          <h3 className="text-sm font-bold text-sky-900">💬 Change requests from companies ({requests.length})</h3>
+          <p className="text-xs text-sky-800">These companies could not edit a locked item, so they asked you to change it. Change your own item, press “Update” in the box below, then mark the request done.</p>
+          <ul className="mt-2 divide-y divide-sky-100">
+            {requests.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 py-2 text-sm">
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-slate-800">{r.company_name} <span className="font-normal text-slate-500">· {r.kind.replace('_', ' ')} · {r.item_title || 'untitled'}</span></p>
+                  <p className="whitespace-pre-wrap text-slate-700">{r.message}</p>
+                  <p className="text-xs text-slate-400">{r.requested_by_name} · {new Date(r.created_at).toLocaleString()}</p>
+                </div>
+                <button type="button" onClick={() => { void closeChangeRequest(r.id).then(refreshRequests); }} className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-sky-800 ring-1 ring-sky-200 hover:bg-sky-100">Mark done</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {error && <div className="rounded-xl bg-red-50 px-4 py-2 text-sm text-red-700">{error}</div>}
       {successMsg && <div className="rounded-xl bg-emerald-50 px-4 py-2 text-sm text-emerald-700">{successMsg}</div>}
@@ -465,6 +489,7 @@ function ContentDistributionManagement() {
                         onChange={() => toggle(selectedVideoIds, setSelectedVideoIds, v.id)}
                       />
                       <span className="flex-1 truncate text-slate-700">{v.title}</span>
+                      {v.company_id === ownCompanyId() && <OwnerLockSwitch key={lockTick} kind="video" id={v.id} compact />}
                       <span className="text-xs text-emerald-600">{sentNote("video", v.id)}</span>
                     </label>
                   ))}
