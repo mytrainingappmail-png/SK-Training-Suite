@@ -36,9 +36,9 @@ const INPUT = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text
 const BTN = 'rounded-xl px-4 py-2 text-sm font-semibold transition disabled:opacity-50';
 
 /** Lessons with typed-in changes that are not saved yet - asked about before anything closes them. */
-const dirtyLessons = new Set<string>();
+const dirtyLessons = new Map<string, () => boolean>();
 function confirmLeave(): boolean {
-  if (dirtyLessons.size === 0) return true;
+  if (![...dirtyLessons.values()].some((isDirty) => isDirty())) return true;
   return confirm('You have changes in a lesson that are not saved yet. Leave WITHOUT saving them?');
 }
 
@@ -650,7 +650,6 @@ function ChapterCard({ module: m, index, total, canEdit, canHide, onMove, onRena
           <span className="text-xs font-semibold text-slate-500">Add:</span>
           <button type="button" onClick={() => void add('video')} className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">🎬 Video</button>
           <button type="button" onClick={() => void add('text')} className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">📄 Reading page</button>
-          <button type="button" onClick={() => void add('text', 'Reading in parts', 'parts')} title="A long article the employee reads one part at a time" className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">🧩 Reading in parts</button>
           <button type="button" onClick={() => void add('text', 'FAQ', 'faq')} title="A page of questions and answers (bulk upload a CSV)" className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">❓ FAQ</button>
           <button type="button" onClick={() => void add('text', 'Test', 'test')} title="A test with its own questions (by hand, with AI, or from a CSV)" className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">📝 Test</button>
           <button type="button" onClick={() => void add('document')} className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">📎 File (PDF, slides…)</button>
@@ -710,16 +709,15 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
     || (lesson.lesson_type === 'video' && link.trim() !== (lesson.video_url ?? '').trim())
     || (lesson.lesson_type !== 'text' && desc !== base.current.desc)
   );
+  // The lesson reports "am I unsaved right now?" when asked - it is read at the moment of leaving, so a lesson that was saved can never be remembered as unsaved.
+  const dirtyNow = useRef(false);
+  dirtyNow.current = dirty;
   useEffect(() => {
-    if (dirty) dirtyLessons.add(lesson.id); else dirtyLessons.delete(lesson.id);
-    return () => { dirtyLessons.delete(lesson.id); };
-  }, [dirty, lesson.id]);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    dirtyLessons.set(lesson.id, () => dirtyNow.current);
+    const warn = (e: BeforeUnloadEvent) => { if (!dirtyNow.current) return; e.preventDefault(); e.returnValue = ''; };
     window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+    return () => { dirtyLessons.delete(lesson.id); window.removeEventListener('beforeunload', warn); };
+  }, [lesson.id]);
 
   const file = lesson.resources[0];
 
