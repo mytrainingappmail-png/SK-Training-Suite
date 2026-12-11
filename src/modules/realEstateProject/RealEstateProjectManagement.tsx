@@ -1186,8 +1186,7 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
                         </div>
                         {attachFaqOn && (
                           <div className="mt-4">
-                            <p className="mb-2 text-xs font-semibold text-slate-600">FAQ questions ({sectionDraft.faq_items.length})</p>
-                            <FaqItemsEditor items={sectionDraft.faq_items} onChange={(next) => setSectionDraft((d) => (d ? { ...d, faq_items: next } : d))} />
+                            <FaqItemsEditor collapsible defaultOpen={sectionDraft.faq_items.length === 0} items={sectionDraft.faq_items} onChange={(next) => setSectionDraft((d) => (d ? { ...d, faq_items: next } : d))} />
                           </div>
                         )}
                       </div>
@@ -1250,8 +1249,8 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
 
                         {sectionDraft.assessment_id ? (
                           <div>
-                            <p className="mb-2 text-xs font-semibold text-slate-500">Questions ({testQuestions.length})</p>
                           <TestQuestionsEditor
+                            collapsible
                             assessmentId={sectionDraft.assessment_id}
                             questions={testQuestions}
                             optionsByQuestion={testQuestionOptions}
@@ -1275,6 +1274,8 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
                     {sectionDraft.section_type === 'faq' && (
                       <div className="space-y-3">
                       <FaqItemsEditor
+                        collapsible
+                        defaultOpen={sectionDraft.faq_items.length === 0}
                         items={sectionDraft.faq_items}
                         onChange={(next) => setSectionDraft((d) => (d ? { ...d, faq_items: next } : d))}
                         footer={(

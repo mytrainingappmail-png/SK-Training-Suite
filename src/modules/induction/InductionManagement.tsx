@@ -1290,7 +1290,7 @@ function InductionManagement() {
                             </div>
                             <input ref={faqCsvInputRef} type="file" accept=".csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void handleImportFaqCsv(f); }} />
                           </div>
-                          <FaqItemsEditor items={sectionDraft.faq_items} onChange={(next) => setSectionDraft((d) => (d ? { ...d, faq_items: next } : d))} footer={null} />
+                          <FaqItemsEditor collapsible defaultOpen={sectionDraft.faq_items.length === 0} items={sectionDraft.faq_items} onChange={(next) => setSectionDraft((d) => (d ? { ...d, faq_items: next } : d))} footer={null} />
                         </div>
                       )}
                     </div>
@@ -1382,6 +1382,7 @@ function InductionManagement() {
                             />
                           </div>
                           <TestQuestionsEditor
+                            collapsible
                             assessmentId={sectionDraft.assessment_id}
                             questions={testQuestions}
                             optionsByQuestion={testQuestionOptions}
@@ -1427,6 +1428,8 @@ function InductionManagement() {
                         />
                       </div>
                       <FaqItemsEditor
+                        collapsible
+                        defaultOpen={sectionDraft.faq_items.length === 0}
                         items={sectionDraft.faq_items}
                         onChange={(next) => setSectionDraft((d) => (d ? { ...d, faq_items: next } : d))}
                         footer={(

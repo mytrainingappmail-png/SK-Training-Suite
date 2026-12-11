@@ -33,7 +33,7 @@ import {
 } from "../../services/course/courseService";
 import { loadCompanies, loadCompany } from "../../services/company/companyService";
 import { protectionPatchFromCompany } from "../shared/ContentWatermark";
-import { loadCategories } from "../../services/category/categoryService";
+import { loadCategories, reorderCategories, sortCategoriesByOrder } from "../../services/category/categoryService";
 import CourseBulkImportModal from "./CourseBulkImportModal";
 
 import type { Course, CourseForm, CourseLevel } from "../../types/course";
@@ -942,12 +942,15 @@ function ReorderCoursesModal({
   categories,
   saving,
   onReorder,
+  onReorderCategories,
   onClose,
 }: {
   courses: Course[];
   categories: Category[];
   saving: boolean;
   onReorder: (ordered: Course[]) => void;
+  /** Saves a new order for the categories that have courses (the order employees see the sections in). */
+  onReorderCategories: (ordered: Category[]) => void;
   onClose: () => void;
 }) {
   const sensors = useSensors(
@@ -979,11 +982,24 @@ function ReorderCoursesModal({
     return byCategory;
   }, [courses, groupKey]);
 
+  // Sections follow the category order the admin set (display_order); only categories that have courses are shown.
+  const orderedCategories = useMemo(
+    () => sortCategoriesByOrder(categories).filter((c) => (grouped.get(c.id) ?? []).length > 0),
+    [categories, grouped]
+  );
+
   const categoryGroups = useMemo(() => {
-    const list: { id: string; name: string }[] = categories.map((c) => ({ id: c.id, name: c.category_name }));
+    const list: { id: string; name: string }[] = orderedCategories.map((c) => ({ id: c.id, name: c.category_name }));
     if (grouped.has(UNCATEGORIZED)) list.push({ id: UNCATEGORIZED, name: "Uncategorized" });
     return list;
-  }, [categories, grouped]);
+  }, [orderedCategories, grouped]);
+
+  function moveCategory(categoryId: string, direction: "up" | "down") {
+    const index = orderedCategories.findIndex((c) => c.id === categoryId);
+    const targetIndex = direction === "up" ? index - 1 : index + 1;
+    if (index < 0 || targetIndex < 0 || targetIndex >= orderedCategories.length) return;
+    onReorderCategories(arrayMove(orderedCategories, index, targetIndex));
+  }
 
   function moveWithinCategory(categoryId: string, courseId: string, direction: "up" | "down") {
     const list = grouped.get(categoryId) ?? [];
@@ -1015,7 +1031,7 @@ function ReorderCoursesModal({
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <div>
             <h2 id="reorder-title" className="text-lg font-semibold text-slate-800">Reorder Courses</h2>
-            <p className="text-sm text-slate-500">Drag a course, or use the arrows, to change the order shown to employees.</p>
+            <p className="text-sm text-slate-500">Use the arrows next to a category to move the whole section. Drag a course, or use its arrows, to change the order inside a section.</p>
           </div>
           <button
             onClick={onClose}
@@ -1034,9 +1050,35 @@ function ReorderCoursesModal({
             if (list.length === 0) return null;
             return (
               <div key={group.id}>
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  {group.name}
-                </h3>
+                <div className="mb-2 flex items-center gap-2">
+                  <h3 className="flex-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    {group.name}
+                  </h3>
+                  {group.id !== UNCATEGORIZED && orderedCategories.length > 1 && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => moveCategory(group.id, "up")}
+                        disabled={saving || orderedCategories[0]?.id === group.id}
+                        aria-label={`Move ${group.name} section up`}
+                        title="Move this section up"
+                        className="flex items-center gap-1 rounded-md border border-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-500 transition hover:border-yellow-400 hover:text-yellow-700 disabled:opacity-30"
+                      >
+                        <IconArrowUp className="h-3 w-3" /> Up
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveCategory(group.id, "down")}
+                        disabled={saving || orderedCategories[orderedCategories.length - 1]?.id === group.id}
+                        aria-label={`Move ${group.name} section down`}
+                        title="Move this section down"
+                        className="flex items-center gap-1 rounded-md border border-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-500 transition hover:border-yellow-400 hover:text-yellow-700 disabled:opacity-30"
+                      >
+                        <IconArrowDown className="h-3 w-3" /> Down
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(e) => handleDragEnd(group.id, e)}>
                   <SortableContext items={list.map((c) => c.id)} strategy={verticalListSortingStrategy}>
                     <div className="space-y-1.5">
@@ -1370,6 +1412,19 @@ export default function CourseManagement() {
   // ── Reorder — each move re-saves the whole affected category's order,
   // then reloads from the DB (same "save then refetch" pattern used
   // everywhere else in this app, e.g. Course Builder's module/lesson reorder).
+  // ── Category (section) order — same save-then-refetch pattern
+  async function handleReorderCategories(ordered: Category[]) {
+    setReordering(true);
+    try {
+      await reorderCategories(ordered);
+      await load();
+    } catch (err) {
+      setBanner(err instanceof Error ? err.message : "Unable to reorder categories.");
+    } finally {
+      setReordering(false);
+    }
+  }
+
   async function handleReorderCourses(ordered: Course[]) {
     setReordering(true);
     try {
@@ -1746,6 +1801,7 @@ export default function CourseManagement() {
           categories={categories}
           saving={reordering}
           onReorder={handleReorderCourses}
+          onReorderCategories={handleReorderCategories}
           onClose={closeModal}
         />
       )}

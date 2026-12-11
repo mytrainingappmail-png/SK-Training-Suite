@@ -14,6 +14,8 @@ import { loadQuestionsWithOptions } from '../../services/question/questionServic
 import type { Question } from '../../types/question';
 import { htmlToText } from '../../utils/htmlToText';
 import TestQuestionsEditor from '../../components/shared/TestQuestionsEditor';
+import { uploadImage } from '../../services/contentEditor/contentEditorService';
+import { fitCardImage } from '../../utils/fitCardImage';
 
 const INPUT = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-slate-400';
 const BTN = 'rounded-xl px-4 py-2 text-sm font-semibold transition disabled:opacity-50';
@@ -34,6 +36,7 @@ export default function FinalTestCard({ courseId, courseName, companyId, canEdit
   const [shuffleQ, setShuffleQ] = useState(false);
   const [shuffleO, setShuffleO] = useState(false);
   const [showCorrect, setShowCorrect] = useState(true);
+  const [mustPass, setMustPass] = useState(false);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [options, setOptions] = useState<Record<string, { option_text: string; is_correct: boolean }[]>>({});
   const [aiText, setAiText] = useState('');
@@ -42,6 +45,24 @@ export default function FinalTestCard({ courseId, courseName, companyId, canEdit
   const [notice, setNotice] = useState('');
 
   function say(m: string) { setNotice(m); setTimeout(() => setNotice(''), 4000); }
+
+  // ── Card picture: what employees see on the separate "Final test" card after the chapters
+  const [picBusy, setPicBusy] = useState(false);
+  async function setPicture(file: File | null) {
+    if (!test) return;
+    setPicBusy(true);
+    setError('');
+    try {
+      const url = file ? (await uploadImage(await fitCardImage(file))).url : '';
+      await testRepo.setFinalTestThumbnail(test.lessonId, url);
+      setTest({ ...test, thumbnail: url });
+      say(file ? 'Card picture saved.' : 'Card picture removed.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save the picture.');
+    } finally {
+      setPicBusy(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -79,7 +100,7 @@ export default function FinalTestCard({ courseId, courseName, companyId, canEdit
     setPassPct(String(t?.passPct ?? 60));
     setCertificate(t ? t.certificate : true);
     setMinutes(String(t?.durationMinutes ?? 30)); setAttempts(String(t?.maxAttempts ?? 3));
-    setShuffleQ(t?.shuffleQuestions ?? false); setShuffleO(t?.shuffleOptions ?? false); setShowCorrect(t?.showCorrect ?? true);
+    setShuffleQ(t?.shuffleQuestions ?? false); setShuffleO(t?.shuffleOptions ?? false); setShowCorrect(t?.showCorrect ?? true); setMustPass(t?.mustPass ?? false);
     setEditing(true);
     if (t) {
       try { await loadQuestions(t.assessmentId); void loadCourseText(); } catch (e) { setError(e instanceof Error ? e.message : 'Could not load the questions.'); }
@@ -92,7 +113,7 @@ export default function FinalTestCard({ courseId, courseName, companyId, canEdit
     setBusy(true);
     setError('');
     try {
-      const input = { title, passPct: Number(passPct), certificate, durationMinutes: Number(minutes), maxAttempts: Number(attempts), shuffleQuestions: shuffleQ, shuffleOptions: shuffleO, showCorrect };
+      const input = { title, passPct: Number(passPct), certificate, durationMinutes: Number(minutes), maxAttempts: Number(attempts), shuffleQuestions: shuffleQ, shuffleOptions: shuffleO, showCorrect, mustPass };
       if (test) {
         await testRepo.updateFinalTestSettings(test, input);
         setTest(await testRepo.getFinalTest(courseId));
@@ -148,7 +169,7 @@ export default function FinalTestCard({ courseId, courseName, companyId, canEdit
           <h3 className="text-sm font-bold text-slate-800">Final test <span className="font-normal text-slate-400">(optional)</span></h3>
           <p className="mt-0.5 text-xs text-slate-500">
             {test
-              ? `${test.questions.length} question${test.questions.length === 1 ? '' : 's'} · pass mark ${test.passPct}% · ${test.certificate ? 'certificate for those who pass' : 'no certificate'}${test.questions.length === 0 ? ' · add questions before employees reach it' : ''}`
+              ? `${test.questions.length} question${test.questions.length === 1 ? '' : 's'} · pass mark ${test.passPct}% · ${test.certificate ? 'certificate for those who pass' : 'no certificate'}${test.mustPass ? ' · in Pending tests until passed' : ''}${test.questions.length === 0 ? ' · add questions before employees reach it' : ''}`
               : 'End the course with a short test. Employees who pass can get a certificate automatically.'}
           </p>
         </div>
@@ -163,6 +184,23 @@ export default function FinalTestCard({ courseId, courseName, companyId, canEdit
           )
         )}
       </div>
+
+      {test && canEdit && (
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 px-3 py-2">
+          {test.thumbnail
+            ? <img src={test.thumbnail} alt="" className="h-14 w-24 rounded-lg object-cover ring-1 ring-slate-200" />
+            : <div className="flex h-14 w-24 items-center justify-center rounded-lg bg-gradient-to-br from-slate-800 to-slate-900 text-lg ring-1 ring-slate-200" aria-hidden="true">🏆</div>}
+          <div>
+            <p className="text-xs font-semibold text-slate-600">Card picture</p>
+            <p className="text-[11px] text-slate-400">Employees see the final test as its own card after the chapters.</p>
+          </div>
+          <label className={`${BTN} cursor-pointer border border-slate-300 bg-white py-1.5 text-xs text-slate-700 hover:bg-slate-50 ${picBusy ? 'pointer-events-none opacity-50' : ''}`}>
+            {picBusy ? 'Uploading…' : test.thumbnail ? 'Replace' : 'Upload'}
+            <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ''; if (f) void setPicture(f); }} />
+          </label>
+          {test.thumbnail && <button type="button" disabled={picBusy} onClick={() => void setPicture(null)} className="text-xs font-semibold text-red-500 hover:underline">Remove</button>}
+        </div>
+      )}
 
       {notice && <p className="mt-3 rounded-xl bg-emerald-50 px-4 py-2 text-sm text-emerald-700">{notice}</p>}
       {error && <p className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
@@ -194,6 +232,10 @@ export default function FinalTestCard({ courseId, courseName, companyId, canEdit
             <span>Show the right answers after the test</span>
           </label>
           <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+            <input type="checkbox" className="mt-1" checked={mustPass} onChange={(e) => setMustPass(e.target.checked)} />
+            <span><b>Show in Reports → Pending tests</b> until they pass. Off = optional there.</span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
             <input type="checkbox" className="mt-1" checked={certificate} onChange={(e) => setCertificate(e.target.checked)} />
             <span>
               Give a certificate to everyone who passes
@@ -211,6 +253,7 @@ export default function FinalTestCard({ courseId, courseName, companyId, canEdit
             <div>
               <p className="mb-2 text-xs font-semibold text-slate-500">Questions ({questions.length}) — write them, make them with AI, or bulk upload a CSV</p>
               <TestQuestionsEditor
+                collapsible
                 assessmentId={test.assessmentId}
                 questions={questions}
                 optionsByQuestion={options}

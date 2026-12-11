@@ -4,6 +4,7 @@
 // marks, hint, picture…) are kept exactly as they are when a question is saved.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import CollapseHeader from './CollapseHeader';
 import { createQuestionsBulk, saveQuestion, removeQuestion, editQuestionText, setMarksForQuestions } from '../../services/question/questionService';
 import { defaultQuestionForm } from '../../types/question';
 import type { Question, QuestionWithOptionsForm } from '../../types/question';
@@ -73,8 +74,12 @@ function rowsFrom(questions: Question[], optionsByQuestion: Record<string, Opt[]
 
 const isLocked = (r: Row) => r.id !== null && !OPTION_TYPES.includes(r.type);
 
-export default function TestQuestionsEditor({ assessmentId, questions, optionsByQuestion, onSaved, showToast, aiSourceText = '', csv = false }: {
+export default function TestQuestionsEditor({ assessmentId, questions, optionsByQuestion, onSaved, showToast, aiSourceText = '', csv = false, collapsible = false, defaultOpen = false }: {
   assessmentId: string;
+  /** Keep the questions closed behind an Open bar (the list stays loaded, so unsaved edits are kept when it is closed). */
+  collapsible?: boolean;
+  /** With collapsible: start open. */
+  defaultOpen?: boolean;
   /** Show Bulk Upload CSV / Download Sample CSV / Export CSV next to the add buttons. */
   csv?: boolean;
   /** Text of the page / project this test belongs to — the AI Quiz Maker starts from it (the trainer can change it). */
@@ -85,6 +90,7 @@ export default function TestQuestionsEditor({ assessmentId, questions, optionsBy
   showToast: (message: string) => void;
 }) {
   const [rows, setRows] = useState<Row[]>([]);
+  const [open, setOpen] = useState(!collapsible || defaultOpen);
   const [saving, setSaving] = useState(false);
   const [bulkMarks, setBulkMarks] = useState('1');
   const [showAi, setShowAi] = useState(false);
@@ -110,6 +116,41 @@ export default function TestQuestionsEditor({ assessmentId, questions, optionsBy
   const live = rows.filter((r) => !r.removed && !(r.id === null && !isChanged(r)));
   const totalMarks = live.reduce((sum, r) => sum + (Number(r.marks) || 0), 0);
   const editable = live.filter((r) => !isLocked(r));
+
+  // ── Deleting many at once: like the per-question Delete, saved questions are only MARKED (Undo works) and go away
+  // when "Save all changes" is pressed; new unsaved ones are simply dropped.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const deletable = rows.filter((r) => !r.removed && !isLocked(r));
+  const selectedRows = deletable.filter((r) => selected.has(r.key));
+  const allSelected = editable.length > 0 && editable.every((r) => selected.has(r.key));
+  const removedCount = rows.filter((r) => r.removed && r.id !== null).length;
+  const manyRemoved = removedCount > 3;
+
+  function toggleSelect(key: string) {
+    setSelected((s) => { const next = new Set(s); if (next.has(key)) next.delete(key); else next.add(key); return next; });
+  }
+
+  function markDeleted(keys: Set<string>) {
+    setRows((rs) => rs.flatMap((r) => (!keys.has(r.key) || r.removed || isLocked(r) ? [r] : r.id ? [{ ...r, removed: true }] : [])));
+    setSelected(new Set());
+  }
+
+  function deleteSelected() {
+    if (selectedRows.length === 0) return;
+    markDeleted(new Set(selectedRows.map((r) => r.key)));
+    showToast(`${selectedRows.length} question${selectedRows.length === 1 ? '' : 's'} marked for deletion — press Save all changes to delete, or Undo.`);
+  }
+
+  function deleteAll() {
+    if (deletable.length === 0) return;
+    if (!confirm(`Delete all ${deletable.length} questions of this test? They go away when you press "Save all changes" (you can still Undo before that).`)) return;
+    markDeleted(new Set(deletable.map((r) => r.key)));
+    showToast('All questions marked for deletion — press Save all changes to delete them, or Undo.');
+  }
+
+  function undoAllDeletes() {
+    setRows((rs) => rs.map((r) => (r.removed && r.id !== null ? { ...r, removed: false } : r)));
+  }
 
   /** One number for every question's marks — still needs "Save all changes", like any other edit. */
   function applyMarksToAll() {
@@ -264,6 +305,20 @@ export default function TestQuestionsEditor({ assessmentId, questions, optionsBy
 
   return (
     <div>
+      {collapsible && (
+        <CollapseHeader
+          icon="📝" title="Test questions"
+          detail={`${live.length} question${live.length === 1 ? '' : 's'} · ${totalMarks} mark${totalMarks === 1 ? '' : 's'}`}
+          open={open} onToggle={() => setOpen((o) => !o)}
+          extra={changedCount > 0 ? (
+            <span className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-amber-600">{changedCount} unsaved change{changedCount === 1 ? '' : 's'}</span>
+              <button type="button" onClick={saveAll} disabled={saving} className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50">{saving ? 'Saving…' : 'Save'}</button>
+            </span>
+          ) : undefined}
+        />
+      )}
+      <div className={open ? '' : 'hidden'}>
       {editable.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3">
           <p className="text-xs font-semibold text-slate-500">{live.length} question{live.length === 1 ? '' : 's'} · {totalMarks} mark{totalMarks === 1 ? '' : 's'} in total</p>
@@ -277,6 +332,26 @@ export default function TestQuestionsEditor({ assessmentId, questions, optionsBy
             />
             <button type="button" onClick={applyMarksToAll} className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700">Apply to all</button>
           </div>
+          <div className="flex w-full flex-wrap items-center gap-3 border-t border-slate-200 pt-2">
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-600">
+              <input type="checkbox" checked={allSelected} onChange={() => setSelected(allSelected ? new Set() : new Set(editable.map((r) => r.key)))} />
+              Select all
+            </label>
+            {selectedRows.length > 0 && <span className="text-xs text-slate-500">{selectedRows.length} selected</span>}
+            <span className="flex-1" />
+            <button type="button" onClick={deleteSelected} disabled={selectedRows.length === 0} className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-40">
+              🗑 Delete selected{selectedRows.length > 0 ? ` (${selectedRows.length})` : ''}
+            </button>
+            <button type="button" onClick={deleteAll} className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700">
+              Delete all questions
+            </button>
+          </div>
+        </div>
+      )}
+      {removedCount > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <span><b>{removedCount}</b> question{removedCount === 1 ? '' : 's'} will be deleted when you press <b>Save all changes</b>.</span>
+          <button type="button" onClick={undoAllDeletes} className="rounded-lg border border-red-200 bg-white px-3 py-1 text-xs font-semibold hover:bg-red-100">Undo all deletes</button>
         </div>
       )}
       <div className="space-y-4">
@@ -285,6 +360,7 @@ export default function TestQuestionsEditor({ assessmentId, questions, optionsBy
           const num = r.removed ? null : ++n;
           const dirty = isChanged(r);
           if (r.removed) {
+            if (manyRemoved) return null; // one summary line above instead of a long list
             return (
               <div key={r.key} className="flex items-center justify-between gap-3 rounded-xl border border-red-100 bg-red-50/60 px-4 py-3 text-sm text-red-700">
                 <span className="truncate line-through">{r.text || 'Question'}</span>
@@ -306,7 +382,8 @@ export default function TestQuestionsEditor({ assessmentId, questions, optionsBy
           return (
             <div key={r.key} className={`rounded-xl border p-4 ${dirty ? 'border-amber-300 bg-amber-50/30' : 'border-slate-200 bg-white'}`}>
               <div className="mb-2 flex items-center justify-between gap-2">
-                <p className="text-sm font-bold text-slate-700">
+                <p className="flex items-center text-sm font-bold text-slate-700">
+                  <input type="checkbox" aria-label={`Select question ${num}`} checked={selected.has(r.key)} onChange={() => toggleSelect(r.key)} className="mr-2" />
                   Q{num}
                   {r.type !== 'mcq' && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">{TYPE_LABEL[r.type]}</span>}
                   {dirty && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700">{r.id ? 'edited' : 'new'}</span>}
@@ -405,6 +482,7 @@ export default function TestQuestionsEditor({ assessmentId, questions, optionsBy
             className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
           >{saving ? 'Saving…' : 'Save all changes'}</button>
         </div>
+      </div>
       </div>
       {showImport && <ImportFromQuizModal existingTexts={live.map((r) => r.text)} onAdd={addImportedQuestions} onClose={() => setShowImport(false)} />}
       {showAi && <AiQuizMakerModal sourceText={aiSourceText} onAdd={addAiQuestions} onClose={() => setShowAi(false)} />}

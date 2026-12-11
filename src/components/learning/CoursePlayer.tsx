@@ -71,6 +71,17 @@ function EmptyState({ text }: { text: string }) {
   );
 }
 
+/** The course's final test: the quiz lesson the course editor puts at the very end (display order 1000+). It is shown as its own
+ *  card after the chapters, comes last in the lesson order, and never acts as a chapter's test. */
+const FINAL_TEST_ORDER = 1000;
+function isFinalTestLesson(l: CoursePlayerLesson): boolean {
+  return l.lessonType === 'quiz' && l.displayOrder >= FINAL_TEST_ORDER;
+}
+/** A chapter's own lessons, without the final test. */
+function chapterLessons(mod: CoursePlayerModule): CoursePlayerLesson[] {
+  return mod.lessons.filter((l) => !isFinalTestLesson(l));
+}
+
 function OrderPill({ order }: { order: number }) {
   return (
     <span className="flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-[11px] font-bold text-white">
@@ -396,8 +407,14 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
 
   // flat ordered lesson list
   const allLessons: CoursePlayerLesson[] = data
-    ? data.course.modules.flatMap((m) => m.lessons)
+    ? [...data.course.modules.flatMap((m) => chapterLessons(m)), ...data.course.modules.flatMap((m) => m.lessons.filter(isFinalTestLesson))]
     : [];
+  // the final test and the chapter it is stored in (shown as its own card after the chapters)
+  const finalTest = data
+    ? data.course.modules.flatMap((m) => m.lessons.filter(isFinalTestLesson).map((lesson) => ({ mod: m, lesson })))[0] ?? null
+    : null;
+  // chapters to show as cards: one that only holds the final test is not a chapter
+  const chapterModules = data ? data.course.modules.filter((m) => chapterLessons(m).length > 0 || m.lessons.length === 0) : [];
 
   const currentIndex   = activeLesson ? allLessons.findIndex((l) => l.id === activeLesson.id) : -1;
   const hasPrev         = currentIndex > 0;
@@ -466,7 +483,9 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
   }, [data]);
 
   function moduleCompleted(mod: CoursePlayerModule): boolean {
-    return mod.lessons.length > 0 && mod.lessons.every((l) => l.completed);
+    const own = chapterLessons(mod);
+    if (own.length === 0) return mod.lessons.length > 0; // holds only the final test: nothing of its own to finish
+    return own.every((l) => l.completed);
   }
 
   useEffect(() => {
@@ -516,7 +535,7 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
   // A module's test is "passed" if it has no quiz lesson at all (nothing to
   // gate on), or its quiz lesson's assessment has been passed at least once.
   function moduleQuizLesson(mod: CoursePlayerModule): CoursePlayerLesson | null {
-    return mod.lessons.find((l) => l.lessonType === 'quiz' && l.assessmentId) ?? null;
+    return mod.lessons.find((l) => l.lessonType === 'quiz' && l.assessmentId && !isFinalTestLesson(l)) ?? null;
   }
 
   // Is passing this module's test needed before moving on? Either the whole course says so, or this one test is
@@ -543,7 +562,8 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
     }
 
     {
-      const lessonModuleIdx = data.course.modules.findIndex((m) => m.lessons.some((l) => l.id === lesson.id));
+      // the final test comes after every chapter, whichever chapter it happens to be stored in
+      const lessonModuleIdx = isFinalTestLesson(lesson) ? data.course.modules.length : data.course.modules.findIndex((m) => m.lessons.some((l) => l.id === lesson.id));
       for (let i = 0; i < lessonModuleIdx; i++) {
         if (moduleTestRequired(data.course.modules[i]) && !moduleTestPassed(data.course.modules[i])) return true;
       }
@@ -582,7 +602,8 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
   // Opening a module: with only one lesson inside, a screen holding a single card is just an extra tap - go straight to the
   // lesson. (A locked lesson still shows on the lessons screen, so the employee sees why it cannot be opened.)
   function openModule(mod: CoursePlayerModule) {
-    const only = mod.lessons.length === 1 ? mod.lessons[0] : null;
+    const own = chapterLessons(mod);
+    const only = own.length === 1 ? own[0] : null;
     if (only && !isLessonLocked(only)) { selectLesson(mod, only); return; }
     setSelectedModule(mod);
     setLessonsPage(0);
@@ -820,28 +841,30 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
             {/* ── Level 1: Modules grid, scoped to this course only ── */}
             {view === 'modules' && (
               <>
-                {course.fullDescription && (
+                {/* the course editor's description box saves the short description; the long one is from the older course form */}
+                {(course.fullDescription || course.shortDescription) && (
                   <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-5">
                     <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-500">About this course</h3>
-                    <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">{course.fullDescription}</p>
+                    <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">{course.fullDescription || course.shortDescription}</p>
                   </div>
                 )}
                 <h2 className="mb-4 text-lg font-bold text-slate-800">Modules</h2>
-                {course.modules.length === 0 ? (
+                {chapterModules.length === 0 ? (
                   <EmptyState text="No modules available for this course yet." />
                 ) : (
                   <>
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                    {course.modules.slice(modulesPage * cardsPerPage, (modulesPage + 1) * cardsPerPage).map((mod) => {
+                    {chapterModules.slice(modulesPage * cardsPerPage, (modulesPage + 1) * cardsPerPage).map((mod) => {
                       const isModuleComplete = moduleCompleted(mod);
                       const locked = isModuleLocked(mod);
                       // the time on the card is what the lessons inside add up to (the module's own figure was often left at 1)
-                      const minutes = mod.lessons.reduce((sum, l) => sum + (l.durationMinutes || 0), 0) || mod.estimatedMinutes;
+                      const own = chapterLessons(mod);
+                      const minutes = own.reduce((sum, l) => sum + (l.durationMinutes || 0), 0) || mod.estimatedMinutes;
                       return (
                         <ThumbnailCard
                           key={mod.id}
                           title={mod.moduleName}
-                          subtitle={`${mod.lessons.length} lesson${mod.lessons.length === 1 ? '' : 's'} · ${minutes} min`}
+                          subtitle={`${own.length} lesson${own.length === 1 ? '' : 's'} · ${minutes} min`}
                           thumbnailUrl={mod.thumbnail}
                           cornerTag={<OrderPill order={mod.moduleOrder} />}
                           badge={locked ? <LockedPill /> : isModuleComplete ? <CompletedPill /> : undefined}
@@ -853,11 +876,39 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
                   </div>
                   <CardPagination
                     page={modulesPage}
-                    totalPages={Math.max(1, Math.ceil(course.modules.length / cardsPerPage))}
+                    totalPages={Math.max(1, Math.ceil(chapterModules.length / cardsPerPage))}
                     onChange={setModulesPage}
                   />
                   </>
                 )}
+
+                {/* ── The course's final test: its own card after the chapters ── */}
+                {finalTest && (() => {
+                  const locked = isLessonLocked(finalTest.lesson);
+                  const passed = finalTest.lesson.completed || (!!finalTest.lesson.assessmentId && passedAssessmentIds.has(finalTest.lesson.assessmentId));
+                  return (
+                    <div className="mt-10">
+                      <div className="mb-4 flex items-center gap-3">
+                        <span className="h-6 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />
+                        <h2 className="text-lg font-bold text-slate-800">Final test</h2>
+                        <span className="h-px flex-1 bg-gradient-to-r from-slate-200 to-transparent" aria-hidden="true" />
+                      </div>
+                      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                        <ThumbnailCard
+                          title={finalTest.lesson.lessonTitle}
+                          subtitle={`Final test · ${finalTest.lesson.durationMinutes} min`}
+                          thumbnailUrl={finalTest.lesson.thumbnail || null}
+                          cornerTag={<span className="rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-bold text-slate-900">🏆 Final test</span>}
+                          badge={locked ? <LockedPill /> : passed ? <CompletedPill /> : undefined}
+                          disabled={locked}
+                          onClick={() => selectLesson(finalTest.mod, finalTest.lesson)}
+                        >
+                          <span className="text-xs text-slate-500">{locked ? 'Unlocks when the chapters before it are done.' : passed ? 'Passed' : 'Finish the chapters, then take this test.'}</span>
+                        </ThumbnailCard>
+                      </div>
+                    </div>
+                  );
+                })()}
               </>
             )}
 
@@ -879,12 +930,12 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
                 )}
 
                 <div className="mt-4">
-                  {selectedModule.lessons.length === 0 ? (
+                  {chapterLessons(selectedModule).length === 0 ? (
                     <EmptyState text="No lessons in this module yet." />
                   ) : (
                     <>
                     <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                      {selectedModule.lessons.slice(lessonsPage * cardsPerPage, (lessonsPage + 1) * cardsPerPage).map((lesson) => {
+                      {chapterLessons(selectedModule).slice(lessonsPage * cardsPerPage, (lessonsPage + 1) * cardsPerPage).map((lesson) => {
                         const locked = isLessonLocked(lesson);
                         return (
                           <ThumbnailCard
@@ -902,7 +953,7 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
                     </div>
                     <CardPagination
                       page={lessonsPage}
-                      totalPages={Math.max(1, Math.ceil(selectedModule.lessons.length / cardsPerPage))}
+                      totalPages={Math.max(1, Math.ceil(chapterLessons(selectedModule).length / cardsPerPage))}
                       onChange={setLessonsPage}
                     />
                     </>

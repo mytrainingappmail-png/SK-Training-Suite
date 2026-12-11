@@ -1,0 +1,5 @@
+# Cache rules for the files Cloudflare serves (read by wrangler at deploy).
+# Everything under /assets/ has a version hash in its name (index-K73hYbpH.js), so a browser may keep it for a year:
+# a new deploy gives new names. index.html and sw.js are NOT listed here, so they are always checked for a new version.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

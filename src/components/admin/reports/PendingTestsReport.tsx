@@ -9,6 +9,7 @@ import { buildPendingRows } from '../../../services/pendingTests/pendingTestsSer
 import type { PendingRow, PendingStatus } from '../../../services/pendingTests/pendingTestsService';
 import { sendTestReminders } from '../../../services/notification/notificationService';
 import { getCurrentUser } from '../../../services/auth/session';
+import { TEST_REMINDER_WORDING_PREF, loadPreference, readCachedPreference, savePreference } from '../../../services/userPreference/userPreferenceService';
 import { csvEscape, downloadCsvFile } from '../../../services/quiz/quizCsvService';
 
 type Filter = 'all' | PendingStatus | 'overdue';
@@ -20,17 +21,12 @@ const STATUS_META: Record<PendingStatus, { label: string; cls: string }> = {
   no_attempts_left: { label: 'Failed - no attempts left', cls: 'bg-rose-50 text-rose-700 ring-rose-200' },
 };
 
-// The reminder wording is the admin's: what was last used is remembered in this browser, and this first suggestion is
-// only a starting point that can be changed before sending.
-const REMINDER_KEY = 'pendingTestReminder.v1';
+// The reminder wording is the admin's: what was last used is saved for this person on the server (so it shows on any
+// device), and this first suggestion is only a starting point that can be changed before sending.
 const SUGGESTED = { title: 'Test pending', message: 'Your test "{test}" is still pending. Please open it and complete it as soon as you can.' };
 
 function loadReminder(): { title: string; message: string } {
-  try {
-    const raw = localStorage.getItem(REMINDER_KEY);
-    if (raw) { const p = JSON.parse(raw); if (typeof p.title === 'string' && typeof p.message === 'string') return p; }
-  } catch { /* use the suggestion */ }
-  return SUGGESTED;
+  return readCachedPreference(TEST_REMINDER_WORDING_PREF) ?? SUGGESTED;
 }
 
 function ago(iso: string | null): string {
@@ -57,6 +53,7 @@ export default function PendingTestsReport() {
   const [grantCount, setGrantCount] = useState('1');
   const [grantBusy, setGrantBusy] = useState(false);
 
+  // Refresh button / after granting attempts
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -64,7 +61,17 @@ export default function PendingTestsReport() {
     catch (e) { setError(e instanceof Error ? e.message : 'Could not load the pending tests.'); }
     finally { setLoading(false); }
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  // First load (loading already starts as true): state is only set once the data or an error comes back
+  useEffect(() => {
+    let alive = true;
+    loadPendingTestsData()
+      .then((data) => { if (alive) setRows(buildPendingRows(data)); })
+      .catch((e: unknown) => { if (alive) setError(e instanceof Error ? e.message : 'Could not load the pending tests.'); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, []);
+  // bring the saved reminder wording from the server into this browser, so the compose box opens with it
+  useEffect(() => { void loadPreference(TEST_REMINDER_WORDING_PREF); }, []);
 
   const counts = useMemo(() => {
     const c = { not_started: 0, in_progress: 0, failed: 0, no_attempts_left: 0, overdue: 0 };
@@ -105,7 +112,7 @@ export default function PendingTestsReport() {
       const byTest = new Map<string, string[]>();
       for (const r of composing) byTest.set(r.testTitle, [...(byTest.get(r.testTitle) ?? []), r.employeeId]);
       const people = await sendTestReminders(user.companyId, user.id, `${user.firstName} ${user.lastName}`.trim(), title, message, [...byTest].map(([testTitle, employeeIds]) => ({ testTitle, employeeIds })));
-      try { localStorage.setItem(REMINDER_KEY, JSON.stringify({ title, message })); } catch { /* not saved, fine */ }
+      void savePreference(TEST_REMINDER_WORDING_PREF, { title, message });
       setComposing(null);
       setPicked(new Set());
       setNotice(`Reminder sent to ${people} ${people === 1 ? 'person' : 'people'}. They will see it in their notification bell.`);

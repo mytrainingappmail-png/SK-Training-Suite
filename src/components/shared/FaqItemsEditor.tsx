@@ -4,17 +4,23 @@
 
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import CollapseHeader from './CollapseHeader';
 import { csvToFaqItems, downloadTextFile, faqItemsToCsv, sampleFaqCsv } from './faqCsv';
 
 interface FaqItem { question: string; answer: string }
 
 const INPUT = 'w-full rounded-lg bg-slate-50 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400/40';
 
-export default function FaqItemsEditor({ items, onChange, footer, bulk = false, csvName = 'faq' }: {
+export default function FaqItemsEditor({ items, onChange, footer, bulk = false, csvName = 'faq', collapsible = false, defaultOpen = false }: {
   items: FaqItem[]; onChange: (next: FaqItem[]) => void; footer?: ReactNode;
   /** Show Download Sample CSV / Bulk Upload CSV / Export CSV above the questions. */
   bulk?: boolean; csvName?: string;
+  /** Keep the questions closed behind an Open bar (the list stays loaded, so nothing typed is lost when it is closed). */
+  collapsible?: boolean;
+  /** With collapsible: start open. */
+  defaultOpen?: boolean;
 }) {
+  const [open, setOpen] = useState(!collapsible || defaultOpen);
   const fileRef = useRef<HTMLInputElement>(null);
   const [csvNote, setCsvNote] = useState('');
   async function importCsv(file: File) {
@@ -31,6 +37,14 @@ export default function FaqItemsEditor({ items, onChange, footer, bulk = false, 
 
   return (
     <div>
+      {collapsible && (
+        <CollapseHeader
+          icon="❓" title="FAQ questions"
+          detail={`${items.length} question${items.length === 1 ? '' : 's'}`}
+          open={open} onToggle={() => setOpen((o) => !o)}
+        />
+      )}
+      <div className={open ? '' : 'hidden'}>
       {bulk && (
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
           <button type="button" onClick={() => downloadTextFile(sampleFaqCsv(), `${csvName}-sample.csv`)} className="text-xs font-semibold text-slate-500 hover:underline">Download Sample CSV</button>
@@ -67,6 +81,9 @@ export default function FaqItemsEditor({ items, onChange, footer, bulk = false, 
         </button>
         <div className="flex items-center gap-2">{footer}</div>
       </div>
+      </div>
+      {/* closed: the save buttons stay reachable */}
+      {!open && footer && <div className="mt-3 flex flex-wrap items-center justify-end gap-2">{footer}</div>}
     </div>
   );
 }

@@ -138,8 +138,7 @@ export default function LessonExtras({ lesson, liveContent, guard, refresh, star
 
       {faqOn && (
         <div className="mt-4 space-y-3">
-          <p className="text-xs font-semibold text-slate-600">FAQ questions ({faq.length})</p>
-          <FaqItemsEditor items={faq} onChange={setFaq} bulk csvName="faq" footer={<button type="button" onClick={() => void saveFaq()} disabled={busy} className={`${BTN} bg-emerald-600 text-white hover:bg-emerald-500`}>{busy ? 'Saving…' : 'Save FAQ'}</button>} />
+          <FaqItemsEditor collapsible defaultOpen={startOn === 'faq' || faq.length === 0} items={faq} onChange={setFaq} bulk csvName="faq" footer={<button type="button" onClick={() => void saveFaq()} disabled={busy} className={`${BTN} bg-emerald-600 text-white hover:bg-emerald-500`}>{busy ? 'Saving…' : 'Save FAQ'}</button>} />
         </div>
       )}
 
@@ -178,8 +177,8 @@ export default function LessonExtras({ lesson, liveContent, guard, refresh, star
 
           {assessmentId ? (
             <div>
-              <p className="mb-2 text-xs font-semibold text-slate-500">Questions ({questions.length})</p>
               <TestQuestionsEditor
+                collapsible defaultOpen={startOn === 'test'}
                 assessmentId={assessmentId}
                 questions={questions}
                 optionsByQuestion={options}

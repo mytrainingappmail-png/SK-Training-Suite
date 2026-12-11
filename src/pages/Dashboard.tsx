@@ -18,7 +18,7 @@
 // bar/area) are hand-built with pure SVG/CSS — no chart library, no new
 // dependency. No repository, service, or database changes.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ROUTES } from '../constants/routes';
 
@@ -36,6 +36,7 @@ import { loadCertificates } from '../services/certificate/certificateService';
 import { loadLessons } from '../services/lessonBuilder/lessonBuilderService';
 import { loadResources } from '../services/resource/resourceService';
 import { getCurrentUser } from '../services/auth/session';
+import { DASHBOARD_QUICK_ACTIONS_PREF, loadPreference, readCachedPreference, savePreference } from '../services/userPreference/userPreferenceService';
 
 import type { Company } from '../types/company';
 import type { Branch } from '../types/branch';
@@ -140,17 +141,17 @@ function DonutChart({ segments, size = 140 }: { segments: { label: string; value
   if (total <= 0) return <NoData />;
   const radius = size / 2 - 10;
   const circumference = 2 * Math.PI * radius;
-  let cumulative = 0;
+  // where each slice starts (as a fraction of the circle), worked out up front instead of a running total during render
+  const starts = segments.map((_, i) => segments.slice(0, i).reduce((s, x) => s + x.value, 0) / total);
   return (
     <div className="flex items-center gap-5">
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
         <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#f1f5f9" strokeWidth={16} />
-        {segments.map((seg) => {
+        {segments.map((seg, i) => {
           const fraction = seg.value / total;
           const dash = fraction * circumference;
           const dashArray = `${dash} ${circumference - dash}`;
-          const dashOffset = -cumulative * circumference;
-          cumulative += fraction;
+          const dashOffset = -starts[i] * circumference;
           return (
             <circle
               key={seg.label} cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={seg.color} strokeWidth={16}
@@ -366,17 +367,6 @@ const QUICK_ACTION_CATALOG: { key: string; label: string; tab: string }[] = [
   { key: 'geofence',      label: 'Attendance Geofencing',tab: 'geofence' },
 ];
 
-const CUSTOM_QUICK_ACTIONS_KEY = 'dashboardCustomQuickActions';
-
-function loadCustomQuickActionKeys(): string[] {
-  try {
-    const raw = localStorage.getItem(CUSTOM_QUICK_ACTIONS_KEY);
-    return raw ? (JSON.parse(raw) as string[]) : [];
-  } catch {
-    return [];
-  }
-}
-
 function Dashboard({
   onSearchResultSelect, onCreateCourse, onCreateAssessment, onAssignCourse, onIssueCertificate,
   onInviteEmployee, onOpenNotifications, onOpenProfile,
@@ -384,22 +374,36 @@ function Dashboard({
   const user = getCurrentUser();
   const navigate = useNavigate();
 
-  const [customActionKeys, setCustomActionKeys] = useState<string[]>(loadCustomQuickActionKeys);
+  // Custom Quick Actions are saved on the server per person, so they show on every device (this browser keeps a copy
+  // so they appear instantly).
+  const [customActionKeys, setCustomActionKeys] = useState<string[]>(() => readCachedPreference(DASHBOARD_QUICK_ACTIONS_PREF) ?? []);
   const [showAddPicker, setShowAddPicker] = useState(false);
+  const quickActionsChanged = useRef(false);
 
   useEffect(() => {
-    localStorage.setItem(CUSTOM_QUICK_ACTIONS_KEY, JSON.stringify(customActionKeys));
-  }, [customActionKeys]);
+    let alive = true;
+    void loadPreference(DASHBOARD_QUICK_ACTIONS_PREF).then((keys) => {
+      // a change made while this was loading wins over the older server copy
+      if (alive && keys !== null && !quickActionsChanged.current) setCustomActionKeys(keys);
+    });
+    return () => { alive = false; };
+  }, []);
+
+  function updateCustomActions(next: string[]) {
+    quickActionsChanged.current = true;
+    setCustomActionKeys(next);
+    void savePreference(DASHBOARD_QUICK_ACTIONS_PREF, next);
+  }
 
   const availableToAdd = QUICK_ACTION_CATALOG.filter((a) => !customActionKeys.includes(a.key));
 
   function addCustomAction(key: string) {
-    setCustomActionKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    if (!customActionKeys.includes(key)) updateCustomActions([...customActionKeys, key]);
     setShowAddPicker(false);
   }
 
   function removeCustomAction(key: string) {
-    setCustomActionKeys((prev) => prev.filter((k) => k !== key));
+    updateCustomActions(customActionKeys.filter((k) => k !== key));
   }
 
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -431,9 +435,15 @@ function Dashboard({
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
 
+  // Retry button: show the spinner again, then load.
   function fetchAll() {
     setLoading(true);
     setError('');
+    loadAll();
+  }
+
+  // Loads everything; state is only set once the data (or an error) comes back.
+  function loadAll() {
     Promise.all([
       loadCompanies(), branchService.getAll(), departmentService.getAll(), employeeService.getAll(),
       Promise.resolve([]), loadCourses(), loadLearningPaths(),
@@ -464,11 +474,10 @@ function Dashboard({
   }
 
   useEffect(() => {
-    fetchAll();
+    loadAll(); // loading starts as true, so no spinner reset is needed here
     const clock = setInterval(() => setNow(new Date()), 60000);
     return () => clearInterval(clock);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, []); // load once on mount
 
   // ── Date range resolution ────────────────────────────────────────────────────
 
@@ -491,11 +500,11 @@ function Dashboard({
     };
   }, [dateRange, customFrom, customTo, now]);
 
-  function withinRange(dateStr: string | null | undefined): boolean {
+  const withinRange = useCallback((dateStr: string | null | undefined): boolean => {
     if (!dateStr) return false;
     const t = new Date(dateStr).getTime();
     return t >= dateBounds.from.getTime() && t <= dateBounds.to.getTime();
-  }
+  }, [dateBounds]);
 
   // ── Scope: employees matching Company/Branch/Department/Trainer filters ────
 
@@ -520,11 +529,10 @@ function Dashboard({
       if (!withinRange(e.assigned_at)) return false;
       return true;
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enrollments, scopedEmployeeIds, courseFilter, dateBounds]);
+  }, [enrollments, scopedEmployeeIds, courseFilter, withinRange]);
 
-  const scopedResults = useMemo(() => results.filter((r) => scopedEmployeeIds.has(r.employee_id) && withinRange(r.evaluated_at)), [results, scopedEmployeeIds, dateBounds]);
-  const scopedCertificates = useMemo(() => certificates.filter((c) => scopedEmployeeIds.has(c.employee_id) && withinRange(c.issue_date)), [certificates, scopedEmployeeIds, dateBounds]);
+  const scopedResults = useMemo(() => results.filter((r) => scopedEmployeeIds.has(r.employee_id) && withinRange(r.evaluated_at)), [results, scopedEmployeeIds, withinRange]);
+  const scopedCertificates = useMemo(() => certificates.filter((c) => scopedEmployeeIds.has(c.employee_id) && withinRange(c.issue_date)), [certificates, scopedEmployeeIds, withinRange]);
 
   const courseById = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
   const employeeById = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);

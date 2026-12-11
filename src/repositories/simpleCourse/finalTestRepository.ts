@@ -11,6 +11,8 @@ export interface TestQuestion { id?: string; text: string; options: TestOption[]
 export interface FinalTest {
   assessmentId: string;
   lessonId: string;
+  /** Picture on the employee's "Final test" card (the test lesson's own thumbnail). */
+  thumbnail: string;
   title: string;
   passPct: number;
   certificate: boolean;
@@ -19,6 +21,8 @@ export interface FinalTest {
   shuffleQuestions: boolean;
   shuffleOptions: boolean;
   showCorrect: boolean;
+  /** Listed in Reports → Pending tests until each enrolled employee passes. */
+  mustPass: boolean;
   /** How many times anyone has started this test. */
   attempts: number;
   questions: TestQuestion[];
@@ -45,14 +49,16 @@ export async function getFinalTest(courseId: string): Promise<FinalTest | null> 
   const moduleIds = (modules ?? []).map((m) => m.id);
   if (moduleIds.length === 0) return null;
 
-  const { data: lessons, error: lError } = await supabase.from("lessons").select("id").in("module_id", moduleIds).eq("lesson_type", "quiz").limit(1);
+  const { data: lessons, error: lError } = await supabase.from("lessons").select("id, thumbnail").in("module_id", moduleIds).eq("lesson_type", "quiz")
+    // only the course's own final test (it is created at display_order 1000) - not a practice test copied into a chapter
+    .gte("display_order", 1000).order("display_order", { ascending: false }).limit(1);
   if (lError) fail("getFinalTest (lesson)", lError);
   const lesson = lessons?.[0];
   if (!lesson) return null;
 
   const { data: assessment, error: aError } = await supabase
     .from("assessments")
-    .select("id, assessment_title, passing_percentage, certificate_enabled, duration_minutes, maximum_attempts, shuffle_questions, shuffle_options, show_correct_answers")
+    .select("id, assessment_title, passing_percentage, certificate_enabled, duration_minutes, maximum_attempts, shuffle_questions, shuffle_options, show_correct_answers, must_pass")
     .eq("lesson_id", lesson.id)
     .maybeSingle();
   if (aError) fail("getFinalTest (test)", aError);
@@ -80,6 +86,7 @@ export async function getFinalTest(courseId: string): Promise<FinalTest | null> 
   return {
     assessmentId: assessment.id,
     lessonId: lesson.id,
+    thumbnail: (lesson as { thumbnail?: string | null }).thumbnail ?? "",
     title: assessment.assessment_title,
     passPct: assessment.passing_percentage ?? 50,
     certificate: !!assessment.certificate_enabled,
@@ -88,6 +95,7 @@ export async function getFinalTest(courseId: string): Promise<FinalTest | null> 
     shuffleQuestions: !!assessment.shuffle_questions,
     shuffleOptions: !!assessment.shuffle_options,
     showCorrect: assessment.show_correct_answers !== false,
+    mustPass: !!assessment.must_pass,
     attempts: count ?? 0,
     questions: (questions ?? []).map((q) => ({
       id: q.id,
@@ -242,7 +250,9 @@ export async function deleteFinalTest(test: FinalTest): Promise<void> {
 }
 
 /** Creates the test (and its lesson at the end of the course) with NO questions yet - the questions are added next, with the full test editor. */
-export interface FinalTestSettings { title: string; passPct: number; certificate: boolean; durationMinutes: number; maxAttempts: number; shuffleQuestions: boolean; shuffleOptions: boolean; showCorrect: boolean }
+export interface FinalTestSettings { title: string; passPct: number; certificate: boolean; durationMinutes: number; maxAttempts: number; shuffleQuestions: boolean; shuffleOptions: boolean; showCorrect: boolean;
+  /** Show in Reports → Pending tests until they pass. Left out = unchanged (off for a new test). */
+  mustPass?: boolean }
 
 function checkSettings(input: FinalTestSettings) {
   if (!input.title.trim()) throw new Error("Give the test a name.");
@@ -275,6 +285,7 @@ export async function createFinalTest(companyId: string, courseId: string, input
     assessment_type: "quiz", passing_percentage: input.passPct, maximum_attempts: input.maxAttempts, duration_minutes: input.durationMinutes,
     shuffle_questions: input.shuffleQuestions, shuffle_options: input.shuffleOptions,
     show_result_immediately: true, show_correct_answers: input.showCorrect, auto_submit: true, certificate_enabled: input.certificate, active: true,
+    must_pass: input.mustPass ?? false,
   });
   if (error) {
     await supabase.from("lessons").delete().eq("id", lessonId);
@@ -283,6 +294,12 @@ export async function createFinalTest(companyId: string, courseId: string, input
   const saved = await getFinalTest(courseId);
   if (!saved) throw new Error("The test was created but could not be reopened. Please refresh.");
   return saved;
+}
+
+/** Picture on the employee's Final test card ('' removes it). */
+export async function setFinalTestThumbnail(lessonId: string, url: string): Promise<void> {
+  const { error } = await supabase.from("lessons").update({ thumbnail: url }).eq("id", lessonId);
+  if (error) fail("setFinalTestThumbnail", error);
 }
 
 /** Name, pass mark and certificate of an existing final test (its questions are saved by the test editor). */
@@ -294,6 +311,7 @@ export async function updateFinalTestSettings(test: FinalTest, input: FinalTestS
       assessment_title: input.title.trim(), passing_percentage: input.passPct, certificate_enabled: input.certificate,
       duration_minutes: input.durationMinutes, maximum_attempts: input.maxAttempts,
       shuffle_questions: input.shuffleQuestions, shuffle_options: input.shuffleOptions, show_correct_answers: input.showCorrect,
+      ...(input.mustPass === undefined ? {} : { must_pass: input.mustPass }),
     })
     .eq("id", test.assessmentId);
   if (error) fail("updateFinalTestSettings", error);

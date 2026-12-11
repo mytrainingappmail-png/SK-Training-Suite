@@ -8,16 +8,18 @@
 // "what training exists here" at a glance), with a nudge toward the
 // one real place training is actually launched from.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { loadMyCourses }       from '../../services/myCourses/myCourseService';
 import { getCurrentUser }      from '../../services/auth/session';
 import { loadVisibleCoursesForEmployee } from '../../services/courseVisibility/courseVisibilityService';
 import { loadCompany } from '../../services/company/companyService';
+import { loadCategories, sortCategoriesByOrder } from '../../services/category/categoryService';
 import SectionHeroBanner from './SectionHeroBanner';
 import ThumbnailCard from '../shared/ThumbnailCard';
 import CardPagination from '../shared/CardPagination';
 import type { MyCourse } from '../../types/myCourse';
 import type { Course, CourseLevel } from '../../types/course';
+import type { Category } from '../../types/category';
 
 const DEFAULT_CARDS_PER_PAGE = 12;
 
@@ -44,6 +46,22 @@ function AssignedBadge({ pct }: { pct: number }) {
   );
 }
 
+/** A category section heading with a divider line, e.g.  REAL ESTATE KNOWLEDGE · 5 courses ──────── */
+function SectionHeading({ name, count }: { name: string; count: number }) {
+  return (
+    <div className="flex items-center gap-3 pt-2">
+      <span className="h-6 w-1.5 flex-shrink-0 rounded-full bg-indigo-500" aria-hidden="true" />
+      <h3 className="text-sm font-bold uppercase tracking-wider text-slate-800">{name}</h3>
+      <span className="flex-shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-500">
+        {count} {count === 1 ? 'course' : 'courses'}
+      </span>
+      <span className="h-px flex-1 bg-gradient-to-r from-slate-200 to-transparent" aria-hidden="true" />
+    </div>
+  );
+}
+
+const OTHER_SECTION = '__other__';
+
 function Skeleton() {
   return (
     <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -67,6 +85,16 @@ function MyCourses({ preview }: { preview?: MyCoursesPreview } = {}) {
   const [cardsPerPage, setCardsPerPage] = useState(DEFAULT_CARDS_PER_PAGE);
   const [page, setPage] = useState(0);
   const [toast, setToast] = useState('');
+  // Categories decide the sections. If they cannot be loaded the page simply shows one list, as before.
+  const [categories, setCategories] = useState<Category[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    loadCategories()
+      .then((list) => { if (alive) setCategories(list); })
+      .catch(() => { /* no sections - the plain list still works */ });
+    return () => { alive = false; };
+  }, []);
 
   function showToast() {
     setToast('Check your Learning Path for assigned courses, or contact your trainer.');
@@ -129,8 +157,45 @@ function MyCourses({ preview }: { preview?: MyCoursesPreview } = {}) {
     );
   }, [search, courses]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / cardsPerPage));
-  const pagedCourses = filtered.slice(page * cardsPerPage, (page + 1) * cardsPerPage);
+  // Courses sorted section by section (in the admin's category order, then the admin's course order inside each),
+  // so pagination keeps working and each page shows its courses under their section headings.
+  const categoryOrder = useMemo(() => {
+    const m = new Map<string, { index: number; name: string }>();
+    sortCategoriesByOrder(categories).forEach((c, index) => m.set(c.id, { index, name: c.category_name }));
+    return m;
+  }, [categories]);
+
+  const sectionOf = (course: Course) => (categoryOrder.has(course.category_id) ? course.category_id : OTHER_SECTION);
+  const showSections = categoryOrder.size > 0;
+
+  const ordered = useMemo(() => {
+    if (categoryOrder.size === 0) return filtered;
+    const rank = (c: Course) => categoryOrder.get(c.category_id)?.index ?? Number.MAX_SAFE_INTEGER;
+    return [...filtered].sort(
+      (a, b) => rank(a) - rank(b) || (a.display_order ?? 0) - (b.display_order ?? 0) || a.course_name.localeCompare(b.course_name)
+    );
+  }, [filtered, categoryOrder]);
+
+  const sectionCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of ordered) {
+      const key = categoryOrder.has(c.category_id) ? c.category_id : OTHER_SECTION;
+      m.set(key, (m.get(key) ?? 0) + 1);
+    }
+    return m;
+  }, [ordered, categoryOrder]);
+
+  const totalPages = Math.max(1, Math.ceil(ordered.length / cardsPerPage));
+  const pagedCourses = ordered.slice(page * cardsPerPage, (page + 1) * cardsPerPage);
+
+  // This page's courses split into consecutive sections.
+  const pageSections: { key: string; name: string; courses: Course[] }[] = [];
+  for (const course of pagedCourses) {
+    const key = showSections ? sectionOf(course) : OTHER_SECTION;
+    const last = pageSections[pageSections.length - 1];
+    if (last && last.key === key) last.courses.push(course);
+    else pageSections.push({ key, name: categoryOrder.get(key)?.name ?? 'Other courses', courses: [course] });
+  }
 
   const myCourseByCourseId = new Map(myCourses.map((m) => [m.courseId, m]));
   const assignedCount = courses.filter((c) => myCourseByCourseId.has(c.id)).length;
@@ -179,8 +244,12 @@ function MyCourses({ preview }: { preview?: MyCoursesPreview } = {}) {
 
       {!loading && !error && filtered.length > 0 && (
         <>
+        <div className="space-y-8">
+        {pageSections.map((section) => (
+        <section key={section.key} className="space-y-4">
+        {showSections && <SectionHeading name={section.name} count={sectionCounts.get(section.key) ?? section.courses.length} />}
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {pagedCourses.map((course) => {
+          {section.courses.map((course) => {
             const mine = myCourseByCourseId.get(course.id);
             return (
               <ThumbnailCard
@@ -201,6 +270,9 @@ function MyCourses({ preview }: { preview?: MyCoursesPreview } = {}) {
               </ThumbnailCard>
             );
           })}
+        </div>
+        </section>
+        ))}
         </div>
         <CardPagination page={page} totalPages={totalPages} onChange={setPage} />
         </>

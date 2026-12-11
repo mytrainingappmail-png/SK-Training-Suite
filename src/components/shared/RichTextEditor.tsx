@@ -29,6 +29,7 @@ import { InlinePicture, INLINE_PICTURE_SIZES, INLINE_PICTURE_LINES, cleanInlineE
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { MathNode } from './mathExtension';
 import FormulaModal from './FormulaModal';
+import RteLinksPanel from './RteLinksPanel';
 import { splitMathFromText, convertMathInHtml } from '../../utils/mathRender';
 import ImageEditModal from './ImageEditModal';
 import ImageAnnotator, { type Annotation } from './ImageAnnotator';
@@ -1064,6 +1065,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         .rte-content ul { list-style: disc; padding-left: 1.5rem; margin: 0.5rem 0; }
         .rte-content ol { list-style: decimal; padding-left: 1.5rem; margin: 0.5rem 0; }
         .rte-content li { margin: 0.15rem 0; }
+        .rte-content.ProseMirror a { color: #1D4ED8; text-decoration: underline; text-decoration-color: #F59E0B; text-underline-offset: 2px; background: #FEF3C7; border-radius: 3px; padding: 0 2px; cursor: text; }
+        .rte-content.ProseMirror a::after { content: ' 🔗'; font-size: 0.75em; }
         .rte-content table { margin: 0.75rem 0; width: 100% !important; min-width: 0 !important; max-width: 100%; table-layout: fixed; }
         .rte-content .column-resize-handle { position: absolute; right: -2px; top: 0; bottom: -2px; width: 4px; background: #6366F1; pointer-events: none; z-index: 5; }
         .rte-content.resize-cursor, .rte-content .resize-cursor { cursor: col-resize; }
@@ -1608,6 +1611,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           {showProtectControl && <ContentWatermark config={watermark!} />}
         </div>
       </div>
+
+      <RteLinksPanel editor={editor} />
 
       <div className="flex items-center justify-between gap-2 rounded-b-xl border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-400">
         <span>

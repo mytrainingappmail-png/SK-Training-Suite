@@ -17,6 +17,8 @@ import { loadTemplates } from '../../services/certificateTemplate/certificateTem
 import FinalTestCard from './FinalTestCard';
 import CoursePlayerPreview from './CoursePlayerPreview';
 import LessonExtras from './LessonExtras';
+import ChapterBoxControl from './ChapterBoxControl';
+import { chapterBoxStyle, useChapterBox } from './chapterBox';
 import SectionPartsEditor from '../../components/shared/SectionPartsEditor';
 import { addPart, cleanParts, partsText, readParts, readingHtmls } from '../../types/sectionParts';
 import { autoMinutes, wordsPerMinute } from '../../utils/readingTime';
@@ -223,6 +225,10 @@ function CourseEditor({ courseId, companyId, canEdit: roleCanEdit, canDelete: ro
   const { isLocked } = useLockedRoots();
   const locked = isLocked('course', courseId);
   const canEdit = roleCanEdit && !locked;
+  // dark box around each chapter (platform owner sets its border)
+  const chapterBox = useChapterBox();
+  // only one lesson open for editing in the whole course at a time
+  const [openLessonId, setOpenLessonId] = useState<string | null>(null);
   const canDelete = roleCanDelete && !locked;
   const canHide = roleCanEdit;
   const [name, setName] = useState('');
@@ -491,9 +497,11 @@ function CourseEditor({ courseId, companyId, canEdit: roleCanEdit, canDelete: ro
         )}
       </div>
 
-      {/* Chapters */}
-      <div className="space-y-4">
+      {/* Chapters - each in a dark box; border thickness and colour are set by the platform owner */}
+      <div className="space-y-5">
+        {chapterBox.owner && <ChapterBoxControl key={`${chapterBox.box.width}-${chapterBox.box.color}`} box={chapterBox.box} onSave={chapterBox.save} />}
         {outline.map((m, mi) => (
+          <div key={m.id} className="rounded-3xl bg-slate-900 p-2 shadow-lg" style={chapterBoxStyle(chapterBox.box)}>
           <ChapterCard
             key={m.id} module={m} index={mi} total={outline.length} canEdit={canEdit} canHide={canHide}
             onMove={(dir) => void moveChapter(mi, dir)}
@@ -506,7 +514,9 @@ function CourseEditor({ courseId, companyId, canEdit: roleCanEdit, canDelete: ro
             }}
             guard={guard} refresh={refreshOutline}
             onPreview={() => setPreviewModuleId(m.id)}
+            openLesson={openLessonId} setOpenLesson={setOpenLessonId}
           />
+          </div>
         ))}
         {canEdit && (
           <button type="button" onClick={() => void guard(async () => { await repo.addModule(courseId, `Chapter ${outline.length + 1}`, outline.length + 1); await refreshOutline(); })}
@@ -553,15 +563,16 @@ function CardPicture({ label, url, onChange, guard }: { label: string; url: stri
   );
 }
 
-function ChapterCard({ module: m, index, total, canEdit, canHide, onMove, onRename, onDelete, onDuplicate, onPreview, guard, refresh }: {
+function ChapterCard({ module: m, index, total, canEdit, canHide, onMove, onRename, onDelete, onDuplicate, onPreview, guard, refresh, openLesson, setOpenLesson }: {
   module: SimpleModule; index: number; total: number; canEdit: boolean; canHide: boolean; onPreview: () => void; onDuplicate: () => Promise<void>;
+  /** The one lesson open for editing in the whole course (opening another closes it, after asking if it has unsaved changes). */
+  openLesson: string | null; setOpenLesson: (id: string | null) => void;
   onMove: (dir: -1 | 1) => void; onRename: (name: string) => Promise<void>; onDelete: () => Promise<void>;
   guard: (fn: () => Promise<void>, ok?: string) => Promise<void>; refresh: () => Promise<void>;
 }) {
   const [title, setTitle] = useState(m.module_name);
   const [desc, setDesc] = useState(m.description ?? '');
   useEffect(() => { setDesc(m.description ?? ''); }, [m.description]);
-  const [openLesson, setOpenLesson] = useState<string | null>(null);
   const [startWith, setStartWith] = useState<{ lessonId: string; kind: 'faq' | 'test' | 'parts' } | null>(null);
   const [copyOpen, setCopyOpen] = useState(false);
   const [syncNote, setSyncNote] = useState('');
@@ -570,6 +581,7 @@ function ChapterCard({ module: m, index, total, canEdit, canHide, onMove, onRena
   useEffect(() => { setTitle(m.module_name); }, [m.module_name]);
 
   async function add(type: SimpleLessonType, title = '', start?: 'faq' | 'test' | 'parts') {
+    if (openLesson && !confirmLeave()) return; // the new lesson opens, so the one open now closes
     await guard(async () => {
       const id = await repo.addLesson(m.id, type, title, m.lessons.length + 1);
       await refresh();
