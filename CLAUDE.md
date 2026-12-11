@@ -3,6 +3,9 @@
 The owner (Inder K. Bhatnagar) is not technical. Talk to him in simple Hinglish, short, step by step.
 **Everything shown on screen (buttons, messages, labels) must be in English.**
 
+## Where this work may be done
+Only in a **local** session of the Claude desktop app (Code tab, folder `C:\Users\Lenovo\sk-training-suite`, running on the owner's own Windows computer). Only there can you start the Docker lab, read the memory folder and click through screens. If your shell is a remote/Linux sandbox (no access to Docker `sk-lab` or `C:\Users\Lenovo\.claude\...`), **stop and tell the owner to continue in the Code tab** - do not code, deploy or "test" from there. (In Dec 2026 such a chat deployed straight to Cloudflare and applied live migrations without a lab test.)
+
 ## Before you start
 1. Run `git status` and `git log -5`. If there are uncommitted changes you did not make, **do not touch them and do not build on top of them silently** - tell the owner what they are first.
 2. Read the memory index (`MEMORY.md` in the Claude memory folder for this project) - it lists what is live and the gotchas.
