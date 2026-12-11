@@ -24,7 +24,8 @@ The owner (Inder K. Bhatnagar) is not technical. Talk to him in simple Hinglish,
   npx tsc -b && npx vitest run && npx vite build
   ```
   If `tsc -b` dies with no text, free RAM (stop Docker/lab) and retry.
-- Test it for real in the local lab (`C:\Users\Lenovo\sk-lab`, see memory "Local Test Lab") and look at it in the browser pane. Do not tell the owner it works if you only read the code.
+- **Use Docker. Always test in the local lab** (a Docker copy of the app + database at `C:\Users\Lenovo\sk-lab`; start Docker Desktop, then `npx supabase start --workdir . -x studio,imgproxy,mailpit,postgres-meta,logflare,vector,supavisor` inside sk-lab, and `preview_start {name:"lab"}`, port 5200; see memory "Local Test Lab"). Click through the changed screens and their neighbours in the browser pane. **Danger: `npm run dev` / `npm run preview` (launch names `dev`, `preview`) read `.env`, which points at the LIVE database - anything you click there changes real company data. Do not use them to test.** Never test on the live site or the live database, and never tell the owner it works if you only read the code or only ran unit tests.
+  Docker uses a lot of RAM: stop the lab (`npx supabase stop --workdir .`) before running `tsc -b` / `vite build`, then start it again.
 
 ## Finishing a session
 - Commit finished, checked work with a clear message (what the owner will notice). Do not leave finished work uncommitted. Do not commit `.claude/launch.json`, `.env`, tokens, `.cloudflare-deploy.env`.
