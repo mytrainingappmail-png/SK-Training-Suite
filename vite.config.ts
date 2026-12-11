@@ -86,9 +86,24 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+          // Downloaded up front by the service worker: only the app shell (page, styles, icons, the main script).
+          // Everything else in /assets/ is cached the first time a screen uses it (below). Before, all ~290 files
+          // (8+ MB, maps, PDF tools...) were downloaded again after every deploy, which on a slow connection kept the
+          // app busy for a minute and then reloaded it.
+          globPatterns: ['index.html', '**/*.{css,svg,png,ico}', 'assets/index-*.js'],
           navigateFallback: '/index.html',
-          runtimeCaching: [],
+          runtimeCaching: [
+            {
+              // file names carry a version hash, so a cached copy is always the right one
+              urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/assets/'),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'app-assets',
+                expiration: { maxEntries: 400, maxAgeSeconds: 60 * 60 * 24 * 30 },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
+          ],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         },
       }),
