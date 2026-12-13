@@ -2,7 +2,7 @@
 // Buttons act on mouse-down and keep the text selection where it is.
 
 import { useState } from 'react';
-import { GLITTERS, GOLD, NO_PAGE, PAGE_BORDERS, PAGE_COLORS, type PageLook } from './textStyling';
+import { GLITTERS, GOLD, GOLD_SHINE, NO_PAGE, PAGE_BORDERS, PAGE_COLORS, type PageLook } from './textStyling';
 
 const RECENT_KEY = 'rte-recent-colours';
 
@@ -24,7 +24,7 @@ function remember(color: string): string[] {
 const keep = (run: () => void) => (e: React.MouseEvent) => { e.preventDefault(); run(); };
 
 function Swatch({ color, title, onPick }: { color: string; title?: string; onPick: () => void }) {
-  return <button type="button" title={title ?? color} aria-label={title ?? color} onMouseDown={keep(onPick)} style={{ backgroundColor: color }} className="h-6 w-6 flex-shrink-0 rounded-full border border-slate-300 transition hover:scale-110" />;
+  return <button type="button" title={title ?? color} aria-label={title ?? color} onMouseDown={keep(onPick)} style={{ backgroundColor: color, backgroundImage: title === 'Gold' ? GOLD_SHINE : undefined }} className="h-6 w-6 flex-shrink-0 rounded-full border border-slate-300 transition hover:scale-110" />;
 }
 
 /** "Your colour": any colour from the computer's picker, plus the last ones used. */

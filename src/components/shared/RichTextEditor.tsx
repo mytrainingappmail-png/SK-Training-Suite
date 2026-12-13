@@ -29,7 +29,7 @@ import { TextSelection } from '@tiptap/pm/state';
 import { ResizableNodeView } from '@tiptap/core';
 import { attachMoveGrip, nudgePicture, stretchableShape } from './imageDrag';
 import { ColorPanel, PagePanel } from './StyleMenus';
-import { CALLOUTS, Callout, GOLD, GlitterHighlight, GlitterText, hasPageLook, joinPage, pageStyle, splitPage, type PageLook } from './textStyling';
+import { CALLOUTS, Callout, GOLD, GOLD_SHINE, GlitterHighlight, GlitterText, hasPageLook, joinPage, pageStyle, splitPage, type PageLook } from './textStyling';
 import { canJoinNextLine, joinNextLine, shapeIntoText, shapeOutOfText, textEndBefore } from './shapeInline';
 import { InlinePicture, INLINE_PICTURE_SIZES, INLINE_PICTURE_LINES, cleanInlineEm, cleanInlineLine } from './inlinePicture';
 import { Fragment, Slice } from '@tiptap/pm/model';
@@ -1215,7 +1215,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           <ToolbarButton onClick={() => { setImproving(false); setPopupPanel((v) => (v === 'highlight' ? null : 'highlight')); }} active={popupPanel === 'highlight'} title="Highlight & glitter highlight">
             <span className="flex h-4 w-4 items-center justify-center rounded bg-yellow-300 text-[10px] font-bold">H</span>
           </ToolbarButton>
-          <button type="button" title="Gold highlight" aria-label="Gold highlight" onMouseDown={(e) => { e.preventDefault(); applyHighlight(GOLD); }} className="h-5 w-5 flex-shrink-0 rounded ring-1 ring-inset ring-slate-300" style={{ backgroundColor: GOLD }} />
+          <button type="button" title="Gold highlight" aria-label="Gold highlight" onMouseDown={(e) => { e.preventDefault(); applyHighlight(GOLD); }} className="h-5 w-5 flex-shrink-0 rounded ring-1 ring-inset ring-slate-300" style={{ backgroundImage: GOLD_SHINE }} />
           <div className="mx-0.5 h-5 w-px bg-slate-200" />
           <ToolbarButton onClick={() => { setPopupPanel(null); editor.chain().focus().unsetAllMarks().run(); }} title="Clear formatting">✕</ToolbarButton>
           {isOwner && (

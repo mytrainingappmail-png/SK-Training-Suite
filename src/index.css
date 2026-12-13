@@ -143,7 +143,7 @@ main [contenteditable="true"] td, main [contenteditable="true"] th, .prose td, .
 /* Glitter lettering and glitter highlight from the writing boxes. Screens only: print, PDF and e-mail keep the solid colour
    saved on the text itself. */
 @media screen {
-  [data-glitter="gold"], [data-glitter-mark="gold"] { --g: linear-gradient(110deg, #8a6508, #c9920b 30%, #f7d55c 45%, #c9920b 60%, #8a6508); --gm: linear-gradient(110deg, #ffd700, #ffec8b 30%, #fffbe0 45%, #ffec8b 60%, #ffd700); }
+  [data-glitter="gold"], [data-glitter-mark="gold"] { --g: linear-gradient(110deg, #8a6508, #c9920b 30%, #f7d55c 45%, #c9920b 60%, #8a6508); --gm: linear-gradient(110deg, #b8892b, #d9b64a 30%, #fbf0bd 45%, #d9b64a 60%, #b8892b); }
   [data-glitter="silver"], [data-glitter-mark="silver"] { --g: linear-gradient(110deg, #475569, #7c8798 30%, #cbd5e1 45%, #7c8798 60%, #475569); --gm: linear-gradient(110deg, #cbd5e1, #e2e8f0 30%, #ffffff 45%, #e2e8f0 60%, #cbd5e1); }
   [data-glitter="rose"], [data-glitter-mark="rose"] { --g: linear-gradient(110deg, #9d174d, #db2777 30%, #f9a8d4 45%, #db2777 60%, #9d174d); --gm: linear-gradient(110deg, #f9a8d4, #fbcfe8 30%, #fff1f7 45%, #fbcfe8 60%, #f9a8d4); }
   [data-glitter="emerald"], [data-glitter-mark="emerald"] { --g: linear-gradient(110deg, #065f46, #059669 30%, #6ee7b7 45%, #059669 60%, #065f46); --gm: linear-gradient(110deg, #6ee7b7, #a7f3d0 30%, #ecfdf5 45%, #a7f3d0 60%, #6ee7b7); }
@@ -172,3 +172,13 @@ ul[data-type="taskList"] > li > label input { width: 18px; height: 18px; accent-
 ul[data-type="taskList"] > li > div { flex: 1 1 auto; min-width: 0; }
 ul[data-type="taskList"] > li > div > p { margin: 0; }
 ul[data-type="taskList"] > li[data-checked="true"] > div { text-decoration: line-through; opacity: 0.65; }
+
+/* Gold highlight: a flat colour reads as yellow or mustard, so on screen it gets a metal shine. The saved text keeps the plain
+   gold for print, PDF and e-mail. The second colour is the earlier "gold", so text highlighted with it turns gold too. */
+@media screen {
+  mark[data-color="#D4AF37" i]:not([data-glitter-mark]), mark[data-color="#FFD700" i]:not([data-glitter-mark]),
+  [style*="background-color: rgb(212, 175, 55)"]:not(td):not(th):not(div), [style*="background-color: rgb(255, 215, 0)"]:not(td):not(th):not(div) {
+    background-image: linear-gradient(135deg, #B8892B 0%, #E2C25A 30%, #F6E6A8 48%, #D4AF37 68%, #A87B20 100%);
+    background-color: #D4AF37 !important;
+  }
+}

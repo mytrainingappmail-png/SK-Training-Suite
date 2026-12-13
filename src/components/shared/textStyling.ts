@@ -5,10 +5,12 @@
 import { Extension, Node, mergeAttributes } from '@tiptap/core';
 import Highlight from '@tiptap/extension-highlight';
 
-export const GOLD = '#FFD700';
+export const GOLD = '#D4AF37'; // metallic gold (not the bright yellow #FFD700 used before)
+/** The metal shine for swatches; saved highlights get the same from index.css. */
+export const GOLD_SHINE = 'linear-gradient(135deg, #B8892B 0%, #E2C25A 30%, #F6E6A8 48%, #D4AF37 68%, #A87B20 100%)';
 
 export const GLITTERS = [
-  { id: 'gold', label: 'Gold', solid: '#A16207', soft: '#FFE27A' },
+  { id: 'gold', label: 'Gold', solid: '#A16207', soft: '#D4AF37' },
   { id: 'silver', label: 'Silver', solid: '#475569', soft: '#E2E8F0' },
   { id: 'rose', label: 'Rose', solid: '#BE185D', soft: '#FBCFE8' },
   { id: 'emerald', label: 'Emerald', solid: '#047857', soft: '#A7F3D0' },
