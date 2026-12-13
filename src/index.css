@@ -177,7 +177,9 @@ ul[data-type="taskList"] > li[data-checked="true"] > div { text-decoration: line
    gold for print, PDF and e-mail. The second colour is the earlier "gold", so text highlighted with it turns gold too. */
 @media screen {
   mark[data-color="#D4AF37" i]:not([data-glitter-mark]), mark[data-color="#FFD700" i]:not([data-glitter-mark]),
-  [style*="background-color: rgb(212, 175, 55)"]:not(td):not(th):not(div), [style*="background-color: rgb(255, 215, 0)"]:not(td):not(th):not(div) {
+  /* the Course Builder writes a highlight as a plain span; only look inside written text, never at buttons */
+  :is(.prose, .rte-content, [contenteditable="true"]) :is(span, font)[style*="background-color: rgb(212, 175, 55)"],
+  :is(.prose, .rte-content, [contenteditable="true"]) :is(span, font)[style*="background-color: rgb(255, 215, 0)"] {
     background-image: linear-gradient(135deg, #B8892B 0%, #E2C25A 30%, #F6E6A8 48%, #D4AF37 68%, #A87B20 100%);
     background-color: #D4AF37 !important;
   }

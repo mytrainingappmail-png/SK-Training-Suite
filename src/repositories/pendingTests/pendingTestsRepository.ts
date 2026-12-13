@@ -21,7 +21,7 @@ export interface PendingAssignment {
   assignment_status: string;
 }
 export interface PendingAssessment { id: string; assessment_title: string; assessment_code: string | null; passing_percentage: number; maximum_attempts: number; must_pass?: boolean }
-export interface PendingEmployee { id: string; employee_code: string; first_name: string; last_name: string | null; branch_id: string | null; active: boolean }
+export interface PendingEmployee { id: string; employee_code: string; first_name: string; last_name: string | null; branch_id: string | null; active: boolean; mobile?: string | null }
 export interface PendingAttempt { employee_id: string; assessment_id: string; status: string; started_at: string; submitted_at: string | null; completed_at: string | null }
 export interface PendingResult { employee_id: string; assessment_id: string; percentage: number; passed: boolean }
 export interface PendingGrant { assessment_id: string; employee_id: string; extra_attempts: number }
@@ -169,7 +169,7 @@ export async function loadPendingTestsData(): Promise<PendingTestsData> {
 
   const employees: PendingEmployee[] = [];
   for (const part of chunks(empList)) {
-    const { data, error } = await supabase.from('employees').select('id, employee_code, first_name, last_name, branch_id, active').in('id', part);
+    const { data, error } = await supabase.from('employees').select('id, employee_code, first_name, last_name, branch_id, active, mobile').in('id', part);
     if (error) throw new Error(`employees: ${error.message}`);
     employees.push(...((data ?? []) as PendingEmployee[]));
   }

@@ -11,6 +11,7 @@ import { sendTestReminders } from '../../../services/notification/notificationSe
 import { getCurrentUser } from '../../../services/auth/session';
 import { TEST_REMINDER_WORDING_PREF, loadPreference, readCachedPreference, savePreference } from '../../../services/userPreference/userPreferenceService';
 import { csvEscape, downloadCsvFile } from '../../../services/quiz/quizCsvService';
+import { readCountryCode, reminderText, saveCountryCode, whatsappLink, whatsappNumber } from '../../../utils/whatsapp';
 
 type Filter = 'all' | PendingStatus | 'overdue';
 
@@ -52,6 +53,7 @@ export default function PendingTestsReport() {
   const [granting, setGranting] = useState<PendingRow | null>(null);
   const [grantCount, setGrantCount] = useState('1');
   const [grantBusy, setGrantBusy] = useState(false);
+  const [countryCode, setCountryCode] = useState(readCountryCode);
 
   // Refresh button / after granting attempts
   const load = useCallback(async () => {
@@ -141,6 +143,14 @@ export default function PendingTestsReport() {
     }
   }
 
+  /** One WhatsApp message for this person, naming every test still pending for them. Null when there is no usable number. */
+  function whatsappFor(row: PendingRow): string | null {
+    const number = whatsappNumber(row.mobile, countryCode);
+    if (!number) return null;
+    const theirs = rows.filter((r) => r.employeeId === row.employeeId).map((r) => r.testTitle);
+    return whatsappLink(number, reminderText(row.name.split(' ')[0], loadReminder().message, theirs));
+  }
+
   function exportCsv() {
     const head = ['Employee', 'Code', 'Branch', 'Test', 'Where', 'Status', 'Attempts used', 'Attempts allowed', 'Best %', 'Pass %', 'Due date', 'Overdue', 'Mandatory', 'Last attempt'];
     const lines = shown.map((r) => [r.name, r.code, r.branch, r.testTitle, r.where, STATUS_META[r.status].label, String(r.attempts), String(r.maxAttempts), r.bestPct === null ? '' : String(Math.round(r.bestPct)), String(r.passPct), r.dueDate ?? '', r.overdue ? 'Yes' : 'No', r.mandatory === null ? '' : r.mandatory ? 'Yes' : 'No', r.lastAttemptAt ?? '']);
@@ -185,6 +195,10 @@ export default function PendingTestsReport() {
           className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-40">
           🔔 Remind {picked.size > 0 ? `${picked.size} selected` : 'selected'}
         </button>
+        <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-500" title="Put in front of 10-digit mobile numbers for WhatsApp">
+          WhatsApp code +
+          <input value={countryCode} inputMode="numeric" maxLength={4} onChange={(e) => { const v = e.target.value.replace(/\D/g, ''); setCountryCode(v); saveCountryCode(v); }} className="w-14 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm font-normal" />
+        </label>
       </div>
 
       {loading ? (
@@ -215,6 +229,12 @@ export default function PendingTestsReport() {
                   <td className="px-4 py-3 text-right whitespace-nowrap">
                     {r.status === 'no_attempts_left' && <button type="button" onClick={() => { setGranting(r); setGrantCount('1'); setError(''); }} className="mr-3 text-xs font-semibold text-emerald-700 hover:underline">+ Attempts</button>}
                     <button type="button" onClick={() => openCompose([r])} className="text-xs font-semibold text-indigo-600 hover:underline">Remind</button>
+                    {(() => {
+                      const link = whatsappFor(r);
+                      return link
+                        ? <a href={link} target="_blank" rel="noreferrer" className="ml-3 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-700">WhatsApp</a>
+                        : <span className="ml-3 text-xs text-slate-400" title="Add this person's mobile number in Employees">No mobile</span>;
+                    })()}
                   </td>
                 </tr>
               ))}

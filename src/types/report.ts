@@ -9,7 +9,8 @@ export type ReportType =
   | "branch"
   | "company"
   | "induction"
-  | "pending_tests";
+  | "pending_tests"
+  | "weekly";
 
 export interface ReportFilters {
   company_id:      string;

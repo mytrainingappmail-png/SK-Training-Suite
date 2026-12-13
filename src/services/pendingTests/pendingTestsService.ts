@@ -19,6 +19,7 @@ export interface PendingRow {
   name: string;
   code: string;
   branch: string;
+  mobile?: string;
   testId: string;
   testTitle: string;
   /** Where the test comes from, e.g. "Assessment" or "Induction · Day 2". */
@@ -85,7 +86,7 @@ export function buildPendingRows(data: PendingTestsData, now: Date = new Date())
     const due = extra.dueDate ? extra.dueDate.slice(0, 10) : null;
     rows.push({
       key: `${source}:${key}`, source, employeeId, name: `${e.first_name} ${e.last_name ?? ''}`.trim(), code: e.employee_code,
-      branch: e.branch_id ? branchName.get(e.branch_id) ?? '' : '', testId, testTitle: t.assessment_title || 'Untitled test', where,
+      branch: e.branch_id ? branchName.get(e.branch_id) ?? '' : '', mobile: e.mobile ?? '', testId, testTitle: t.assessment_title || 'Untitled test', where,
       dueDate: due, mandatory: extra.mandatory, extraAttempts: given, attempts: attempts.length, maxAttempts, bestPct: bestPct.has(key) ? bestPct.get(key)! : null,
       passPct: Number(t.passing_percentage) || 0, status,
       overdue: extra.expired || (due !== null && due < today),
