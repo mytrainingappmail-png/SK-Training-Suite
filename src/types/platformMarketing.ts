@@ -191,7 +191,11 @@ export interface FounderContent {
   stats: { value: string; label: string }[];
   expertise: string[];
   industries: string[];
-  books: { title: string; blurb: string }[];
+  books: { title: string; blurb: string; cover_url?: string | null; tag?: string }[];
+  /** "Work with me": what a visitor can hire the founder for. */
+  services_title: string;
+  services_intro: string;
+  services: { icon: string; title: string; text: string }[];
   journey: { period: string; role: string; org: string; note: string }[];
   why_eyebrow: string;
   why_title: string;
@@ -216,6 +220,7 @@ export interface FounderContent {
 export const EMPTY_FOUNDER: FounderContent = {
   enabled: false, eyebrow: "", name: "", headline: "", role_line: "", tagline: "", photo_url: null, bio: "",
   stats: [], expertise: [], industries: [], books: [], journey: [],
+  services_title: "", services_intro: "", services: [],
   why_eyebrow: "", why_title: "", why_intro: "", gaps: [],
   compare_left_label: "", compare_left_value: "", compare_left_note: "",
   compare_right_label: "", compare_right_value: "", compare_right_note: "",

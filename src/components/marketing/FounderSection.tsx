@@ -12,7 +12,7 @@ function initialsOf(name: string): string {
   return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
 
-const JOURNEY_PREVIEW = 5;
+const JOURNEY_PREVIEW = 6;
 
 export default function FounderSection({ founder, whatsappHref }: { founder: FounderContent; whatsappHref: string | null }) {
   const [showAllCareer, setShowAllCareer] = useState(false);
@@ -28,7 +28,11 @@ export default function FounderSection({ founder, whatsappHref }: { founder: Fou
   const paragraphs = founder.bio.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   const journey = showAllCareer ? founder.journey : founder.journey.slice(0, JOURNEY_PREVIEW);
   const hasWhy = founder.why_title.trim() || founder.gaps.length > 0;
-  const hasStory = founder.journey.length > 0 || founder.books.length > 0 || founder.expertise.length > 0;
+  const hasStory = founder.journey.length > 0 || founder.expertise.length > 0 || founder.industries.length > 0;
+  // an enquiry about one service opens WhatsApp with that service already named
+  const askAbout = (service: string) => (whatsappHref
+    ? `${whatsappHref.split("?")[0]}?text=${encodeURIComponent(`Hi, I would like to know more about: ${service}`)}`
+    : "#get-started");
 
   return (
     <div id="founder" style={vars}>
@@ -159,7 +163,36 @@ export default function FounderSection({ founder, whatsappHref }: { founder: Fou
         </section>
       )}
 
-      {/* ── 3. The journey, books and expertise ── */}
+      {/* ── Books ── */}
+      {founder.books.length > 0 && (
+        <section className="bg-white px-5 py-16 sm:px-6 sm:py-24">
+          <div className="mx-auto max-w-6xl">
+            <p className="text-center text-xs font-bold uppercase tracking-[0.25em]" style={{ color: "color-mix(in srgb, var(--f-accent) 70%, #7a5a00)" }}>Author</p>
+            <h3 className="mt-3 text-center font-serif text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Books by {founder.name}</h3>
+            <div className="mt-12 grid justify-items-center gap-5 md:grid-cols-3">
+              {founder.books.map((b, i) => (
+                <article key={i} className="flex w-full max-w-xs flex-col rounded-3xl border border-slate-200 bg-slate-50 p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-xl">
+                  <div className="relative mx-auto aspect-[2/3] w-40">
+                    {b.cover_url ? (
+                      <img src={b.cover_url} alt={b.title} loading="lazy" className="h-full w-full object-contain drop-shadow-xl" />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center rounded-r-xl rounded-l-sm px-3 text-center shadow-xl" style={darkBg}>
+                        <span className="font-serif text-lg font-bold leading-snug" style={{ color: accent }}>{b.title}</span>
+                        <span className="mt-4 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-300">{founder.name}</span>
+                      </div>
+                    )}
+                    {b.tag && <span className="absolute -right-4 -top-3 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-900 shadow" style={{ backgroundColor: accent }}>{b.tag}</span>}
+                  </div>
+                  <h4 className="mt-6 font-serif text-xl font-bold leading-snug text-slate-900">{b.title}</h4>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{b.blurb}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ── 3. The journey and expertise ── */}
       {hasStory && (
         <section className="bg-white px-5 py-16 sm:px-6 sm:py-24">
           <div className="mx-auto grid max-w-6xl gap-14 lg:grid-cols-[1.1fr_0.9fr]">
@@ -191,25 +224,6 @@ export default function FounderSection({ founder, whatsappHref }: { founder: Fou
             )}
 
             <div className="space-y-10">
-              {founder.books.length > 0 && (
-                <div>
-                  <h3 className="font-serif text-3xl font-bold tracking-tight text-slate-900">Author</h3>
-                  <div className="mt-5 space-y-4">
-                    {founder.books.map((b, i) => (
-                      <div key={i} className="flex gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-5">
-                        <div className="flex h-16 w-12 flex-shrink-0 items-center justify-center rounded-md font-serif text-xl font-bold shadow-md" style={{ ...darkBg, color: accent }}>
-                          {i + 1}
-                        </div>
-                        <div>
-                          <p className="font-serif text-lg font-bold leading-snug text-slate-900">{b.title}</p>
-                          <p className="mt-1 text-sm leading-relaxed text-slate-600">{b.blurb}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
               {founder.expertise.length > 0 && (
                 <div>
                   <h3 className="font-serif text-2xl font-bold tracking-tight text-slate-900">Expertise</h3>
@@ -231,6 +245,28 @@ export default function FounderSection({ founder, whatsappHref }: { founder: Fou
                   </div>
                 </div>
               )}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ── Work with me ── */}
+      {founder.services.length > 0 && (
+        <section className="bg-gradient-to-b from-slate-50 to-white px-5 py-16 sm:px-6 sm:py-24">
+          <div className="mx-auto max-w-6xl">
+            {founder.services_title && <h3 className="text-center font-serif text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{founder.services_title}</h3>}
+            {founder.services_intro && <p className="mx-auto mt-4 max-w-2xl text-center text-base leading-relaxed text-slate-600">{founder.services_intro}</p>}
+            <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {founder.services.map((s, i) => (
+                <div key={i} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-xl" style={{ borderTop: `4px solid ${accent}` }}>
+                  <div className="text-3xl">{s.icon}</div>
+                  <h4 className="mt-4 text-lg font-bold text-slate-900">{s.title}</h4>
+                  <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-600">{s.text}</p>
+                  <a href={askAbout(s.title)} target={whatsappHref ? "_blank" : undefined} rel="noopener noreferrer" className="mt-5 rounded-xl px-4 py-2.5 text-center text-sm font-bold text-white transition hover:brightness-125" style={darkBg}>
+                    Enquire now →
+                  </a>
+                </div>
+              ))}
             </div>
           </div>
         </section>

@@ -88,6 +88,14 @@ export default function FounderEditor({
   const photoRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
 
+  async function handleCover(e: React.ChangeEvent<HTMLInputElement>, save: (url: string) => void) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploading(true);
+    try { save(await onUploadPhoto(file)); } catch { alert("The picture could not be uploaded. Please try again."); } finally { setUploading(false); }
+  }
+
   async function handlePhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -190,8 +198,8 @@ export default function FounderEditor({
           render={(it, up) => (
             <>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <input value={it.period} onChange={(e) => up({ period: e.target.value })} placeholder="Apr 2024 – Present" className={INPUT} />
-                <input value={it.org} onChange={(e) => up({ org: e.target.value })} placeholder="Company" className={INPUT} />
+                <input value={it.period} onChange={(e) => up({ period: e.target.value })} placeholder="Short label, e.g. Today" className={INPUT} />
+                <input value={it.org} onChange={(e) => up({ org: e.target.value })} placeholder="Industry or company" className={INPUT} />
               </div>
               <input value={it.role} onChange={(e) => up({ role: e.target.value })} placeholder="Role" className={INPUT} />
               <textarea value={it.note} onChange={(e) => up({ note: e.target.value })} rows={2} placeholder="One line about the work" className={INPUT} />
@@ -203,11 +211,20 @@ export default function FounderEditor({
       <Group title="Books, expertise and industries">
         <Field label="Books">
           <ListEditor
-            items={f.books} onChange={(books) => set({ books })} blank={{ title: "", blurb: "" }} addLabel="Add a book"
+            items={f.books} onChange={(books) => set({ books })} blank={{ title: "", blurb: "", cover_url: null, tag: "" }} addLabel="Add a book"
             render={(it, up) => (
               <>
                 <input value={it.title} onChange={(e) => up({ title: e.target.value })} placeholder="Title" className={INPUT} />
                 <textarea value={it.blurb} onChange={(e) => up({ blurb: e.target.value })} rows={3} placeholder="What it is about" className={INPUT} />
+                <input value={it.tag ?? ""} onChange={(e) => up({ tag: e.target.value })} placeholder="Small label on the cover, e.g. New (optional)" className={INPUT} />
+                <div className="flex flex-wrap items-center gap-3">
+                  {it.cover_url && <img src={it.cover_url} alt="" className="h-24 w-16 rounded object-contain ring-1 ring-slate-200" />}
+                  <label className="cursor-pointer rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                    {uploading ? "Uploading…" : it.cover_url ? "Replace book picture" : "Upload book picture"}
+                    <input type="file" accept="image/*" disabled={uploading} onChange={(e) => void handleCover(e, (url) => up({ cover_url: url }))} className="hidden" />
+                  </label>
+                  {it.cover_url && <button type="button" onClick={() => up({ cover_url: null })} className="text-sm font-semibold text-red-600 hover:underline">Remove picture</button>}
+                </div>
               </>
             )}
           />
@@ -220,6 +237,25 @@ export default function FounderEditor({
             <textarea value={lines(f.industries)} onChange={(e) => set({ industries: fromLines(e.target.value) })} onBlur={() => set({ industries: f.industries.map((x) => x.trim()).filter(Boolean) })} rows={8} className={INPUT} />
           </Field>
         </div>
+      </Group>
+
+      <Group title="Work with me" hint="What visitors can hire you for. Each card has an Enquire button (WhatsApp when a number is set, otherwise the contact form).">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Heading"><input value={f.services_title} onChange={(e) => set({ services_title: e.target.value })} className={INPUT} /></Field>
+          <Field label="Introduction"><input value={f.services_intro} onChange={(e) => set({ services_intro: e.target.value })} className={INPUT} /></Field>
+        </div>
+        <ListEditor
+          items={f.services} onChange={(services) => set({ services })} blank={{ icon: "✨", title: "", text: "" }} addLabel="Add a service"
+          render={(it, up) => (
+            <>
+              <div className="grid grid-cols-[4rem_1fr] gap-2">
+                <input value={it.icon} onChange={(e) => up({ icon: e.target.value })} className={`${INPUT} text-center`} />
+                <input value={it.title} onChange={(e) => up({ title: e.target.value })} placeholder="Title" className={INPUT} />
+              </div>
+              <textarea value={it.text} onChange={(e) => up({ text: e.target.value })} rows={2} placeholder="What they get" className={INPUT} />
+            </>
+          )}
+        />
       </Group>
 
       <Group title="Book-a-demo call">
