@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import SectionHeroBanner from '../../components/learning/SectionHeroBanner';
+import PaymentReminder from './PaymentReminder';
 import { csvEscape, downloadCsvFile } from '../../services/quiz/quizCsvService';
 import { employeeService } from '../../services/employee/employeeService';
 import { generateTemporaryPassword } from '../../utils/passwordGenerator';
@@ -297,6 +298,7 @@ export default function CustomerDirectory() {
                   <td className="px-4 py-3">
                     <p className="text-slate-800">{fmtDate(r.end_date)}</p>
                     <p className={`text-xs ${r.days_left !== null && r.days_left <= EXPIRING_DAYS && !r.is_complimentary ? 'font-semibold text-amber-700' : 'text-slate-500'}`}>{r.is_complimentary ? 'complimentary' : expiryText(r)}</p>
+                    {r.licence_id && !r.is_complimentary && !r.is_platform_operator && <p className="mt-1 text-[11px] font-semibold text-emerald-700">💬 WhatsApp reminder</p>}
                   </td>
                   <td className="px-4 py-3"><Meter used={r.employees_active} max={r.max_employees} /></td>
                   <td className="px-4 py-3 text-slate-600">{ago(r.last_login)}</td>
@@ -520,6 +522,7 @@ function DetailDrawer({ row, onClose, onChanged }: { row: DirectoryRow; onClose:
             {row.is_complimentary && <p className="mt-1 text-xs text-violet-700">Complimentary licence — no payment due.</p>}
             {row.failed_reminders > 0 && <p className="mt-1 text-xs text-red-600">{row.failed_reminders} licence reminder email(s) failed to send.</p>}
             {!row.licence_id && <p className="text-sm text-slate-500">This company has no licence yet. Create one in Company Licenses.</p>}
+            {row.licence_id && !row.is_complimentary && !row.is_platform_operator && <PaymentReminder row={row} />}
           </Section>
 
           <Section title="Usage">

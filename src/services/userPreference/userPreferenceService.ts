@@ -86,3 +86,10 @@ export const TEST_REMINDER_WORDING_PREF: PreferenceDefinition<ReminderWording> =
   localKey: 'pendingTestReminder.v1',
   parse: parseReminderWording,
 };
+
+/** Customer Directory: the owner's wording for a payment reminder to a company (only the message is used). */
+export const PAYMENT_REMINDER_WORDING_PREF: PreferenceDefinition<ReminderWording> = {
+  key: 'platform.paymentReminderWording',
+  localKey: 'paymentReminder.v1',
+  parse: parseReminderWording,
+};
