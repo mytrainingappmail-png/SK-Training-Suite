@@ -20,6 +20,7 @@ import TextAlign from '@tiptap/extension-text-align';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { PAGE_TEMPLATES } from './pageTemplates';
 import ImproveWriting from './ImproveWriting';
+import ImproveFullText from './ImproveFullText';
 import { usePlatformOwner } from './usePlatformOwner';
 import Placeholder from '@tiptap/extension-placeholder';
 import CharacterCount from '@tiptap/extension-character-count';
@@ -604,6 +605,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   const [showTemplateMenu, setShowTemplateMenu] = useState(false);
   const isOwner = usePlatformOwner(); // templates, checklist and AI are offered to the platform owner only
   const [improving, setImproving] = useState(false);
+  /** The range being improved line by line (a section or the whole page). */
+  const [fullRange, setFullRange] = useState<{ from: number; to: number } | null>(null);
   const [popupPanel, setPopupPanel] = useState<'text' | 'highlight' | null>(null);
 
   const editor = useEditor({
@@ -1203,6 +1206,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         </div>
       )}
 
+      {editor && fullRange && <ImproveFullText editor={editor} from={fullRange.from} to={fullRange.to} onClose={() => setFullRange(null)} />}
       {editor && (
         <BubbleMenu editor={editor} shouldShow={showTextPopup} className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-1 shadow-xl">
           <ToolbarButton onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive('bold')} title="Bold"><IconBold /></ToolbarButton>
@@ -1219,7 +1223,12 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           <div className="mx-0.5 h-5 w-px bg-slate-200" />
           <ToolbarButton onClick={() => { setPopupPanel(null); editor.chain().focus().unsetAllMarks().run(); }} title="Clear formatting">✕</ToolbarButton>
           {isOwner && (
-            <ToolbarButton onClick={() => { setPopupPanel(null); setImproving((v) => !v); }} active={improving} title="Improve writing (AI)">
+            <ToolbarButton onClick={() => {
+              setPopupPanel(null);
+              const { $from, $to, from, to } = editor.state.selection;
+              if ($from.sameParent($to)) setImproving((v) => !v);
+              else setFullRange({ from, to }); // several lines: keep their headings, tables and lists
+            }} active={improving} title="Improve writing (AI)">
               <span className="whitespace-nowrap text-[11px] font-bold">✨ AI</span>
             </ToolbarButton>
           )}
@@ -1424,6 +1433,13 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           <span className="inline-block w-4 text-center text-base font-bold leading-4">―</span>
         </ToolbarButton>
         {isOwner && <>
+        <ToolbarButton title="Improve writing with AI - the whole text, or only the part you have selected" onClick={() => {
+          const { from, to, empty } = editor.state.selection;
+          setImproving(false);
+          setFullRange(empty ? { from: 0, to: editor.state.doc.content.size } : { from, to });
+        }}>
+          <span className="whitespace-nowrap text-[11px] font-bold">✨ AI Improve</span>
+        </ToolbarButton>
         <ToolbarButton onClick={() => editor.chain().focus().toggleTaskList().run()} active={editor.isActive('taskList')} title="Checklist (readers can tick the boxes)">
           <span className="text-[11px] font-bold">☑ List</span>
         </ToolbarButton>

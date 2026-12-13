@@ -4,14 +4,18 @@ import { useEffect, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import { supabase } from '../../lib/supabase';
 
-async function improve(text: string): Promise<string> {
-  const { data, error } = await supabase.functions.invoke('improve-writing', { body: { text } });
+export async function callImproveWriting<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('improve-writing', { body });
   if (error) {
     const context = (error as { context?: Response }).context;
-    const body = context ? await context.json().catch(() => null) as { error?: string } | null : null;
-    throw new Error(body?.error ?? 'The AI could not be reached. Please try again.');
+    const reason = context ? await context.json().catch(() => null) as { error?: string } | null : null;
+    throw new Error(reason?.error ?? 'The AI could not be reached. Please try again.');
   }
-  const out = (data as { text?: string } | null)?.text;
+  return data as T;
+}
+
+async function improve(text: string): Promise<string> {
+  const out = (await callImproveWriting<{ text?: string } | null>({ text }))?.text;
   if (!out) throw new Error('The AI gave no answer. Please try again.');
   return out;
 }
