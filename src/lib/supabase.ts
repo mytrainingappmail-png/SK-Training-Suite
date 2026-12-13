@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { trackedFetch } from "../utils/saveFeedback";
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 
@@ -16,6 +17,7 @@ export const supabase = createClient(
   supabaseUrl,
   supabaseKey,
   {
+  global: { fetch: trackedFetch }, // watches saves for the "Saved" message
     auth: {
       persistSession: true,
       autoRefreshToken: true,

@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { trackedFetch } from "../utils/saveFeedback";
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -14,6 +15,7 @@ if (!supabaseUrl || !supabaseKey) {
 // this client at all — that path reads through the main `supabase`
 // client's own session.
 export const supabaseCallingApp = createClient(supabaseUrl, supabaseKey, {
+  global: { fetch: trackedFetch }, // watches saves for the "Saved" message
   auth: {
     persistSession: true,
     autoRefreshToken: true,

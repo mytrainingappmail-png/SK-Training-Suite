@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { trackedFetch } from "../utils/saveFeedback";
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -15,6 +16,7 @@ if (!supabaseUrl || !supabaseKey) {
 // keeps quiz-admin/participant auth genuinely independent of LMS auth
 // even when both are open at once on the same device.
 export const supabaseQuiz = createClient(supabaseUrl, supabaseKey, {
+  global: { fetch: trackedFetch }, // watches saves for the "Saved" message
   auth: {
     persistSession: true,
     autoRefreshToken: true,
