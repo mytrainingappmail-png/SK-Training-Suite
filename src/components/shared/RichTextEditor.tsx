@@ -14,7 +14,6 @@ import TableRow from '@tiptap/extension-table-row';
 import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
 import { TextStyle, Color, FontFamily, FontSize } from '@tiptap/extension-text-style';
-import Highlight from '@tiptap/extension-highlight';
 import Underline from '@tiptap/extension-underline';
 import ImageExtension from '@tiptap/extension-image';
 import TextAlign from '@tiptap/extension-text-align';
@@ -25,6 +24,8 @@ import { createPortal } from 'react-dom';
 import { TextSelection } from '@tiptap/pm/state';
 import { ResizableNodeView } from '@tiptap/core';
 import { attachMoveGrip, nudgePicture, stretchableShape } from './imageDrag';
+import { ColorPanel, PagePanel } from './StyleMenus';
+import { CALLOUTS, Callout, GOLD, GlitterHighlight, GlitterText, hasPageLook, joinPage, pageStyle, splitPage, type PageLook } from './textStyling';
 import { canJoinNextLine, joinNextLine, shapeIntoText, shapeOutOfText, textEndBefore } from './shapeInline';
 import { InlinePicture, INLINE_PICTURE_SIZES, INLINE_PICTURE_LINES, cleanInlineEm, cleanInlineLine } from './inlinePicture';
 import { Fragment, Slice } from '@tiptap/pm/model';
@@ -275,7 +276,8 @@ const FONT_SIZES = [
   { label: 'Huge',    value: '36px' },
 ];
 
-const TEXT_COLORS = ['#0F172A', '#DC2626', '#D97706', '#059669', '#2563EB', '#7C3AED', '#DB2777'];
+// The little popup over selected words offers a short list; "Use my colour" gives any other.
+const POPUP_TEXT_COLORS = ['#000000', '#475569', '#DC2626', '#C2410C', '#15803D', '#0F766E', '#1D4ED8', '#5B21B6', '#BE185D', '#7C2D12', '#FFFFFF'];
 // Full text-colour menu: greys, then every hue from dark to light.
 // Every shade here is deep enough to read clearly on a white page (no pastel / washed-out colours).
 const TEXT_PALETTE = [
@@ -591,6 +593,12 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   const [draftSavedAt, setDraftSavedAt] = useState<number | null>(null);
   const draftSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const [page, setPage] = useState<PageLook>(() => splitPage(value || '').look);
+  const pageRef = useRef(page); // the editor's own callbacks are created once, so they read the page from here
+  const [showPageMenu, setShowPageMenu] = useState(false);
+  const [showCalloutMenu, setShowCalloutMenu] = useState(false);
+  const [popupPanel, setPopupPanel] = useState<'text' | 'highlight' | null>(null);
+
   const editor = useEditor({
     extensions: [
       StarterKit,
@@ -599,7 +607,9 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       Color,
       FontFamily,
       FontSize,
-      Highlight.configure({ multicolor: true }),
+      GlitterHighlight.configure({ multicolor: true }),
+      GlitterText,
+      Callout,
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       Placeholder.configure({ placeholder: 'Start writing…' }),
       InlinePicture,
@@ -611,9 +621,9 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       CharacterCount,
       MathNode,
     ],
-    content: value || '',
+    content: splitPage(value || '').inner,
     onUpdate: ({ editor: e }) => {
-      const html = e.getHTML();
+      const html = joinPage(e.getHTML(), pageRef.current);
       onChange(html);
       // Debounced local-only autosave — never sent anywhere, just a same-browser safety net.
       if (draftSaveTimer.current) clearTimeout(draftSaveTimer.current);
@@ -744,6 +754,14 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     return () => dom.removeEventListener('mouseup', onUp);
   }, [editor]);
 
+  // the colour panel of the little popup closes once the words are no longer selected
+  useEffect(() => {
+    if (!editor) return;
+    const onSelect = () => { if (editor.state.selection.empty) setPopupPanel(null); };
+    editor.on('selectionUpdate', onSelect);
+    return () => { editor.off('selectionUpdate', onSelect); };
+  }, [editor]);
+
   // A fresh editing session (a new resetKey) — check whether a leftover draft from an
   // earlier crashed/closed session exists for THIS key and differs from what the server
   // actually gave us, and clear out anything left over from whatever session came before.
@@ -763,7 +781,10 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
 
   function handleRestoreDraft() {
     if (!editor || !availableDraft) return;
-    editor.commands.setContent(availableDraft.html, { emitUpdate: true });
+    const draft = splitPage(availableDraft.html);
+    pageRef.current = draft.look;
+    setPage(draft.look);
+    editor.commands.setContent(draft.inner, { emitUpdate: true });
     setAvailableDraft(null);
   }
   function handleDiscardDraft() {
@@ -777,7 +798,10 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   // is what breaks cursor position / undo history.
   useEffect(() => {
     if (editor && resetKey !== undefined) {
-      editor.commands.setContent(value || '', { emitUpdate: false });
+      const next = splitPage(value || '');
+      pageRef.current = next.look;
+      setPage(next.look);
+      editor.commands.setContent(next.inner, { emitUpdate: false });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey, editor]);
@@ -994,6 +1018,43 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     editor.chain().focus().updateAttributes(type, { src: prefix + encodeURIComponent(svg) }).setNodeSelection(at).run();
   }
 
+  // Colour and glitter never stack: choosing one clears the other. No focus() here - the colour picker must stay open.
+  function applyTextColor(color: string) {
+    editor?.chain().setColor(color).setMark('textStyle', { glitter: null }).run();
+  }
+  function applyHighlight(color: string) {
+    editor?.chain().setHighlight({ color }).updateAttributes('highlight', { glitter: null }).run();
+  }
+  function colorPanel(kind: 'text' | 'highlight', close: () => void, short = false) {
+    if (!editor) return null;
+    return kind === 'text' ? (
+      <ColorPanel kind="text" colors={short ? POPUP_TEXT_COLORS : TEXT_PALETTE}
+        onPick={applyTextColor}
+        onGlitter={(glitter) => { editor.chain().focus().unsetColor().setMark('textStyle', { glitter }).run(); close(); }}
+        onClear={() => { editor.chain().focus().unsetColor().setMark('textStyle', { glitter: null }).removeEmptyTextStyle().run(); close(); }} />
+    ) : (
+      <ColorPanel kind="highlight" colors={HIGHLIGHT_COLORS}
+        onPick={applyHighlight}
+        onGlitter={(glitter) => { editor.chain().focus().unsetHighlight().setMark('highlight', { glitter }).run(); close(); }}
+        onClear={() => { editor.chain().focus().unsetHighlight().run(); close(); }} />
+    );
+  }
+  function changePage(look: PageLook) {
+    if (!editor) return;
+    pageRef.current = look;
+    setPage(look);
+    const html = joinPage(editor.getHTML(), look);
+    onChange(html);
+    writeDraft(effectiveDraftKey, html);
+    setDraftSavedAt(Date.now());
+  }
+  function toggleCallout(kind: string) {
+    if (!editor) return;
+    if (editor.isActive('callout')) editor.chain().focus().updateAttributes('callout', { kind }).run();
+    else editor.chain().focus().wrapIn('callout', { kind }).run();
+    setShowCalloutMenu(false);
+  }
+
   function openFormulaDialog() {
     if (!editor) return;
     const sel = editor.state.selection as { node?: { type: { name: string }; attrs: Record<string, unknown> } };
@@ -1076,6 +1137,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     <div className="rounded-xl border border-slate-200 bg-white">
       <style>{`
         .rte-content { padding: 1rem; font-size: 0.875rem; color: #334155; min-height: ${minHeight}px; }
+        .rte-paged .rte-content { color: inherit; }
         .rte-content ul { list-style: disc; padding-left: 1.5rem; margin: 0.5rem 0; }
         .rte-content ol { list-style: decimal; padding-left: 1.5rem; margin: 0.5rem 0; }
         .rte-content li { margin: 0.15rem 0; }
@@ -1138,29 +1200,18 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           <ToolbarButton onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive('italic')} title="Italic"><IconItalic /></ToolbarButton>
           <ToolbarButton onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive('underline')} title="Underline"><IconUnderline /></ToolbarButton>
           <div className="mx-0.5 h-5 w-px bg-slate-200" />
-          {TEXT_COLORS.slice(0, 5).map((c) => (
-            <button
-              key={c}
-              type="button"
-              title={`Color: ${c}`}
-              onClick={() => editor.chain().focus().setColor(c).run()}
-              className="h-5 w-5 flex-shrink-0 rounded-full ring-1 ring-inset ring-slate-200"
-              style={{ backgroundColor: c }}
-            />
-          ))}
+          <ToolbarButton onClick={() => setPopupPanel((v) => (v === 'text' ? null : 'text'))} active={popupPanel === 'text'} title="Text colour & glitter">
+            <span className="flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 text-[10px] font-bold text-red-600">A</span>
+          </ToolbarButton>
+          <ToolbarButton onClick={() => setPopupPanel((v) => (v === 'highlight' ? null : 'highlight'))} active={popupPanel === 'highlight'} title="Highlight & glitter highlight">
+            <span className="flex h-4 w-4 items-center justify-center rounded bg-yellow-300 text-[10px] font-bold">H</span>
+          </ToolbarButton>
+          <button type="button" title="Gold highlight" aria-label="Gold highlight" onMouseDown={(e) => { e.preventDefault(); applyHighlight(GOLD); }} className="h-5 w-5 flex-shrink-0 rounded ring-1 ring-inset ring-slate-300" style={{ backgroundColor: GOLD }} />
           <div className="mx-0.5 h-5 w-px bg-slate-200" />
-          {HIGHLIGHT_COLORS.slice(0, 4).map((c) => (
-            <button
-              key={c}
-              type="button"
-              title={`Highlight: ${c}`}
-              onClick={() => editor.chain().focus().setHighlight({ color: c }).run()}
-              className="h-5 w-5 flex-shrink-0 rounded ring-1 ring-inset ring-slate-300"
-              style={{ backgroundColor: c }}
-            />
-          ))}
-          <div className="mx-0.5 h-5 w-px bg-slate-200" />
-          <ToolbarButton onClick={() => editor.chain().focus().unsetColor().unsetMark('highlight').run()} title="Clear formatting">✕</ToolbarButton>
+          <ToolbarButton onClick={() => { setPopupPanel(null); editor.chain().focus().unsetAllMarks().run(); }} title="Clear formatting">✕</ToolbarButton>
+          {popupPanel && (
+            <div className="absolute left-0 top-full z-30 mt-1 max-h-[60vh] overflow-y-auto">{colorPanel(popupPanel, () => setPopupPanel(null), true)}</div>
+          )}
         </BubbleMenu>
       )}
 
@@ -1208,41 +1259,14 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           <ToolbarButton onClick={() => { setShowTextColors((v) => !v); setShowHighlights(false); }} title="Text color">
             <span className="flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 text-[10px] font-bold text-red-600">A</span>
           </ToolbarButton>
-          {showTextColors && (
-            <div className="absolute left-0 top-full z-20 mt-1 w-56 max-w-full rounded-lg border border-slate-200 bg-white p-3 shadow-lg">
-              <div className="grid grid-cols-6 gap-1.5">
-                {TEXT_PALETTE.map((c) => (
-                  <button key={c} type="button" title={c} onClick={() => { editor.chain().focus().setColor(c).run(); setShowTextColors(false); }}
-                    style={{ backgroundColor: c }} className="h-7 w-7 rounded-full border border-slate-200 transition hover:scale-110" />
-                ))}
-              </div>
-              <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-600" title="Pick any colour">
-                  <input type="color" aria-label="Custom text colour" className="h-7 w-9 cursor-pointer rounded border border-slate-200 bg-white p-0.5"
-                    onChange={(e) => editor.chain().focus().setColor(e.target.value).run()} />
-                  Any colour
-                </label>
-                <button type="button" onClick={() => { editor.chain().focus().unsetColor().run(); setShowTextColors(false); }}
-                  className="rounded-md px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100">Default</button>
-              </div>
-            </div>
-          )}
+          {showTextColors && <div className="absolute left-0 top-full z-20 mt-1">{colorPanel('text', () => setShowTextColors(false))}</div>}
         </div>
 
         <div>
           <ToolbarButton onClick={() => { setShowHighlights((v) => !v); setShowTextColors(false); }} active={editor.isActive('highlight')} title="Highlight">
-            <span className="flex h-4 w-4 items-center justify-center rounded bg-yellow-200 text-[10px] font-bold">H</span>
+            <span className="flex h-4 w-4 items-center justify-center rounded bg-yellow-300 text-[10px] font-bold">H</span>
           </ToolbarButton>
-          {showHighlights && (
-            <div className="absolute left-0 top-full z-20 mt-1 flex gap-1 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
-              {HIGHLIGHT_COLORS.map((c) => (
-                <button key={c} onClick={() => { editor.chain().focus().toggleHighlight({ color: c }).run(); setShowHighlights(false); }}
-                  style={{ backgroundColor: c }} className="h-6 w-6 rounded-full border border-slate-300" />
-              ))}
-              <button onClick={() => { editor.chain().focus().unsetHighlight().run(); setShowHighlights(false); }}
-                title="Remove highlight" className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-300 text-xs">✕</button>
-            </div>
-          )}
+          {showHighlights && <div className="absolute left-0 top-full z-20 mt-1">{colorPanel('highlight', () => setShowHighlights(false))}</div>}
         </div>
 
         <div className="mx-1 h-5 w-px bg-slate-200" />
@@ -1276,7 +1300,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
                         type="button"
                         aria-label={`Insert a ${c + 1} by ${r + 1} table`}
                         onMouseEnter={() => setGridHover({ r: r + 1, c: c + 1 })}
-                        onClick={() => { editor.chain().focus().insertTable({ rows: r + 1, cols: c + 1, withHeaderRow: true }).run(); closeTableMenus(); }}
+                        onClick={() => { editor.chain().focus().insertTable({ rows: r + 1, cols: c + 1, withHeaderRow: true }).updateAttributes('table', { tableStyle: 'bordered-grid' }).run(); closeTableMenus(); }}
                         className={`h-5 w-5 rounded-sm border ${r < gridHover.r && c < gridHover.c ? 'border-indigo-400 bg-indigo-100' : 'border-slate-300 bg-white'}`}
                       />
                     ))}
@@ -1362,6 +1386,29 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         <ToolbarButton onClick={() => { inlinePickRef.current = true; imageInputRef.current?.click(); }} title="Small picture inside the text - put the cursor in front of a word or line first. Good for icons, ticks and logos.">
           <span className="flex items-center gap-0.5 text-[11px] font-bold"><IconImage className="h-3.5 w-3.5" />Aa</span>
         </ToolbarButton>
+        <div>
+          <ToolbarButton onClick={() => { setShowPageMenu((v) => !v); setShowCalloutMenu(false); }} active={hasPageLook(page)} title="Page colour & page border">
+            <span className="flex items-center gap-1 text-[11px] font-bold"><span className="inline-block h-4 w-3.5 rounded-sm border-2 border-slate-600 bg-amber-100" />Page</span>
+          </ToolbarButton>
+          {showPageMenu && <div className="absolute left-0 top-full z-20 mt-1 max-h-[65vh] overflow-y-auto"><PagePanel look={page} onChange={changePage} /></div>}
+        </div>
+        <div>
+          <ToolbarButton onClick={() => { setShowCalloutMenu((v) => !v); setShowPageMenu(false); }} active={editor.isActive('callout')} title="Callout box (Tip, Important, Remember, Example)">
+            <span className="text-[11px] font-bold">💡 Box</span>
+          </ToolbarButton>
+          {showCalloutMenu && (
+            <div className="absolute left-0 top-full z-20 mt-1 w-48 rounded-lg border border-slate-200 bg-white p-1.5 shadow-xl">
+              {CALLOUTS.map((c) => (
+                <button key={c.id} type="button" onClick={() => toggleCallout(c.id)} style={{ borderLeft: `5px solid ${c.border}`, background: c.fill }} className="mb-1 block w-full rounded px-2 py-1.5 text-left text-xs font-semibold text-slate-700">{c.label}</button>
+              ))}
+              {editor.isActive('callout') && <button type="button" onClick={() => { editor.chain().focus().lift('callout').run(); setShowCalloutMenu(false); }} className="block w-full rounded px-2 py-1.5 text-left text-xs font-semibold text-slate-500 hover:bg-slate-100">Remove box</button>}
+            </div>
+          )}
+        </div>
+        <ToolbarButton onClick={() => editor.chain().focus().setHorizontalRule().run()} title="Divider line">
+          <span className="inline-block w-4 text-center text-base font-bold leading-4">―</span>
+        </ToolbarButton>
+
         {annotatable && (
           <button
             type="button"
@@ -1648,7 +1695,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       })()}
 
       <div className="max-h-[70vh] overflow-y-auto">
-        <div className="relative">
+        <div className={`relative ${hasPageLook(page) ? 'rte-paged m-2' : ''}`} style={pageStyle(page)}>
           <EditorContent editor={editor} {...(showProtectControl ? noCopyProps(!!noCopy) : {})} />
           {showProtectControl && <ContentWatermark config={watermark!} />}
         </div>

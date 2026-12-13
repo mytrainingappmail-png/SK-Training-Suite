@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import RichTextEditor from '../shared/RichTextEditor';
+import { scriptService } from '../../services/script/scriptService';
 import SectionHeroBanner from '../learning/SectionHeroBanner';
 import { getCurrentUser } from '../../services/auth/session';
 import { loadCompany } from '../../services/company/companyService';
@@ -18,49 +20,6 @@ function categoryLabel(value: string): string {
 
 // Same native execCommand technique used throughout this app's editors
 // (EmailTemplateBuilder, ContentEditor) — no new dependency.
-function RichHtmlEditor({ html, onChange }: { html: string; onChange: (html: string) => void }) {
-  const editorRef = useRef<HTMLDivElement>(null);
-  const initializedRef = useRef(false);
-
-  useEffect(() => {
-    if (editorRef.current && !initializedRef.current) {
-      editorRef.current.innerHTML = html;
-      initializedRef.current = true;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  function exec(command: string, value?: string) {
-    editorRef.current?.focus();
-    document.execCommand(command, false, value);
-    if (editorRef.current) onChange(editorRef.current.innerHTML);
-  }
-
-  return (
-    <div>
-      <div className="mb-2 flex flex-wrap items-center gap-1 rounded-xl bg-slate-50 p-1.5">
-        <button type="button" onMouseDown={(e) => { e.preventDefault(); exec('bold'); }} className="rounded-lg px-2.5 py-1.5 text-sm font-bold text-slate-600 hover:bg-white hover:shadow-sm">B</button>
-        <button type="button" onMouseDown={(e) => { e.preventDefault(); exec('italic'); }} className="rounded-lg px-2.5 py-1.5 text-sm italic text-slate-600 hover:bg-white hover:shadow-sm">I</button>
-        <span className="mx-1 h-6 w-px bg-slate-200" />
-        <select onMouseDown={(e) => e.stopPropagation()} onChange={(e) => exec('formatBlock', e.target.value)} defaultValue="<p>" className="h-8 rounded-lg bg-white px-2 text-xs text-slate-700 shadow-sm">
-          <option value="<p>">Text</option>
-          <option value="<h2>">Heading</option>
-        </select>
-        <span className="mx-1 h-6 w-px bg-slate-200" />
-        <button type="button" onMouseDown={(e) => { e.preventDefault(); exec('insertUnorderedList'); }} className="rounded-lg px-2.5 py-1.5 text-sm text-slate-600 hover:bg-white hover:shadow-sm">• List</button>
-        <button type="button" onMouseDown={(e) => { e.preventDefault(); exec('insertOrderedList'); }} className="rounded-lg px-2.5 py-1.5 text-sm text-slate-600 hover:bg-white hover:shadow-sm">1. List</button>
-      </div>
-      <div
-        ref={editorRef}
-        contentEditable
-        suppressContentEditableWarning
-        onInput={(e) => onChange((e.target as HTMLDivElement).innerHTML)}
-        className="prose prose-slate min-h-[220px] max-w-none rounded-xl bg-slate-50 p-4 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-400/30"
-      />
-    </div>
-  );
-}
-
 function ArticleEditor({ article, onClose, onSaved }: {
   article: HelpArticle | 'new';
   onClose: () => void;
@@ -123,7 +82,7 @@ function ArticleEditor({ article, onClose, onSaved }: {
 
         <div className="mt-4">
           <label className="mb-1 block text-xs font-semibold text-slate-500">Content</label>
-          <RichHtmlEditor html={contentHtml} onChange={setContentHtml} />
+          <RichTextEditor value={contentHtml} onChange={setContentHtml} onImageUpload={(file) => scriptService.uploadInlineImage(file)} minHeight={220} resetKey={isNew ? 'help-new' : article.id} />
         </div>
 
         {error && <p className="mt-3 text-sm text-red-600">{error}</p>}

@@ -135,3 +135,27 @@ main [contenteditable="true"] td, main [contenteditable="true"] th, .prose td, .
   main .px-6 { padding-left: 1rem; padding-right: 1rem; }
   main .py-8 { padding-top: 1.25rem; padding-bottom: 1.25rem; }
 }
+
+/* Glitter lettering and glitter highlight from the writing boxes. Screens only: print, PDF and e-mail keep the solid colour
+   saved on the text itself. */
+@media screen {
+  [data-glitter="gold"], [data-glitter-mark="gold"] { --g: linear-gradient(110deg, #8a6508, #c9920b 30%, #f7d55c 45%, #c9920b 60%, #8a6508); --gm: linear-gradient(110deg, #ffd700, #ffec8b 30%, #fffbe0 45%, #ffec8b 60%, #ffd700); }
+  [data-glitter="silver"], [data-glitter-mark="silver"] { --g: linear-gradient(110deg, #475569, #7c8798 30%, #cbd5e1 45%, #7c8798 60%, #475569); --gm: linear-gradient(110deg, #cbd5e1, #e2e8f0 30%, #ffffff 45%, #e2e8f0 60%, #cbd5e1); }
+  [data-glitter="rose"], [data-glitter-mark="rose"] { --g: linear-gradient(110deg, #9d174d, #db2777 30%, #f9a8d4 45%, #db2777 60%, #9d174d); --gm: linear-gradient(110deg, #f9a8d4, #fbcfe8 30%, #fff1f7 45%, #fbcfe8 60%, #f9a8d4); }
+  [data-glitter="emerald"], [data-glitter-mark="emerald"] { --g: linear-gradient(110deg, #065f46, #059669 30%, #6ee7b7 45%, #059669 60%, #065f46); --gm: linear-gradient(110deg, #6ee7b7, #a7f3d0 30%, #ecfdf5 45%, #a7f3d0 60%, #6ee7b7); }
+  [data-glitter="blue"], [data-glitter-mark="blue"] { --g: linear-gradient(110deg, #1e3a8a, #2563eb 30%, #7dd3fc 45%, #2563eb 60%, #1e3a8a); --gm: linear-gradient(110deg, #93c5fd, #bfdbfe 30%, #eff6ff 45%, #bfdbfe 60%, #93c5fd); }
+  [data-glitter="rainbow"], [data-glitter-mark="rainbow"] { --g: linear-gradient(110deg, #dc2626, #d97706, #059669, #2563eb, #7c3aed, #dc2626); --gm: linear-gradient(110deg, #fecaca, #fde68a, #bbf7d0, #bfdbfe, #e9d5ff, #fecaca); }
+  [data-glitter] { background-image: var(--g) !important; background-size: 200% auto; -webkit-background-clip: text !important; background-clip: text !important; -webkit-text-fill-color: transparent; animation: rt-shine 3s linear infinite; }
+  [data-glitter-mark] { background-image: var(--gm) !important; background-size: 200% auto; animation: rt-shine 3s linear infinite; }
+}
+@keyframes rt-shine { to { background-position: -200% center; } }
+@media (prefers-reduced-motion: reduce) { [data-glitter], [data-glitter-mark] { animation: none !important; } }
+[data-callout] > :first-child { margin-top: 0; }
+[data-callout] > :last-child { margin-bottom: 0; }
+[data-page] > :first-child { margin-top: 0; }
+[data-page] > :last-child { margin-bottom: 0; }
+[data-callout]::before { display: block; margin-bottom: 2px; font-weight: 700; }
+[data-callout="tip"]::before { content: "💡 Tip"; }
+[data-callout="important"]::before { content: "❗ Important"; }
+[data-callout="remember"]::before { content: "📌 Remember"; }
+[data-callout="example"]::before { content: "📝 Example"; }

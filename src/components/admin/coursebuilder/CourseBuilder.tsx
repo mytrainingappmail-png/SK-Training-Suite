@@ -53,6 +53,8 @@ import {
 } from '../../../services/lessonBuilder/lessonBuilderService';
 import { loadLessonContent, uploadVideo, uploadDocument, uploadImage } from '../../../services/contentEditor/contentEditorService';
 import { sanitizeHtml } from '../../../utils/sanitizeHtml';
+import { ColorPanel, PagePanel } from '../../shared/StyleMenus';
+import { GLITTERS, NO_PAGE, hasPageLook, joinPage, pageStyle, splitPage, type PageLook } from '../../shared/textStyling';
 import {
   loadResources,
   createResource,
@@ -529,6 +531,9 @@ function PageEditorPanel({ lessonId, onDirtyChange }: { lessonId: string; onDirt
   const loadedLessonId = useRef<string>('');
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savedRange = useRef<Range | null>(null);
+  const [page, setPage] = useState<PageLook>(NO_PAGE);
+  const pageRef = useRef<PageLook>(NO_PAGE);
+  const [openPanel, setOpenPanel] = useState<'text' | 'highlight' | 'page' | null>(null);
 
   const EDITOR_BG: Record<typeof editorBg, { bg: string; text: string; label: string }> = {
     dark: { bg: '#1e293b', text: '#f1f5f9', label: 'Dark Blue' },
@@ -556,7 +561,10 @@ function PageEditorPanel({ lessonId, onDirtyChange }: { lessonId: string; onDirt
 
   useEffect(() => {
     if (!loading && editorRef.current && loadedLessonId.current !== lessonId) {
-      editorRef.current.innerHTML = html;
+      const saved = splitPage(html);
+      editorRef.current.innerHTML = saved.inner;
+      pageRef.current = saved.look;
+      setPage(saved.look);
       loadedLessonId.current = lessonId;
     }
   }, [loading, html, lessonId]);
@@ -587,7 +595,7 @@ function PageEditorPanel({ lessonId, onDirtyChange }: { lessonId: string; onDirt
   }
 
   function handleInput() {
-    if (editorRef.current) setHtml(editorRef.current.innerHTML);
+    if (editorRef.current) setHtml(joinPage(editorRef.current.innerHTML, pageRef.current));
     onDirtyChange?.(true);
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
     debounceTimer.current = setTimeout(() => {
@@ -600,6 +608,47 @@ function PageEditorPanel({ lessonId, onDirtyChange }: { lessonId: string; onDirt
     restoreSelection();
     document.execCommand(command, false, value);
     saveSelection();
+    handleInput();
+  }
+
+  // Glitter lettering / highlight: wraps the selected words (within one paragraph).
+  function applyGlitter(kind: 'text' | 'highlight', id: string) {
+    const g = GLITTERS.find((x) => x.id === id);
+    editorRef.current?.focus();
+    restoreSelection();
+    const sel = window.getSelection();
+    if (!g || !sel || sel.rangeCount === 0 || sel.isCollapsed) { showLocalNotice('Select some words first.'); return; }
+    const range = sel.getRangeAt(0);
+    const piece = range.cloneContents();
+    if (piece.querySelector('p,div,h1,h2,h3,li,ul,ol,table,tr,td,blockquote')) { showLocalNotice('Select words in one line only.'); return; }
+    const el = document.createElement(kind === 'text' ? 'span' : 'mark');
+    el.setAttribute(kind === 'text' ? 'data-glitter' : 'data-glitter-mark', g.id);
+    el.setAttribute('style', kind === 'text' ? `color:${g.solid};font-weight:700` : `background-color:${g.soft};color:#0F172A`);
+    el.appendChild(range.extractContents());
+    el.querySelectorAll('[data-glitter],[data-glitter-mark]').forEach((old) => old.replaceWith(...Array.from(old.childNodes)));
+    range.insertNode(el);
+    range.selectNodeContents(el);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    saveSelection();
+    handleInput();
+    setOpenPanel(null);
+  }
+  // Removes glitter from the selected words.
+  function removeGlitter(attribute: 'data-glitter' | 'data-glitter-mark') {
+    restoreSelection();
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return;
+    const range = sel.getRangeAt(0);
+    editorRef.current?.querySelectorAll(`[${attribute}]`).forEach((el) => {
+      if (range.intersectsNode(el)) el.replaceWith(...Array.from(el.childNodes));
+    });
+    saveSelection();
+    handleInput();
+  }
+  function changePage(look: PageLook) {
+    pageRef.current = look;
+    setPage(look);
     handleInput();
   }
 
@@ -636,7 +685,7 @@ function PageEditorPanel({ lessonId, onDirtyChange }: { lessonId: string; onDirt
   async function handleAutoSave() {
     if (debounceTimer.current) { clearTimeout(debounceTimer.current); debounceTimer.current = null; }
     if (!editorRef.current) return;
-    const current = editorRef.current.innerHTML;
+    const current = joinPage(editorRef.current.innerHTML, pageRef.current);
     setSaveState('saving');
     try {
       await updateLesson(lessonId, { content: current });
@@ -740,7 +789,7 @@ function PageEditorPanel({ lessonId, onDirtyChange }: { lessonId: string; onDirt
     for (let r = 0; r < rows; r++) {
       tableHtml += '<tr>';
       for (let c = 0; c < cols; c++) {
-        tableHtml += '<td style="border:1px solid #64748b;padding:6px;min-width:40px;">&nbsp;</td>';
+        tableHtml += '<td style="border:2px solid #475569;padding:6px;min-width:40px;">&nbsp;</td>';
       }
       tableHtml += '</tr>';
     }
@@ -774,7 +823,7 @@ function PageEditorPanel({ lessonId, onDirtyChange }: { lessonId: string; onDirt
     const cellIndex = cell.cellIndex;
     Array.from(table.rows).forEach((r) => {
       const newCell = r.insertCell(cellIndex + 1);
-      newCell.style.border = '1px solid #64748b';
+      newCell.style.border = '2px solid #475569';
       newCell.style.padding = '6px';
       newCell.innerHTML = '&nbsp;';
     });
@@ -844,14 +893,36 @@ function PageEditorPanel({ lessonId, onDirtyChange }: { lessonId: string; onDirt
             <button onMouseDown={(e) => { e.preventDefault(); exec('italic'); }} title="Italic" className="rounded-lg px-2.5 py-1.5 text-sm italic text-slate-300 hover:bg-slate-700">I</button>
             <button onMouseDown={(e) => { e.preventDefault(); exec('underline'); }} title="Underline" className="rounded-lg px-2.5 py-1.5 text-sm underline text-slate-300 hover:bg-slate-700">U</button>
             <button onMouseDown={(e) => { e.preventDefault(); exec('strikeThrough'); }} title="Strikethrough" className="rounded-lg px-2.5 py-1.5 text-sm line-through text-slate-300 hover:bg-slate-700">S</button>
-            <label title="Text Color" className="flex cursor-pointer items-center rounded-lg px-1.5 hover:bg-slate-700">
-              <span className="text-sm font-bold text-slate-300">A</span>
-              <input type="color" onMouseDown={saveSelection} onChange={(e) => exec('foreColor', e.target.value)} className="h-5 w-5 cursor-pointer border-0 bg-transparent p-0" />
-            </label>
-            <label title="Highlight Color" className="flex cursor-pointer items-center rounded-lg px-1.5 hover:bg-slate-700">
-              <IconHighlight className="h-4 w-4 text-slate-300" />
-              <input type="color" onMouseDown={saveSelection} onChange={(e) => exec('hiliteColor', e.target.value)} className="h-5 w-5 cursor-pointer border-0 bg-transparent p-0" />
-            </label>
+            {(['text', 'highlight', 'page'] as const).map((panel) => (
+              <div key={panel} className="relative">
+                <button
+                  type="button"
+                  onMouseDown={(e) => { e.preventDefault(); saveSelection(); setOpenPanel((v) => (v === panel ? null : panel)); }}
+                  title={panel === 'text' ? 'Text colour & glitter' : panel === 'highlight' ? 'Highlight & glitter highlight' : 'Page colour & page border'}
+                  className={`rounded-lg px-2.5 py-1.5 text-sm font-bold text-slate-300 hover:bg-slate-700 ${openPanel === panel ? 'bg-slate-700' : ''}`}
+                >
+                  {panel === 'text' ? 'A' : panel === 'highlight' ? <IconHighlight className="h-4 w-4" /> : 'Page'}
+                </button>
+                {openPanel === panel && (
+                  <div className="absolute left-0 top-full z-20 mt-1 max-h-[65vh] overflow-y-auto">
+                    {panel === 'page' ? <PagePanel look={page} onChange={changePage} /> : (
+                      <ColorPanel
+                        kind={panel}
+                        colors={panel === 'text' ? ['#0F172A', '#FFFFFF', '#DC2626', '#D97706', '#059669', '#2563EB', '#7C3AED', '#DB2777', '#0F766E', '#7C2D12', '#64748B'] : ['#FACC15', '#4ADE80', '#38BDF8', '#F472B6', '#FB923C', '#A78BFA']}
+                        onBeforePick={saveSelection}
+                        onPick={(c) => exec(panel === 'text' ? 'foreColor' : 'hiliteColor', c)}
+                        onGlitter={(id) => applyGlitter(panel, id)}
+                        onClear={() => {
+                          removeGlitter(panel === 'text' ? 'data-glitter' : 'data-glitter-mark');
+                          exec(panel === 'text' ? 'foreColor' : 'hiliteColor', panel === 'text' ? activeBg.text : 'transparent');
+                          setOpenPanel(null);
+                        }}
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
             <button onMouseDown={(e) => { e.preventDefault(); exec('removeFormat'); }} title="Clear Formatting" className="rounded-lg px-2.5 py-1.5 text-sm text-slate-300 hover:bg-slate-700">Clear</button>
             <span className="mx-1 h-6 w-px bg-slate-700" />
             <button onMouseDown={(e) => { e.preventDefault(); exec('superscript'); }} title="Superscript" className="rounded-lg px-2.5 py-1.5 text-sm text-slate-300 hover:bg-slate-700">x²</button>
@@ -957,7 +1028,7 @@ function PageEditorPanel({ lessonId, onDirtyChange }: { lessonId: string; onDirt
             onKeyUp={saveSelection}
             onMouseUp={saveSelection}
             onClick={handleEditorClick}
-            style={{ backgroundColor: activeBg.bg, color: activeBg.text }}
+            style={{ backgroundColor: activeBg.bg, color: activeBg.text, ...(hasPageLook(page) ? pageStyle(page) : {}) }}
             className="w-full max-h-[calc(100vh-320px)] min-h-[560px] overflow-y-auto rounded-xl border border-slate-700 p-5 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
           />
         </>
