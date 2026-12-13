@@ -55,6 +55,8 @@ import { loadLessonContent, uploadVideo, uploadDocument, uploadImage } from '../
 import { sanitizeHtml } from '../../../utils/sanitizeHtml';
 import { ColorPanel, PagePanel } from '../../shared/StyleMenus';
 import { GLITTERS, NO_PAGE, hasPageLook, joinPage, pageStyle, splitPage, type PageLook } from '../../shared/textStyling';
+import { PAGE_TEMPLATES, checklistHtml } from '../../shared/pageTemplates';
+import { usePlatformOwner } from '../../shared/usePlatformOwner';
 import {
   loadResources,
   createResource,
@@ -534,6 +536,7 @@ function PageEditorPanel({ lessonId, onDirtyChange }: { lessonId: string; onDirt
   const [page, setPage] = useState<PageLook>(NO_PAGE);
   const pageRef = useRef<PageLook>(NO_PAGE);
   const [openPanel, setOpenPanel] = useState<'text' | 'highlight' | 'page' | null>(null);
+  const isOwner = usePlatformOwner();
 
   const EDITOR_BG: Record<typeof editorBg, { bg: string; text: string; label: string }> = {
     dark: { bg: '#1e293b', text: '#f1f5f9', label: 'Dark Blue' },
@@ -643,6 +646,13 @@ function PageEditorPanel({ lessonId, onDirtyChange }: { lessonId: string; onDirt
     editorRef.current?.querySelectorAll(`[${attribute}]`).forEach((el) => {
       if (range.intersectsNode(el)) el.replaceWith(...Array.from(el.childNodes));
     });
+    saveSelection();
+    handleInput();
+  }
+  function insertDesign(html: string) {
+    editorRef.current?.focus();
+    restoreSelection();
+    document.execCommand('insertHTML', false, html);
     saveSelection();
     handleInput();
   }
@@ -923,6 +933,14 @@ function PageEditorPanel({ lessonId, onDirtyChange }: { lessonId: string; onDirt
                 )}
               </div>
             ))}
+            {isOwner && <>
+              <button type="button" onMouseDown={(e) => { e.preventDefault(); insertDesign(checklistHtml(['New item']) + '<p><br></p>'); }} title="Checklist (readers can tick the boxes)" className="rounded-lg px-2.5 py-1.5 text-sm font-bold text-slate-300 hover:bg-slate-700">☑ List</button>
+              <select onMouseDown={saveSelection} value="" title="Ready-made page templates" className="h-8 rounded-lg bg-slate-700 px-2 text-xs text-slate-200 focus:outline-none"
+                onChange={(e) => { const t = PAGE_TEMPLATES.find((x) => x.id === e.target.value); if (t) insertDesign(t.html + '<p><br></p>'); }}>
+                <option value="" disabled>📄 Template</option>
+                {PAGE_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </select>
+            </>}
             <button onMouseDown={(e) => { e.preventDefault(); exec('removeFormat'); }} title="Clear Formatting" className="rounded-lg px-2.5 py-1.5 text-sm text-slate-300 hover:bg-slate-700">Clear</button>
             <span className="mx-1 h-6 w-px bg-slate-700" />
             <button onMouseDown={(e) => { e.preventDefault(); exec('superscript'); }} title="Superscript" className="rounded-lg px-2.5 py-1.5 text-sm text-slate-300 hover:bg-slate-700">x²</button>

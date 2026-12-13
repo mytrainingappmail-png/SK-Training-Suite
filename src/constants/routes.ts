@@ -78,6 +78,8 @@ export const ROUTES = {
 
   MY_TICKETS: "/support/tickets",
 
+  RECYCLE_BIN: "/recycle-bin",
+
   HELP_CENTER: "/help",
 
   MARKET_ANALYTICS: "/market-analytics",

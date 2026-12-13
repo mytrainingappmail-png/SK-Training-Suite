@@ -49,6 +49,7 @@ const PayLicensePage = lazyWithRetry(() => import("./pages/PayLicensePage"));
 const CertificateViewPage = lazyWithRetry(() => import("./components/certificate/CertificateViewPage"));
 const AttendancePage = lazyWithRetry(() => import("./pages/AttendancePage"));
 const MyTicketsPage = lazyWithRetry(() => import("./pages/MyTicketsPage"));
+const RecycleBinPage = lazyWithRetry(() => import("./pages/RecycleBinPage"));
 const HelpCenterPage = lazyWithRetry(() => import("./pages/HelpCenterPage"));
 const MarketAnalyticsPage = lazyWithRetry(() => import("./pages/MarketAnalyticsPage"));
 const TrainerStudentsPage = lazyWithRetry(() => import("./pages/TrainerStudentsPage"));
@@ -370,6 +371,7 @@ function App() {
             </ProtectedRoute>
           }
         />
+        <Route path={ROUTES.RECYCLE_BIN} element={<RecycleBinPage />} />
         <Route path={ROUTES.MARKET_ANALYTICS} element={<MarketAnalyticsPage />} />
         <Route path={ROUTES.CALLING_APP} element={<CallingAppEmbeddedPage />} />
         <Route path={ROUTES.TRAINER_STUDENTS} element={<TrainerStudentsPage />} />

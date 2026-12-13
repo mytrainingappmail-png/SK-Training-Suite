@@ -10,9 +10,14 @@ import ErrorBoundary from "./components/shared/ErrorBoundary";
 import UpdatePrompt from "./components/shared/UpdatePrompt";
 import InfoTipLayer from "./components/infoTips/InfoTipLayer";
 import SaveToast from "./components/shared/SaveToast";
-import { watchSavePresses } from "./utils/saveFeedback";
+import { setDeleteCheck, watchSavePresses } from "./utils/saveFeedback";
+import { allowDelete, watchOwnerForDeleteGuard } from "./utils/deleteGuard";
+import { watchChecklists } from "./components/shared/checklistReader";
 
 watchSavePresses();
+watchChecklists();
+setDeleteCheck(allowDelete);
+watchOwnerForDeleteGuard();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

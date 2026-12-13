@@ -20,7 +20,7 @@ const DEFAULT_INDUCTION_LOCK_MESSAGE = "You're currently in induction — comple
 // Stay usable even while in induction — not "learning" content, so they
 // don't distract from finishing the program, but blocking them isn't
 // useful either.
-const INDUCTION_EXEMPT_IDS = new Set(["induction", "my-attendance", "settings", "help-center", "my-tickets"]);
+const INDUCTION_EXEMPT_IDS = new Set(["induction", "my-attendance", "settings", "help-center", "my-tickets", "recycle-bin"]);
 
 // Shrinks text to fit its container on a single line, however long the
 // company name is — never wraps, never overflows. Measures the rendered
@@ -220,6 +220,7 @@ function Sidebar() {
     if (item.group === "Teaching" && !isTrainer) return false;
     if (item.group === "My Learning" && (isTrainer || isSuperAdmin)) return false;
     if (item.id === "settings" && !isPlatformOperator) return false;
+    if (item.id === "recycle-bin" && !(isPlatformOperator && can(PERMISSIONS.VIEW_COMPANY))) return false;
     // Induction: only shown while the employee has an active assignment —
     // disappears the moment an admin marks it complete (or removes it),
     // per-person, same shape as the Calling App grant check below.

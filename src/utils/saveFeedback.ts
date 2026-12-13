@@ -35,7 +35,7 @@ export function isWriteRequest(url: string, method: string): boolean {
   if (table) return !BACKGROUND.test(table[1]);
   if (/\/storage\/v1\/object\//.test(path)) return !/\/object\/(list|sign|info|authenticated|public)\//.test(path);
   const fn = path.match(/\/functions\/v1\/([^/]+)/);
-  if (fn) return !READING_RPC.test(fn[1].replace(/-/g, '_')) && !/(ai|translate|summary|chat|notify|email|alert)/i.test(fn[1]);
+  if (fn) return !READING_RPC.test(fn[1].replace(/-/g, '_')) && !/(ai|translate|summary|chat|notify|email|alert|improve)/i.test(fn[1]);
   return m === 'PUT' && /\/auth\/v1\/user$/.test(path); // password / email change
 }
 
@@ -81,10 +81,18 @@ async function reasonFrom(res: Response): Promise<string> {
   return 'Please try again.';
 }
 
+let lastPress: Kind | null = null;
+let deleteCheck: ((url: string, method: string, saving: boolean) => boolean) | null = null;
+/** A last "are you sure?" asked just before a delete is sent. */
+export function setDeleteCheck(fn: typeof deleteCheck) { deleteCheck = fn; }
+
 /** Give this to a database client as its `fetch`: it behaves exactly like fetch and only watches. */
 export async function trackedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   const method = init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : 'GET');
+  if (deleteCheck && !deleteCheck(url, method, lastPress === 'save')) {
+    return new Response(JSON.stringify({ message: 'Delete cancelled.' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+  }
   if (Date.now() > armedUntil || !isWriteRequest(url, method)) return fetch(input, init);
 
   pending += 1;
@@ -113,6 +121,7 @@ export function watchSavePresses(root: Document = document) {
     const label = (button.textContent || (button as HTMLInputElement).value || '').trim()
       || button.getAttribute('aria-label') || button.getAttribute('title') || '';
     const k = pressKind(label);
+    lastPress = k;
     if (k) arm(k);
   }, true);
   root.addEventListener('submit', () => arm('save'), true);

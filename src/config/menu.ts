@@ -165,6 +165,14 @@ export const MENU: MenuItem[] = [
     group: "Overview",
   },
   {
+    id: "recycle-bin",
+    title: "Recycle Bin",
+    route: ROUTES.RECYCLE_BIN,
+    icon: "trash-2",
+    visible: true,
+    group: "Overview",
+  },
+  {
     id: "my-tickets",
     title: "Support Tickets",
     route: ROUTES.MY_TICKETS,

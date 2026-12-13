@@ -17,6 +17,10 @@ import { TextStyle, Color, FontFamily, FontSize } from '@tiptap/extension-text-s
 import Underline from '@tiptap/extension-underline';
 import ImageExtension from '@tiptap/extension-image';
 import TextAlign from '@tiptap/extension-text-align';
+import { TaskItem, TaskList } from '@tiptap/extension-list';
+import { PAGE_TEMPLATES } from './pageTemplates';
+import ImproveWriting from './ImproveWriting';
+import { usePlatformOwner } from './usePlatformOwner';
 import Placeholder from '@tiptap/extension-placeholder';
 import CharacterCount from '@tiptap/extension-character-count';
 import { useEffect, useRef, useState } from 'react';
@@ -597,6 +601,9 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   const pageRef = useRef(page); // the editor's own callbacks are created once, so they read the page from here
   const [showPageMenu, setShowPageMenu] = useState(false);
   const [showCalloutMenu, setShowCalloutMenu] = useState(false);
+  const [showTemplateMenu, setShowTemplateMenu] = useState(false);
+  const isOwner = usePlatformOwner(); // templates, checklist and AI are offered to the platform owner only
+  const [improving, setImproving] = useState(false);
   const [popupPanel, setPopupPanel] = useState<'text' | 'highlight' | null>(null);
 
   const editor = useEditor({
@@ -610,6 +617,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       GlitterHighlight.configure({ multicolor: true }),
       GlitterText,
       Callout,
+      TaskList,
+      TaskItem,
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       Placeholder.configure({ placeholder: 'Start writing…' }),
       InlinePicture,
@@ -757,7 +766,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   // the colour panel of the little popup closes once the words are no longer selected
   useEffect(() => {
     if (!editor) return;
-    const onSelect = () => { if (editor.state.selection.empty) setPopupPanel(null); };
+    const onSelect = () => { if (editor.state.selection.empty) { setPopupPanel(null); setImproving(false); } };
     editor.on('selectionUpdate', onSelect);
     return () => { editor.off('selectionUpdate', onSelect); };
   }, [editor]);
@@ -1200,15 +1209,21 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           <ToolbarButton onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive('italic')} title="Italic"><IconItalic /></ToolbarButton>
           <ToolbarButton onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive('underline')} title="Underline"><IconUnderline /></ToolbarButton>
           <div className="mx-0.5 h-5 w-px bg-slate-200" />
-          <ToolbarButton onClick={() => setPopupPanel((v) => (v === 'text' ? null : 'text'))} active={popupPanel === 'text'} title="Text colour & glitter">
+          <ToolbarButton onClick={() => { setImproving(false); setPopupPanel((v) => (v === 'text' ? null : 'text')); }} active={popupPanel === 'text'} title="Text colour & glitter">
             <span className="flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 text-[10px] font-bold text-red-600">A</span>
           </ToolbarButton>
-          <ToolbarButton onClick={() => setPopupPanel((v) => (v === 'highlight' ? null : 'highlight'))} active={popupPanel === 'highlight'} title="Highlight & glitter highlight">
+          <ToolbarButton onClick={() => { setImproving(false); setPopupPanel((v) => (v === 'highlight' ? null : 'highlight')); }} active={popupPanel === 'highlight'} title="Highlight & glitter highlight">
             <span className="flex h-4 w-4 items-center justify-center rounded bg-yellow-300 text-[10px] font-bold">H</span>
           </ToolbarButton>
           <button type="button" title="Gold highlight" aria-label="Gold highlight" onMouseDown={(e) => { e.preventDefault(); applyHighlight(GOLD); }} className="h-5 w-5 flex-shrink-0 rounded ring-1 ring-inset ring-slate-300" style={{ backgroundColor: GOLD }} />
           <div className="mx-0.5 h-5 w-px bg-slate-200" />
           <ToolbarButton onClick={() => { setPopupPanel(null); editor.chain().focus().unsetAllMarks().run(); }} title="Clear formatting">✕</ToolbarButton>
+          {isOwner && (
+            <ToolbarButton onClick={() => { setPopupPanel(null); setImproving((v) => !v); }} active={improving} title="Improve writing (AI)">
+              <span className="whitespace-nowrap text-[11px] font-bold">✨ AI</span>
+            </ToolbarButton>
+          )}
+          {improving && <div className="absolute left-0 top-full z-30 mt-1"><ImproveWriting editor={editor} onClose={() => setImproving(false)} /></div>}
           {popupPanel && (
             <div className="absolute left-0 top-full z-30 mt-1 max-h-[60vh] overflow-y-auto">{colorPanel(popupPanel, () => setPopupPanel(null), true)}</div>
           )}
@@ -1408,6 +1423,23 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         <ToolbarButton onClick={() => editor.chain().focus().setHorizontalRule().run()} title="Divider line">
           <span className="inline-block w-4 text-center text-base font-bold leading-4">―</span>
         </ToolbarButton>
+        {isOwner && <>
+        <ToolbarButton onClick={() => editor.chain().focus().toggleTaskList().run()} active={editor.isActive('taskList')} title="Checklist (readers can tick the boxes)">
+          <span className="text-[11px] font-bold">☑ List</span>
+        </ToolbarButton>
+        <div>
+          <ToolbarButton onClick={() => { setShowTemplateMenu((v) => !v); setShowPageMenu(false); setShowCalloutMenu(false); }} title="Ready-made page templates">
+            <span className="text-[11px] font-bold">📄 Template</span>
+          </ToolbarButton>
+          {showTemplateMenu && (
+            <div className="absolute left-0 top-full z-20 mt-1 w-48 rounded-lg border border-slate-200 bg-white p-1.5 shadow-xl">
+              {PAGE_TEMPLATES.map((t) => (
+                <button key={t.id} type="button" onClick={() => { setShowTemplateMenu(false); editor.chain().focus().insertContent(t.html).run(); }} className="block w-full rounded px-2 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100">{t.label}</button>
+              ))}
+            </div>
+          )}
+        </div>
+        </>}
 
         {annotatable && (
           <button
