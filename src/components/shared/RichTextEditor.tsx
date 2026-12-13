@@ -41,6 +41,8 @@ import { splitMathFromText, convertMathInHtml } from '../../utils/mathRender';
 import ImageEditModal from './ImageEditModal';
 import ImageAnnotator, { type Annotation } from './ImageAnnotator';
 import ImageCropper from './ImageCropper';
+import BackgroundRemover from './BackgroundRemover';
+import { shrinkPicture } from '../../utils/imageAlpha';
 import ContentWatermark, { noCopyProps, type WatermarkConfig } from './ContentWatermark';
 
 interface RichTextEditorProps {
@@ -569,6 +571,9 @@ function ToolbarButton({ onClick, title, active, disabled, children }: {
 function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, resetKey, toolbarExtra, storageKey, watermark, onWatermarkChange, noCopy, onNoCopyChange, annotatable = false }: RichTextEditorProps) {
   const [annotating, setAnnotating] = useState<{ src: string; initial: Annotation[]; isNew?: boolean } | null>(null);
   const [cropping, setCropping] = useState<{ src: string } | null>(null);
+  const [cuttingOut, setCuttingOut] = useState<{ src: string } | null>(null);
+  // the editor is created once, so paste / drop reach the current upload function through this
+  const addPicturesRef = useRef<(files: File[], at?: number) => void>(() => {});
   const [showProtectMenu, setShowProtectMenu] = useState(false);
   const showProtectControl = !!watermark && !!onWatermarkChange;
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -665,6 +670,10 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         const cd = event.clipboardData;
         if (!cd) return false;
         const html = cd.getData('text/html');
+        // a copied picture or screenshot (not writing that happens to contain pictures) is uploaded like a chosen file
+        const pictures = Array.from(cd.files).filter((f) => f.type.startsWith('image/'));
+        const words = html ? (new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '').trim() : cd.getData('text/plain').trim();
+        if (pictures.length && !words) { addPicturesRef.current(pictures); return true; }
         if (html && /class="[^"]*katex/.test(html)) return false;
         if (html && /<(table|ul|ol|li|h[1-6]|strong|b|em|img)\b/i.test(html)) return false; // real formatted content: leave it alone
         const pieces = splitMathFromText(cd.getData('text/plain'));
@@ -678,6 +687,14 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           ]);
         });
         view.dispatch(view.state.tr.replaceSelection(new Slice(Fragment.from(nodes), 0, 0)).scrollIntoView());
+        return true;
+      },
+      // a picture file dragged in from the computer
+      handleDrop: (view, event, _slice, moved) => {
+        const pictures = Array.from(event.dataTransfer?.files ?? []).filter((f) => f.type.startsWith('image/'));
+        if (moved || !pictures.length) return false;
+        event.preventDefault();
+        addPicturesRef.current(pictures, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos);
         return true;
       },
       handleDOMEvents: {
@@ -839,6 +856,35 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     } finally {
       setUploadingImage(false);
     }
+  }
+
+  async function addPictures(files: File[], at?: number) {
+    if (!editor) return;
+    setUploadingImage(true);
+    try {
+      for (const file of files) {
+        const url = await onImageUpload(await shrinkPicture(file));
+        const chain = editor.chain().focus();
+        if (at !== undefined) chain.setTextSelection(Math.min(at, editor.state.doc.content.size));
+        chain.setImage({ src: url }).run();
+        // leave the cursor after the picture, so the next one (or typing) does not replace it
+        const { selection, doc } = editor.state;
+        if ('node' in selection) editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(doc.resolve(selection.to), 1)));
+        at = undefined;
+      }
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'The picture could not be added.');
+    } finally {
+      setUploadingImage(false);
+    }
+  }
+  useEffect(() => { addPicturesRef.current = (files, at) => { void addPictures(files, at); }; });
+
+  async function handleCutOutSave(file: File) {
+    if (!editor) return;
+    const url = await onImageUpload(file); // a failure throws back into the remover, which stays open
+    editor.chain().focus().updateAttributes('image', { src: url, orig: null, annot: null }).run();
+    setCuttingOut(null);
   }
 
   /** Opens the drawing tool on the selected picture — on its ORIGINAL if it was drawn on before. */
@@ -1689,6 +1735,9 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
               {!shape && (
                 <button type="button" onClick={openCropper} className={btn}>✂ Crop</button>
               )}
+              {!shape && (
+                <button type="button" onClick={() => { if (!img.annot || confirm('This removes the drawings on the picture (you can draw again after). Continue?')) setCuttingOut({ src: String(img.orig || img.src) }); }} className={btn}>🪄 Remove background</button>
+              )}
               {(annotatable || !!img.annot) && !shape && (
                 <button type="button" onClick={openAnnotator} className="rounded-md bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700">
                   ✏️ Draw arrows, circles, brackets &amp; text on it
@@ -1760,6 +1809,10 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
 
       {cropping && (
         <ImageCropper src={cropping.src} onCancel={() => setCropping(null)} onSave={handleCroppedSave} />
+      )}
+
+      {cuttingOut && (
+        <BackgroundRemover src={cuttingOut.src} onCancel={() => setCuttingOut(null)} onSave={handleCutOutSave} />
       )}
 
       {annotating && (

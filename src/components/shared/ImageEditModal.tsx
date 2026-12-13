@@ -10,8 +10,9 @@
 // Pure canvas, no new dependency — same hand-rolled-editor convention as HotspotZoneEditor.
 
 import { useEffect, useRef, useState } from "react";
+import { canvasHasTransparency } from "../../utils/imageAlpha";
 
-export type ImageFrame = "rectangle" | "rounded" | "square" | "circle" | "oval" | "hexagon";
+export type ImageFrame = "whole" | "rectangle" | "rounded" | "square" | "circle" | "oval" | "hexagon";
 
 const FRAME_OPTIONS: { value: ImageFrame; label: string; aspect: number; clip: "none" | "rounded" | "circle" | "oval" | "hexagon" }[] = [
   { value: "rectangle", label: "Rectangle", aspect: 16 / 9, clip: "none" },
@@ -20,6 +21,8 @@ const FRAME_OPTIONS: { value: ImageFrame; label: string; aspect: number; clip: "
   { value: "circle", label: "Circle", aspect: 1, clip: "circle" },
   { value: "oval", label: "Oval", aspect: 4 / 3, clip: "oval" },
   { value: "hexagon", label: "Hexagon", aspect: 1, clip: "hexagon" },
+  // the picture's own shape, nothing cut off (its aspect is read from the picture)
+  { value: "whole", label: "Whole picture", aspect: 0, clip: "none" },
 ];
 
 const VIEWPORT_W = 320; // on-screen preview box — output is rendered separately at OUTPUT_MAX
@@ -106,25 +109,39 @@ export default function ImageEditModal({
 
   useEffect(() => {
     let cancelled = false;
-    loadImage(file).then((i) => { if (!cancelled) setImg(i); });
+    loadImage(file).then((i) => {
+      if (cancelled) return;
+      // a see-through picture (logo, cut-out) starts whole, so no part of it is cut off
+      if (!frames && !defaultFrame && /png|webp/i.test(file.type)) {
+        const probe = document.createElement("canvas");
+        probe.width = Math.min(200, i.naturalWidth);
+        probe.height = Math.max(1, Math.round((i.naturalHeight * probe.width) / i.naturalWidth));
+        probe.getContext("2d")?.drawImage(i, 0, 0, probe.width, probe.height);
+        if (canvasHasTransparency(probe)) setFrame("whole");
+      }
+      setImg(i);
+    });
     return () => { cancelled = true; };
   }, [file]);
 
-  const active = allowedFrames.find((f) => f.value === frame) ?? allowedFrames[0];
-  const viewH = VIEWPORT_W / active.aspect;
+  const chosen = allowedFrames.find((f) => f.value === frame) ?? allowedFrames[0];
+  const active = chosen.value === "whole" ? { ...chosen, aspect: img ? img.naturalWidth / img.naturalHeight : 16 / 9 } : chosen;
+  // a very tall picture gets a narrower box, so the buttons stay on the screen
+  const viewW = Math.min(VIEWPORT_W, 360 * active.aspect);
+  const viewH = viewW / active.aspect;
 
   // "cover" scale — the minimum zoom that still fills the viewport with no gaps, before the
   // user's own zoom multiplier is applied.
   function coverScale(): number {
     if (!img) return 1;
-    return Math.max(VIEWPORT_W / img.naturalWidth, viewH / img.naturalHeight);
+    return Math.max(viewW / img.naturalWidth, viewH / img.naturalHeight);
   }
 
   function clampOffset(next: { x: number; y: number }, scale: number): { x: number; y: number } {
     if (!img) return next;
     const dispW = img.naturalWidth * scale;
     const dispH = img.naturalHeight * scale;
-    const maxX = Math.max(0, (dispW - VIEWPORT_W) / 2);
+    const maxX = Math.max(0, (dispW - viewW) / 2);
     const maxY = Math.max(0, (dispH - viewH) / 2);
     return { x: Math.min(maxX, Math.max(-maxX, next.x)), y: Math.min(maxY, Math.max(-maxY, next.y)) };
   }
@@ -165,8 +182,8 @@ export default function ImageEditModal({
 
       applyCanvasClip(ctx, active.clip === "none" ? "rectangle" : frame, outW, outH);
 
-      // Map the on-screen pan/zoom (in VIEWPORT_W-space) into the output canvas's own scale.
-      const outScale = outW / VIEWPORT_W;
+      // Map the on-screen pan/zoom (in preview-box space) into the output canvas's own scale.
+      const outScale = outW / viewW;
       const scale = coverScale() * zoom * outScale;
       const dispW = img.naturalWidth * scale;
       const dispH = img.naturalHeight * scale;
@@ -174,7 +191,8 @@ export default function ImageEditModal({
       const dy = outH / 2 - dispH / 2 + offset.y * outScale;
       ctx.drawImage(img, dx, dy, dispW, dispH);
 
-      const needsAlpha = active.clip === "circle" || active.clip === "oval" || active.clip === "hexagon";
+      // PNG whenever any part is see-through (the picture itself, or the corners outside the frame)
+      const needsAlpha = canvasHasTransparency(canvas);
       const mime = needsAlpha ? "image/png" : "image/jpeg";
       const blob: Blob = await new Promise((resolve, reject) =>
         canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Export failed."))), mime, 0.85)
@@ -210,8 +228,8 @@ export default function ImageEditModal({
         </div>
 
         <div
-          className="relative mx-auto touch-none select-none overflow-hidden rounded-xl bg-slate-900"
-          style={{ width: VIEWPORT_W, height: viewH, clipPath: clipPath(frame), cursor: dragging ? "grabbing" : "grab" }}
+          className="relative mx-auto touch-none select-none overflow-hidden rounded-xl"
+          style={{ background: "repeating-conic-gradient(#cbd5e1 0% 25%, #fff 0% 50%) 0 0 / 20px 20px", width: viewW, height: viewH, clipPath: clipPath(frame), cursor: dragging ? "grabbing" : "grab" }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}

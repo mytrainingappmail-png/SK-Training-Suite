@@ -3,6 +3,7 @@
 // touched — the caller gets a NEW cropped picture and decides what to do with it.
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { canvasHasTransparency } from "../../utils/imageAlpha";
 
 interface Rect { x: number; y: number; w: number; h: number } // all 0..1 of the picture
 type Handle = "move" | "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
@@ -77,7 +78,7 @@ export default function ImageCropper({ src, title = "Crop picture", onCancel, on
 
   // the picture as shown — re-made only when the file or the rotation changes, never while dragging the frame
   const canvas = useMemo(() => (source ? rotated(source.img, turns) : null), [source, turns]);
-  const shownUrl = useMemo(() => (canvas ? canvas.toDataURL("image/jpeg", 0.92) : null), [canvas]);
+  const shownUrl = useMemo(() => (canvas ? canvas.toDataURL(canvasHasTransparency(canvas) ? "image/png" : "image/jpeg", 0.92) : null), [canvas]);
 
   const aspect = canvas ? canvas.width / canvas.height : 1; // picture width / height
 
@@ -161,7 +162,7 @@ export default function ImageCropper({ src, title = "Crop picture", onCancel, on
       out.width = Math.max(1, Math.round(sw * scale));
       out.height = Math.max(1, Math.round(sh * scale));
       out.getContext("2d")!.drawImage(canvas, sx, sy, sw, sh, 0, 0, out.width, out.height);
-      const png = source.type === "image/png";
+      const png = canvasHasTransparency(out);
       const blob: Blob = await new Promise((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not crop the picture."))), png ? "image/png" : "image/jpeg", 0.92));
       await onSave(new File([blob], `cropped-${Date.now()}.${png ? "png" : "jpg"}`, { type: blob.type }));
     } catch (e) {
