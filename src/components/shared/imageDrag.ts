@@ -6,6 +6,7 @@
 import type { Editor } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
+import { isShapeSrc, shapeIntoText, textSpotAt } from './shapeInline';
 
 /** A drawn shape is a small inline SVG. Without this attribute it would only grow evenly; with it, it can be made thin, long or fat. */
 export function stretchableShape(src: string): string {
@@ -116,6 +117,13 @@ export function attachMoveGrip(host: HTMLElement, picture: HTMLImageElement, edi
     document.body.appendChild(ghost);
     const scroller = editor.view.dom.closest('.overflow-y-auto') as HTMLElement | null;
     let moved = false;
+    // a shape let go on a line of words goes INTO that line (a bar shows the exact spot)
+    const dragged = editor.state.doc.nodeAt(start);
+    const canGoInText = !!dragged && isShapeSrc(dragged.attrs.src) && !dragged.attrs.annot;
+    const caret = document.createElement('div');
+    caret.setAttribute('data-drop-caret', '');
+    caret.style.cssText = 'position:fixed;width:3px;border-radius:2px;background:#4F46E5;pointer-events:none;z-index:10000;display:none';
+    document.body.appendChild(caret);
 
     const target = (e: PointerEvent) => {
       const col = column(editor.view);
@@ -134,12 +142,21 @@ export function attachMoveGrip(host: HTMLElement, picture: HTMLImageElement, edi
       ghost.style.display = 'block';
       ghost.style.left = `${t.col.left + t.left}px`;
       ghost.style.top = `${t.top}px`;
+      const spot = canGoInText ? textSpotAt(editor.view, e.clientX, e.clientY) : null;
+      caret.style.display = spot ? 'block' : 'none';
+      ghost.style.opacity = spot ? '0.35' : '1';
+      if (spot) {
+        caret.style.left = `${spot.left - 1}px`;
+        caret.style.top = `${spot.top}px`;
+        caret.style.height = `${spot.height}px`;
+      }
     };
     const stop = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', stop);
       ghost.remove();
+      caret.remove();
     };
     const onUp = (e: PointerEvent) => {
       stop();
@@ -148,6 +165,11 @@ export function attachMoveGrip(host: HTMLElement, picture: HTMLImageElement, edi
       if (from === undefined) return;
       const node = editor.state.doc.nodeAt(from);
       if (!node) return;
+      const spot = canGoInText ? textSpotAt(editor.view, e.clientX, e.clientY) : null;
+      if (spot) {
+        const fontPx = parseFloat(getComputedStyle(editor.view.dom).fontSize);
+        if (shapeIntoText(editor, from, spot.pos, { width: rect.width, height: rect.height, fontPx })) return;
+      }
       const t = target(e);
       const v = verticalPlace(editor.view, from, movingHeight, t.top);
       const h = horizontalPlace(t.left, rect.width, t.col.width);

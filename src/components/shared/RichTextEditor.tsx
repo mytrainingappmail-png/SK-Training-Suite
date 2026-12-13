@@ -25,6 +25,7 @@ import { createPortal } from 'react-dom';
 import { TextSelection } from '@tiptap/pm/state';
 import { ResizableNodeView } from '@tiptap/core';
 import { attachMoveGrip, nudgePicture, stretchableShape } from './imageDrag';
+import { canJoinNextLine, joinNextLine, shapeIntoText, shapeOutOfText, textEndBefore } from './shapeInline';
 import { InlinePicture, INLINE_PICTURE_SIZES, INLINE_PICTURE_LINES, cleanInlineEm, cleanInlineLine } from './inlinePicture';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { MathNode } from './mathExtension';
@@ -537,7 +538,7 @@ function IconSpinner({ className = 'h-4 w-4' }: { className?: string }) {
 /** The little formatting popup is for selected TEXT only - not over a selected picture, shape or formula (they have their own bar).
  * Kept outside the component on purpose: a new function on every render would make the popup re-register for ever. */
 function showTextPopup({ editor, from, to }: { editor: { isActive: (name: string) => boolean }; from: number; to: number }) {
-  return from !== to && !editor.isActive('image') && !editor.isActive('math');
+  return from !== to && !editor.isActive('image') && !editor.isActive('inlinePicture') && !editor.isActive('math');
 }
 
 function ToolbarButton({ onClick, title, active, disabled, children }: {
@@ -577,6 +578,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   const [gridHover, setGridHover] = useState<{ r: number; c: number }>({ r: 3, c: 3 });
   const [showShapesMenu, setShowShapesMenu] = useState(false);
   const [shapeColor, setShapeColor] = useState(SHAPE_COLORS[0]);
+  /** A new shape goes inside the line where the cursor is, or gets a line of its own. */
+  const [shapeInLine, setShapeInLine] = useState(true);
   /** The Formula window: open for a new formula, or for editing the one at `pos`. */
   const [formulaDialog, setFormulaDialog] = useState<{ latex: string; display: boolean; pos: number | null } | null>(null);
 
@@ -944,7 +947,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
 
   function insertShape(shape: { viewBox?: string; body: (c: string) => string }, label: string) {
     const src = shapeDataUri(shape.body(shapeColor), shape.viewBox ?? '0 0 100 100');
-    editor?.chain().focus().setImage({ src, alt: label }).run();
+    if (shapeInLine) editor?.chain().focus().insertContent({ type: 'inlinePicture', attrs: { src, alt: label } }).run();
+    else editor?.chain().focus().setImage({ src, alt: label }).run();
     setShowShapesMenu(false);
   }
 
@@ -970,14 +974,24 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   function setImageOpacity(pct: number) {
     editor?.chain().focus().updateAttributes('image', { opacity: pct >= 100 ? null : Math.max(0.1, pct / 100) }).run();
   }
-  // A shape is a small SVG; change every colour in it to the picked one.
-  function recolourShape(color: string) {
+  function putShapeInLineAbove() {
     if (!editor) return;
-    const src = String(editor.getAttributes('image').src ?? '');
+    const from = editor.state.selection.from;
+    const to = textEndBefore(editor, from);
+    const el = selectedImageElement();
+    if (to === null || !el) return;
+    shapeIntoText(editor, from, to, { width: el.offsetWidth, height: el.offsetHeight, fontPx: parseFloat(getComputedStyle(editor.view.dom).fontSize) });
+    editor.view.focus();
+  }
+  // A shape is a small SVG; change every colour in it to the picked one.
+  function recolourShape(color: string, type: 'image' | 'inlinePicture' = 'image') {
+    if (!editor) return;
+    const src = String(editor.getAttributes(type).src ?? '');
     const prefix = 'data:image/svg+xml,';
     if (!src.startsWith(prefix)) return;
     const svg = decodeURIComponent(src.slice(prefix.length)).replace(/(fill|stroke)="#[0-9A-Fa-f]{6}"/g, `$1="${color}"`);
-    editor.chain().focus().updateAttributes('image', { src: prefix + encodeURIComponent(svg) }).run();
+    const at = editor.state.selection.from;
+    editor.chain().focus().updateAttributes(type, { src: prefix + encodeURIComponent(svg) }).setNodeSelection(at).run();
   }
 
   function openFormulaDialog() {
@@ -1384,6 +1398,17 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
                 🎨 Drawing board
                 <span className="block font-normal text-indigo-100">Place arrows, boxes, circles &amp; text anywhere and move them freely</span>
               </button>
+              <div className="mb-3">
+                <p className="mb-1.5 text-xs font-semibold text-slate-400">Put the shape</p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {([[true, 'In the text line'], [false, 'On its own line']] as const).map(([value, text]) => (
+                    <button key={text} type="button" aria-pressed={shapeInLine === value} onClick={() => setShapeInLine(value)} className={`rounded-lg border px-2 py-1.5 text-xs font-semibold ${shapeInLine === value ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 text-slate-600 hover:bg-indigo-50'}`}>
+                      {text}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1 text-[11px] text-slate-400">{shapeInLine ? 'Click in your text first: the shape goes exactly there.' : 'A bigger shape on a separate line, which you can drag about.'}</p>
+              </div>
               {SHAPE_GROUPS.map((group) => (
                 <div key={group.label} className="mb-2 last:mb-0">
                   <p className="mb-1.5 text-xs font-semibold text-slate-400">{group.label}</p>
@@ -1510,11 +1535,16 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         const on = 'rounded-md border border-indigo-600 bg-indigo-600 px-2.5 py-1.5 font-semibold text-white';
         // the picture stays selected after a change, so several changes can be made one after another
         const set = (attrs: Record<string, unknown>) => { const at = editor.state.selection.from; editor.chain().focus().updateAttributes('inlinePicture', attrs).setNodeSelection(at).run(); };
+        const shape = isShapeSrc(p.src);
+        const at = editor.state.selection.from;
         return (
           <div className="space-y-2 border-b border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold">🖼 Small picture in the text</span>
-              <span className="text-indigo-600">— it moves with the words. Click just before or after it and type; press Delete to remove it. Copy and paste it to put the same picture in front of other lines.</span>
+              <span className="font-semibold">{shape ? '🔷 Shape in the text line' : '🖼 Small picture in the text'}</span>
+              <span className="text-indigo-600">— it moves with the words. Drag it with the mouse to another spot in the text. Click just before or after it and type; press Delete to remove it.</span>
+              {canJoinNextLine(editor, at) && (
+                <button type="button" onClick={() => { joinNextLine(editor, at); editor.view.focus(); }} className="rounded-md bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700">⤴ Bring the next line beside it</button>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -1531,7 +1561,16 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
                   <button key={l.id} type="button" onClick={() => set({ line: l.id })} className={line === l.id ? on : btn}>{l.label}</button>
                 ))}
               </div>
-              <button type="button" onClick={() => editor.chain().focus().deleteSelection().run()} className="rounded-md border border-red-300 bg-white px-2.5 py-1.5 font-semibold text-red-700 hover:bg-red-50">Remove picture</button>
+              {shape && (
+                <div className="flex items-center gap-1.5">
+                  <span className="font-semibold">Colour</span>
+                  {SHAPE_COLORS.map((c) => (
+                    <button key={c} type="button" title={c} onClick={() => recolourShape(c, 'inlinePicture')} className="h-5 w-5 rounded-full ring-1 ring-inset ring-slate-300" style={{ backgroundColor: c }} />
+                  ))}
+                </div>
+              )}
+              {shape && <button type="button" onClick={() => { shapeOutOfText(editor, at); editor.view.focus(); }} className={btn}>Put on its own line</button>}
+              <button type="button" onClick={() => editor.chain().focus().deleteSelection().run()} className="rounded-md border border-red-300 bg-white px-2.5 py-1.5 font-semibold text-red-700 hover:bg-red-50">{shape ? 'Remove shape' : 'Remove picture'}</button>
             </div>
           </div>
         );
@@ -1548,7 +1587,10 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           <div className="space-y-2 border-b border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold">{shape ? '🔷 Shape selected' : '🖼 Picture selected'}</span>
-              <span className="text-indigo-600">— drag the round corner dots{shape ? ' or the side bars to make it bigger, thinner, longer or fatter' : ' to resize it'}; drag it with the mouse (or “✥ Move”) up, down, left or right; the arrow keys nudge it (Shift = bigger steps).</span>
+              <span className="text-indigo-600">— drag the round corner dots{shape ? ' or the side bars to make it bigger, thinner, longer or fatter' : ' to resize it'}; drag it with the mouse (or “✥ Move”) up, down, left or right{shape ? '; let go on a line of words to put it inside that line' : ''}; the arrow keys nudge it (Shift = bigger steps).</span>
+              {shape && textEndBefore(editor, editor.state.selection.from) !== null && (
+                <button type="button" onClick={putShapeInLineAbove} className="rounded-md bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700">↥ Put it beside the words above</button>
+              )}
               {!shape && (
                 <button type="button" onClick={openCropper} className={btn}>✂ Crop</button>
               )}

@@ -64,6 +64,13 @@ export const InlinePicture = Node.create({
         default: 'middle',
         parseHTML: (el: HTMLElement) => cleanInlineLine(el.getAttribute('data-line')),
       },
+      opacity: {
+        default: null,
+        parseHTML: (el: HTMLElement) => {
+          const v = parseFloat(el.style.opacity);
+          return Number.isFinite(v) && v > 0 && v < 1 ? v : null;
+        },
+      },
     };
   },
 
@@ -83,7 +90,7 @@ export const InlinePicture = Node.create({
           'data-em': String(em),
           'data-line': line,
           // inline styles so it looks the same in every reader, e-mail and print view
-          style: `display:inline-block;height:${em}em;width:auto;max-width:100%;object-fit:contain;vertical-align:${line};margin:0 0.25em;border-radius:4px`,
+          style: `display:inline-block;height:${em}em;width:auto;max-width:100%;object-fit:contain;vertical-align:${line};margin:0 0.25em;border-radius:4px${node.attrs.opacity ? `;opacity:${Number(node.attrs.opacity)}` : ''}`,
         },
       ),
     ];
