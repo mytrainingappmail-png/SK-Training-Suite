@@ -10,8 +10,38 @@ import html2canvas from "html2canvas-pro";
 // the standard html2canvas+jsPDF recipe. No prior PDF precedent existed
 // in this codebase (everything else uses window.print() or isn't a real
 // PDF at all — see the SVG-certificate export), so this is the first.
+// The capture cannot cut shapes out (CSS clip-path), so for the PDF the cut shapes of a diagram are redrawn as SVG.
+function redrawCutShapes(original: HTMLElement, clone: HTMLElement) {
+  const copies = clone.querySelectorAll<HTMLElement>("[data-shape]");
+  original.querySelectorAll<HTMLElement>("[data-shape]").forEach((shape, i) => {
+    const paint = getComputedStyle(shape, "::before");
+    const cut = paint.clipPath.match(/^polygon\((.*)\)$/);
+    const copy = copies[i];
+    if (!cut || !copy) return;
+    const svg = clone.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const { offsetWidth: w, offsetHeight: h } = shape;
+    svg.setAttribute("width", String(w));
+    svg.setAttribute("height", String(h));
+    svg.setAttribute("viewBox", "0 0 100 100");
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.style.cssText = "position:absolute;left:0;top:0";
+    const points = cut[1].split(",").map((p) => p.trim().split(/\s+/).map((v, j) => (v.endsWith("%") ? parseFloat(v) : (parseFloat(v) / (j ? h : w)) * 100)).join(",")).join(" ");
+    const polygon = clone.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "polygon");
+    polygon.setAttribute("points", points);
+    polygon.setAttribute("fill", shape.style.getPropertyValue("--sh"));
+    polygon.setAttribute("fill-opacity", paint.opacity);
+    svg.appendChild(polygon);
+    copy.style.setProperty("--sh", "transparent");
+    copy.insertBefore(svg, copy.firstChild);
+  });
+}
+
+export function captureForPdf(element: HTMLElement): Promise<HTMLCanvasElement> {
+  return html2canvas(element, { scale: 2, useCORS: true, backgroundColor: "#ffffff", onclone: (_doc: Document, clone: HTMLElement) => redrawCutShapes(element, clone) });
+}
+
 export async function exportElementAsPdf(element: HTMLElement, filename: string): Promise<void> {
-  const canvas = await html2canvas(element, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
+  const canvas = await captureForPdf(element);
 
   const pdf = new jsPDF({ unit: "pt", format: "a4" });
   const pageWidth = pdf.internal.pageSize.getWidth();

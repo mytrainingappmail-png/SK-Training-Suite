@@ -119,9 +119,3 @@ export function contentBox(boxes: { x: number; y: number; w: number; h: number; 
   right = Math.min(1, right + pad); bottom = Math.min(aspect, bottom + pad);
   return right > left && bottom > top ? { x: left, y: top, w: right - left, h: bottom - top } : { x: 0, y: 0, w: 1, h: aspect };
 }
-
-/** Writing colour for a shape: white on a dark filled shape, dark on a light or outline-only one. */
-export function inkOnShape(svg: string): string {
-  const fill = svg.match(/<(?:rect|circle|ellipse|polygon|path)[^>]* fill="(#[0-9a-fA-F]{6})"/)?.[1];
-  return fill ? readableOn(fill) : '#0F172A';
-}

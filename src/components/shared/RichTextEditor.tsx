@@ -31,7 +31,7 @@ import { ResizableNodeView } from '@tiptap/core';
 import { attachMoveGrip, nudgePicture, stretchableShape } from './imageDrag';
 import { ColorPanel, PagePanel } from './StyleMenus';
 import { CALLOUTS, Callout, GOLD, GOLD_SHINE, GlitterHighlight, GlitterText, hasPageLook, joinPage, pageStyle, splitPage, type PageLook } from './textStyling';
-import { canJoinNextLine, joinNextLine, shapeIntoText, shapeOutOfText, shapeWithSize, textEndBefore } from './shapeInline';
+import { canJoinNextLine, joinNextLine, shapeIntoText, shapeOutOfText, textEndBefore } from './shapeInline';
 import { InlinePicture, INLINE_PICTURE_SIZES, INLINE_PICTURE_LINES, cleanInlineEm, cleanInlineLine } from './inlinePicture';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { MathNode } from './mathExtension';
@@ -42,7 +42,9 @@ import ImageEditModal from './ImageEditModal';
 import ImageAnnotator, { type Annotation } from './ImageAnnotator';
 import ImageCropper from './ImageCropper';
 import BackgroundRemover from './BackgroundRemover';
-import { CLEAR_BOARD, designObject, inkOnShape, type DesignType } from './boardObjects';
+import { Diagram, DiagramShape, addShape, currentShape, duplicateShape, insertDiagram, orderShape, removeDiagram, removeShape, resizeDiagram, setShape, swapShape } from './diagramExtension';
+import { DIAGRAM_COLORS, READY_DIAGRAMS, SHAPE_KINDS, kindFromLabel, newShape } from './diagramData';
+import { PICTURE_EFFECTS, toggleEffect } from './pictureEffects';
 import { shrinkPicture } from '../../utils/imageAlpha';
 import ContentWatermark, { noCopyProps, type WatermarkConfig } from './ContentWatermark';
 
@@ -98,6 +100,7 @@ const AnnotatableImage = ImageExtension.extend({
       let box: HTMLElement | null = null; // the resize wrapper; its flex row places the picture left / centre / right
       const applyLook = (n: typeof node) => {
         const op = Number(n.attrs.opacity);
+        if (n.attrs.fx) el.setAttribute('data-fx', String(n.attrs.fx)); else el.removeAttribute('data-fx');
         el.style.opacity = Number.isFinite(op) && op > 0 && op < 1 ? String(op) : '';
         el.style.width = n.attrs.width ? `${n.attrs.width}px` : '';
         el.style.height = n.attrs.height ? `${n.attrs.height}px` : '';
@@ -213,6 +216,12 @@ const AnnotatableImage = ImageExtension.extend({
           if (!h) return {};
           return w ? { height: h, style: `height:auto;aspect-ratio:${w}/${h}` } : { height: h };
         },
+      },
+      // PowerPoint-style looks (shadow, frame, black & white…), kept as words on the picture and drawn by CSS
+      fx: {
+        default: null,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-fx'),
+        renderHTML: (attrs: Record<string, unknown>) => (attrs.fx ? { 'data-fx': attrs.fx as string } : {}),
       },
       annot: {
         default: null,
@@ -629,9 +638,11 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       Callout,
       TaskList,
       TaskItem,
-      TextAlign.configure({ types: ['heading', 'paragraph'] }),
+      TextAlign.configure({ types: ['heading', 'paragraph', 'diagramShape'] }),
       Placeholder.configure({ placeholder: 'Start writing…' }),
       InlinePicture,
+      Diagram,
+      DiagramShape,
       AnnotatableImage.configure({ inline: false, allowBase64: true }), // shapes are small inline SVG pictures - without this they vanished when the page was reopened
       TableWithStyle.configure({ resizable: true }),
       TableRowWithHeight,
@@ -900,23 +911,19 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     setAnnotating({ src: base, initial });
   }
 
-  /** Text box, sticky note or tape (platform owner): a clear board with that object ready to type on. */
-  function openDesign(type: DesignType) {
-    const object = designObject(type, 0.5, 0.3, `d${Date.now().toString(36)}`);
-    setShowDesignMenu(false);
-    setAnnotating({ src: CLEAR_BOARD, initial: [object], isNew: true, select: object.id });
-  }
-
-  /** Writing on a selected shape: the shape becomes the background and a see-through text box sits on it. */
+  /** A selected drawn shape becomes a diagram shape of the same look, ready to type into. */
   function writeOnShape() {
     const el = selectedImageElement();
     if (!editor || !el) return;
-    const src = String(editor.getAttributes('image').src ?? '');
-    const width = el.offsetWidth, height = el.offsetHeight;
-    const base = shapeWithSize(stretchableShape(src), width * 6, height * 6);
-    const ratio = height / width;
-    const box = { ...designObject('textbox', 0.5, ratio / 2, `d${Date.now().toString(36)}`), x1: 0.1, x2: 0.9, y1: ratio * 0.2, y2: ratio * 0.8, plain: true, color: inkOnShape(decodeURIComponent(src)), fs: 0.07, text: 'Text' };
-    setAnnotating({ src: base, initial: [box], select: box.id, size: { width, height } });
+    const from = editor.state.selection.from;
+    const node = editor.state.doc.nodeAt(from);
+    if (!node) return;
+    const kind = kindFromLabel(String(node.attrs.alt ?? ''));
+    const colour = decodeURIComponent(String(node.attrs.src)).match(/(?:fill|stroke)="(#[0-9a-fA-F]{6})"/)?.[1];
+    const column = Math.max(200, editor.view.dom.clientWidth - 32);
+    const w = Math.min(100, Math.max(12, Math.round((el.offsetWidth / column) * 100)));
+    const h = kind === 'line' ? 1 : Math.max(6, Math.round((w * el.offsetHeight) / Math.max(1, el.offsetWidth)));
+    insertDiagram(editor, h + 4, [newShape(kind, Math.round(50 - w / 2), 2, { w, h, ...(colour ? { fill: colour } : {}) })], { from, to: from + node.nodeSize });
   }
 
   /** A blank white page to compose a diagram on: every arrow, box, circle and text can be placed, moved and resized freely. */
@@ -1052,6 +1059,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   }
 
   function insertShape(shape: { viewBox?: string; body: (c: string) => string }, label: string) {
+    // while working in a diagram the gallery adds to it
+    if (editor && currentShape(editor)) { addShape(editor, kindFromLabel(label), shapeColor); setShowShapesMenu(false); return; }
     const src = shapeDataUri(shape.body(shapeColor), shape.viewBox ?? '0 0 100 100');
     if (shapeInLine) editor?.chain().focus().insertContent({ type: 'inlinePicture', attrs: { src, alt: label } }).run();
     else editor?.chain().focus().setImage({ src, alt: label }).run();
@@ -1545,14 +1554,23 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
 
         {isOwner && (
           <div>
-            <ToolbarButton onClick={() => { setShowDesignMenu((v) => !v); setShowShapesMenu(false); }} title="Text box, sticky notes and tape" active={showDesignMenu}>
-              <span className="inline-block w-4 text-center leading-4">🗒</span>
+            <ToolbarButton onClick={() => { setShowDesignMenu((v) => !v); setShowShapesMenu(false); }} title="Diagram: shapes you can write on" active={showDesignMenu}>
+              <span className="whitespace-nowrap text-xs font-bold leading-4">🔷 Diagram</span>
             </ToolbarButton>
             {showDesignMenu && (
-              <div className="absolute left-0 top-full z-20 mt-1 w-60 max-w-full rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
-                {([['textbox', '🔤 Text box'], ['note', '🟨 Sticky note'], ['lined', '📌 Pinned note'], ['tape', '🩹 Clear tape']] as const).map(([type, label]) => (
-                  <button key={type} type="button" onClick={() => openDesign(type)} className="block w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-indigo-50">{label}</button>
-                ))}
+              <div className="absolute left-0 top-full z-20 mt-1 max-h-80 w-80 max-w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
+                <p className="mb-1.5 text-xs font-semibold text-slate-400">Ready diagrams</p>
+                <div className="mb-3 grid grid-cols-2 gap-1.5">
+                  {READY_DIAGRAMS.map((d) => (
+                    <button key={d.key} type="button" onClick={() => { if (editor) insertDiagram(editor, d.height, d.shapes); setShowDesignMenu(false); }} className="rounded-lg border border-slate-200 px-2 py-2 text-left text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50">{d.label}</button>
+                  ))}
+                </div>
+                <p className="mb-1.5 text-xs font-semibold text-slate-400">One shape (click inside a diagram first to add to it)</p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {SHAPE_KINDS.map((k) => (
+                    <button key={k.kind} type="button" onClick={() => { if (editor) addShape(editor, k.kind); setShowDesignMenu(false); }} className="rounded-lg border border-slate-200 px-2 py-1.5 text-left text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50">{k.label}</button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -1707,6 +1725,33 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         />
       )}
 
+      {isOwner && (() => {
+        const at = currentShape(editor);
+        if (!at) return null;
+        const btn = 'rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-indigo-50';
+        return (
+          <div data-shape-bar className="flex flex-wrap items-center gap-1.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[&>*]:shrink-0 border-b border-indigo-100 bg-indigo-50/60 px-3 py-2 text-xs">
+            <span className="font-bold text-indigo-900">Shape</span>
+            {DIAGRAM_COLORS.map((c) => (
+              <button key={c} type="button" aria-label={`Shape colour ${c}`} onClick={() => setShape(editor, { fill: c })} style={{ backgroundColor: c }} className={`h-6 w-6 rounded-full border-2 ${at.node.attrs.fill === c ? 'border-indigo-600 ring-2 ring-indigo-300' : 'border-slate-300'}`} />
+            ))}
+            <input type="color" aria-label="Any shape colour" value={String(at.node.attrs.fill)} onChange={(e) => setShape(editor, { fill: e.target.value })} className="h-7 w-8 cursor-pointer rounded border border-slate-300 bg-white" />
+            <button type="button" className={btn} onClick={() => setShape(editor, { turn: (Number(at.node.attrs.turn) - 15) % 360 })}>⟲ Tilt</button>
+            <button type="button" className={btn} onClick={() => setShape(editor, { turn: (Number(at.node.attrs.turn) + 15) % 360 })}>⟳ Tilt</button>
+            <button type="button" className={btn} onClick={() => swapShape(editor)}>⇄ Horizontal / Vertical</button>
+            <button type="button" aria-pressed={!!Number(at.node.attrs.shadow)} className={btn} onClick={() => setShape(editor, { shadow: Number(at.node.attrs.shadow) ? 0 : 1 })}>Shadow</button>
+            <button type="button" className={btn} onClick={() => orderShape(editor, 'front')}>To front</button>
+            <button type="button" className={btn} onClick={() => orderShape(editor, 'back')}>To back</button>
+            <button type="button" className={btn} onClick={() => duplicateShape(editor)}>Copy shape</button>
+            <button type="button" className={`${btn} text-red-600`} onClick={() => removeShape(editor)}>Delete shape</button>
+            <span className="mx-1 font-bold text-indigo-900">Diagram</span>
+            <button type="button" className={btn} onClick={() => resizeDiagram(editor, 8)}>Taller</button>
+            <button type="button" className={btn} onClick={() => resizeDiagram(editor, -8)}>Shorter</button>
+            <button type="button" className={`${btn} text-red-600`} onClick={() => { if (window.confirm('Delete the whole diagram?')) removeDiagram(editor); }}>Delete diagram</button>
+          </div>
+        );
+      })()}
+
       {editor.isActive('inlinePicture') && (() => {
         const p = editor.getAttributes('inlinePicture') as Record<string, unknown>;
         const em = cleanInlineEm(p.em);
@@ -1776,6 +1821,18 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
               )}
               {!shape && (
                 <button type="button" onClick={() => { if (!img.annot || confirm('This removes the drawings on the picture (you can draw again after). Continue?')) setCuttingOut({ src: String(img.orig || img.src) }); }} className={btn}>🪄 Remove background</button>
+              )}
+              {isOwner && (
+                <div className="flex w-full flex-wrap items-center gap-1.5">
+                  <span className="font-bold text-slate-500">Effects</span>
+                  {PICTURE_EFFECTS.map(([key, label]) => {
+                    const on = String(img.fx ?? '').split(' ').includes(key);
+                    return (
+                      <button key={key} type="button" aria-pressed={on} onClick={() => editor.chain().focus().updateAttributes('image', { fx: toggleEffect(img.fx, key) }).run()} className={`rounded-md border px-2.5 py-1.5 font-semibold ${on ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-indigo-50'}`}>{label}</button>
+                    );
+                  })}
+                  <button type="button" onClick={() => editor.chain().focus().updateAttributes('image', { fx: null }).run()} className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-500 hover:bg-indigo-50">No effect</button>
+                </div>
               )}
               {shape && isOwner && (
                 <button type="button" onClick={writeOnShape} className="rounded-md bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700">✍ Write on this shape</button>
