@@ -244,3 +244,11 @@ ul[data-type="taskList"] > li[data-checked="true"] > div { text-decoration: line
   img[data-fx~="tilt"] { transform: rotate(-3deg); }
   img[data-fx~="tilt"], img[data-fx~="frame"] { margin-top: 14px !important; margin-bottom: 14px !important; }
 }
+
+/* Audio on a page (editor and reader) */
+@layer base {
+  figure[data-audio] { margin: 0.75rem 0; padding: 0.75rem; border: 1px solid #c7d2fe; border-radius: 0.75rem; background: #eef2ff; clear: both; }
+  figure[data-audio] figcaption { display: flex; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.5rem; font-size: 0.875rem; font-weight: 700; color: #312e81; }
+  figure[data-audio] figcaption button { font-size: 0.75rem; font-weight: 600; color: #dc2626; }
+  figure[data-audio] audio { display: block; width: 100%; }
+}

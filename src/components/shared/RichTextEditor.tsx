@@ -45,6 +45,8 @@ import BackgroundRemover from './BackgroundRemover';
 import { Diagram, DiagramShape, addShape, currentShape, duplicateShape, insertDiagram, orderShape, removeDiagram, removeShape, resizeDiagram, setShape, swapShape } from './diagramExtension';
 import { DIAGRAM_COLORS, READY_DIAGRAMS, SHAPE_KINDS, kindFromLabel, newShape } from './diagramData';
 import { PICTURE_EFFECTS, toggleEffect } from './pictureEffects';
+import { AudioClip } from './audioExtension';
+import AudioStudio from './AudioStudio';
 import { shrinkPicture } from '../../utils/imageAlpha';
 import ContentWatermark, { noCopyProps, type WatermarkConfig } from './ContentWatermark';
 
@@ -600,6 +602,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   const [gridHover, setGridHover] = useState<{ r: number; c: number }>({ r: 3, c: 3 });
   const [showShapesMenu, setShowShapesMenu] = useState(false);
   const [showDesignMenu, setShowDesignMenu] = useState(false);
+  const [showAudio, setShowAudio] = useState(false);
   const [shapeColor, setShapeColor] = useState(SHAPE_COLORS[0]);
   /** A new shape goes inside the line where the cursor is, or gets a line of its own. */
   const [shapeInLine, setShapeInLine] = useState(true);
@@ -643,6 +646,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       InlinePicture,
       Diagram,
       DiagramShape,
+      AudioClip,
       AnnotatableImage.configure({ inline: false, allowBase64: true }), // shapes are small inline SVG pictures - without this they vanished when the page was reopened
       TableWithStyle.configure({ resizable: true }),
       TableRowWithHeight,
@@ -1056,6 +1060,17 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       return false;
     });
     editor.view.dispatch(tr);
+  }
+
+  /** The audio player goes after what the cursor is in; the script, if wanted, under it. */
+  function addAudio({ src, title, script }: { src: string; title: string; script: string }) {
+    setShowAudio(false);
+    if (!editor) return;
+    const { selection, doc } = editor.state;
+    if ('node' in selection) editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(doc.resolve(selection.to), 1)));
+    const lines = script.split('\n').map((l) => l.trim()).filter(Boolean)
+      .map((l) => ({ type: 'paragraph', content: [{ type: 'text', text: l }] }));
+    editor.chain().focus().insertContent([{ type: 'audioClip', attrs: { src, title } }, ...lines, { type: 'paragraph' }]).run();
   }
 
   function insertShape(shape: { viewBox?: string; body: (c: string) => string }, label: string) {
@@ -1553,6 +1568,12 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         </ToolbarButton>
 
         {isOwner && (
+          <ToolbarButton onClick={() => setShowAudio(true)} title="Audio: write a call script and have it read out, or upload a recording">
+            <span className="whitespace-nowrap text-xs font-bold leading-4">🔊 Audio</span>
+          </ToolbarButton>
+        )}
+
+        {isOwner && (
           <div>
             <ToolbarButton onClick={() => { setShowDesignMenu((v) => !v); setShowShapesMenu(false); }} title="Diagram: shapes you can write on" active={showDesignMenu}>
               <span className="whitespace-nowrap text-xs font-bold leading-4">🔷 Diagram</span>
@@ -1913,6 +1934,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       {cuttingOut && (
         <BackgroundRemover src={cuttingOut.src} onCancel={() => setCuttingOut(null)} onSave={handleCutOutSave} />
       )}
+
+      {showAudio && <AudioStudio onAdd={addAudio} onClose={() => setShowAudio(false)} />}
 
       {annotating && (
         <ImageAnnotator design={isOwner} startSelected={annotating.select} src={annotating.src} initial={annotating.initial} title={annotating.isNew ? 'Drawing board' : undefined} onCancel={() => setAnnotating(null)} onSave={handleAnnotatedSave} />
