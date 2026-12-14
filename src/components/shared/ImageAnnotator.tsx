@@ -6,8 +6,10 @@
 // drawing stays exactly in place at any size.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { NOTE_COLORS, centredText, contentBox, designMarkup, designObject, isClearBoard, isDesignType, turned, type DesignType } from "./boardObjects";
 
-export type AnnotationType = "arrow" | "line" | "ellipse" | "rect" | "bracket" | "highlight" | "text";
+export type AnnotationType = "arrow" | "line" | "ellipse" | "rect" | "bracket" | "highlight" | "text" | DesignType;
 
 export interface Annotation {
   id: string;
@@ -27,6 +29,10 @@ export interface Annotation {
   label?: boolean;
   /** bracket bulges to the other side */
   flip?: boolean;
+  /** degrees, for text boxes, notes and tape */
+  tilt?: number;
+  /** a text box with no white box behind the words */
+  plain?: boolean;
 }
 
 const COLORS = ["#DC2626", "#F59E0B", "#16A34A", "#2563EB", "#7C3AED", "#EC4899", "#0F172A", "#FFFFFF"];
@@ -40,6 +46,13 @@ const TOOLS: { id: AnnotationType | "select"; icon: string; label: string }[] = 
   { id: "bracket", icon: "{ }", label: "Bracket" },
   { id: "highlight", icon: "▮", label: "Highlight" },
   { id: "text", icon: "T", label: "Text" },
+];
+/** Extra tools of the platform owner. */
+const DESIGN_TOOLS: typeof TOOLS = [
+  { id: "textbox", icon: "🔤", label: "Text box" },
+  { id: "note", icon: "🟨", label: "Sticky note" },
+  { id: "lined", icon: "📌", label: "Pinned note" },
+  { id: "tape", icon: "🩹", label: "Clear tape" },
 ];
 const FONT = "Arial, Helvetica, sans-serif";
 
@@ -80,6 +93,7 @@ function escapeXml(s: string): string {
 function shapeMarkup(a: Annotation, selected = false): string {
   const stroke = `stroke="${a.color}" stroke-width="${a.sw}" stroke-linecap="round" stroke-linejoin="round"${a.dash ? ` stroke-dasharray="${a.sw * 3} ${a.sw * 2.4}"` : ""}`;
   const minX = Math.min(a.x1, a.x2), minY = Math.min(a.y1, a.y2), w = Math.abs(a.x2 - a.x1), h = Math.abs(a.y2 - a.y1);
+  if (isDesignType(a.type)) return designMarkup(a);
   let out = "";
   switch (a.type) {
     case "line":
@@ -120,6 +134,8 @@ function shapeMarkup(a: Annotation, selected = false): string {
       break;
     }
   }
+  // writing inside a box or circle
+  if (a.type === "rect" || a.type === "ellipse") out += centredText(a, minX, minY, w, h, a.color === "#FFFFFF" ? "#0F172A" : a.color);
   return selected ? `<g>${out}</g>` : out;
 }
 
@@ -150,8 +166,8 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-/** Flattens the picture + drawings into one PNG (max 2000px wide). */
-async function exportPng(img: HTMLImageElement, annotations: Annotation[]): Promise<Blob> {
+/** Flattens the picture + drawings into one PNG (max 2000px wide). A clear board is trimmed to what is on it. */
+async function exportPng(img: HTMLImageElement, annotations: Annotation[], clear: boolean): Promise<{ blob: Blob; display?: { width: number; height: number } }> {
   const scale = Math.min(1, 2000 / img.naturalWidth);
   const W = Math.round(img.naturalWidth * scale), H = Math.round(img.naturalHeight * scale);
   const canvas = document.createElement("canvas");
@@ -163,7 +179,19 @@ async function exportPng(img: HTMLImageElement, annotations: Annotation[]): Prom
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 1 ${aspect}">${annotations.map((a) => shapeMarkup(a)).join("")}</svg>`;
   const svgImg = await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
   ctx.drawImage(svgImg, 0, 0, W, H);
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not save the picture."))), "image/png"));
+  let out = canvas;
+  let display: { width: number; height: number } | undefined;
+  if (clear && annotations.length) {
+    const box = contentBox(annotations.map((a) => ({ ...bounds(a), tilt: a.tilt })), aspect);
+    out = document.createElement("canvas");
+    out.width = Math.max(1, Math.round(box.w * W));
+    out.height = Math.max(1, Math.round(box.h * W));
+    out.getContext("2d")!.drawImage(canvas, box.x * W, box.y * W, out.width, out.height, 0, 0, out.width, out.height);
+    // shown at half size, so it stays sharp
+    display = { width: Math.round(out.width / 2), height: Math.round(out.height / 2) };
+  }
+  const blob = await new Promise<Blob>((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not save the picture."))), "image/png"));
+  return { blob, display };
 }
 
 interface Props {
@@ -173,11 +201,16 @@ interface Props {
   initial?: Annotation[];
   title?: string;
   onCancel: () => void;
-  /** Gets the flattened PNG and the drawn objects. */
-  onSave: (result: { file: File; annotations: Annotation[] }) => void | Promise<void>;
+  /** Gets the flattened PNG, the drawn objects and (clear boards) the size to show it at. */
+  onSave: (result: { file: File; annotations: Annotation[]; display?: { width: number; height: number } }) => void | Promise<void>;
+  /** Also offer text box, sticky notes, tape and writing inside shapes (platform owner). */
+  design?: boolean;
+  /** Start with this object already chosen, ready to type. */
+  startSelected?: string;
 }
 
-export default function ImageAnnotator({ src, initial = [], title = "Draw on picture", onCancel, onSave }: Props) {
+export default function ImageAnnotator({ src, initial = [], title = "Draw on picture", onCancel, onSave, design = false, startSelected }: Props) {
+  const clear = isClearBoard(src);
   const [objUrl, setObjUrl] = useState<string | null>(null);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -185,8 +218,8 @@ export default function ImageAnnotator({ src, initial = [], title = "Draw on pic
   const [items, setItems] = useState<Annotation[]>(initial);
   const [past, setPast] = useState<Annotation[][]>([]);
   const [future, setFuture] = useState<Annotation[][]>([]);
-  const [tool, setTool] = useState<AnnotationType | "select">("arrow");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tool, setTool] = useState<AnnotationType | "select">(startSelected || clear ? "select" : "arrow");
+  const [selectedId, setSelectedId] = useState<string | null>(startSelected ?? null);
   const [color, setColor] = useState(COLORS[0]);
   const [sw, setSw] = useState(STROKES[1].v);
   const [saving, setSaving] = useState(false);
@@ -271,6 +304,14 @@ export default function ImageAnnotator({ src, initial = [], title = "Draw on pic
   function startDraw(e: React.PointerEvent<SVGSVGElement>) {
     if (tool === "select") { setSelectedId(null); return; }
     const p = point(e);
+    // one tap places a ready-made box / note / tape
+    if (isDesignType(tool)) {
+      const a = designObject(tool, p.x, p.y, newId());
+      commit([...items, a]);
+      setSelectedId(a.id);
+      setTool("select");
+      return;
+    }
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     if (tool === "text") {
       const a: Annotation = { id: newId(), type: "text", color, sw, x1: p.x, y1: p.y, x2: p.x, y2: p.y, text: "Text", fs: 0.032, bold: true, label: false };
@@ -366,8 +407,8 @@ export default function ImageAnnotator({ src, initial = [], title = "Draw on pic
     setSaving(true);
     setSaveError("");
     try {
-      const blob = await exportPng(img, items);
-      await onSave({ file: new File([blob], `annotated-${Date.now()}.png`, { type: "image/png" }), annotations: items });
+      const { blob, display } = await exportPng(img, items, clear);
+      await onSave({ file: new File([blob], `annotated-${Date.now()}.png`, { type: "image/png" }), annotations: items, display });
     } catch (e) {
       setSaveError(e instanceof Error ? e.message : "Could not save the picture. Please try again.");
       setSaving(false);
@@ -382,8 +423,9 @@ export default function ImageAnnotator({ src, initial = [], title = "Draw on pic
   const hs = 0.012; // handle half-size, in picture-width units
   const isShapeWithStroke = selected && ["arrow", "line", "ellipse", "rect", "bracket"].includes(selected.type);
 
-  return (
-    <div className="fixed inset-0 z-[70] flex flex-col bg-slate-950 text-slate-100">
+  // drawn on the page itself, so a form or pop-up around the editor cannot shift or cut it
+  return createPortal(
+    <div className="fixed inset-0 z-[10000] flex flex-col bg-slate-950 text-slate-100">
       {/* top bar */}
       <div className="flex items-center gap-2 border-b border-slate-800 bg-slate-900 px-3 py-2">
         <h3 className="mr-auto truncate text-sm font-bold">{title}</h3>
@@ -399,7 +441,7 @@ export default function ImageAnnotator({ src, initial = [], title = "Draw on pic
 
       {/* tools */}
       <div className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-800 bg-slate-900/80 px-3 py-2">
-        {TOOLS.map((t) => (
+        {(design ? [...TOOLS, ...DESIGN_TOOLS] : TOOLS).map((t) => (
           <button
             key={t.id}
             onClick={() => { setTool(t.id); if (t.id !== "select") setSelectedId(null); }}
@@ -411,7 +453,7 @@ export default function ImageAnnotator({ src, initial = [], title = "Draw on pic
           </button>
         ))}
         <span className="mx-1 h-8 w-px shrink-0 bg-slate-700" />
-        {COLORS.map((c) => {
+        {(selected && isDesignType(selected.type) && selected.type !== "textbox" ? NOTE_COLORS : COLORS).map((c) => {
           const active = (selected ? selected.color : color) === c;
           return (
             <button
@@ -446,7 +488,9 @@ export default function ImageAnnotator({ src, initial = [], title = "Draw on pic
           <div className="text-sm text-slate-400">Loading picture…</div>
         ) : (
           <div className="relative max-h-full max-w-full" style={{ aspectRatio: `${1 / aspect}`, width: "min(100%, max(18rem, calc((100vh - 15rem) / " + aspect + ")))" }}>
-            <img src={objUrl} alt="" draggable={false} className="absolute inset-0 h-full w-full select-none" />
+            {clear
+              ? <div className="absolute inset-0 rounded-lg" style={{ background: "repeating-conic-gradient(#e2e8f0 0% 25%, #fff 0% 50%) 0 0 / 24px 24px" }} />
+              : <img src={objUrl} alt="" draggable={false} className="absolute inset-0 h-full w-full select-none" />}
             <svg
               ref={svgRef}
               viewBox={`0 0 1 ${aspect}`}
@@ -506,6 +550,36 @@ export default function ImageAnnotator({ src, initial = [], title = "Draw on pic
                 <label className="flex items-center gap-1"><input type="checkbox" checked={!!selected.label} onChange={(e) => update(selected.id, { label: e.target.checked })} /> Coloured background</label>
               </>
             )}
+            {design && (isDesignType(selected.type) || selected.type === "rect" || selected.type === "ellipse") && (
+              <>
+                <textarea
+                  key={selected.id}
+                  value={selected.text ?? ""}
+                  onChange={(e) => update(selected.id, { text: e.target.value })}
+                  onFocus={(e) => e.target.select()}
+                  autoFocus={isDesignType(selected.type)}
+                  rows={2}
+                  placeholder={selected.type === "rect" || selected.type === "ellipse" ? "Write inside this shape" : "Type here"}
+                  className="min-w-[10rem] flex-1 resize-none rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-sm text-white outline-none focus:border-violet-500"
+                />
+                <label className="flex items-center gap-1.5">Letters
+                  <input type="range" min={0.014} max={0.08} step={0.002} value={selected.fs ?? 0.028} onChange={(e) => update(selected.id, { fs: Number(e.target.value) })} className="w-24" />
+                </label>
+                <label className="flex items-center gap-1"><input type="checkbox" checked={!!selected.bold} onChange={(e) => update(selected.id, { bold: e.target.checked })} /> Bold</label>
+              </>
+            )}
+            {isDesignType(selected.type) && (
+              <label className="flex items-center gap-1.5">Tilt
+                <input type="range" min={-30} max={30} step={1} value={selected.tilt ?? 0} onChange={(e) => update(selected.id, { tilt: Number(e.target.value) })} className="w-24" />
+              </label>
+            )}
+            {selected.type === "textbox" && (
+              <label className="flex items-center gap-1"><input type="checkbox" checked={!!selected.plain} onChange={(e) => update(selected.id, { plain: e.target.checked })} /> Words only</label>
+            )}
+            {selected.type === "tape" && (["Horizontal", "Vertical"] as const).map((way) => {
+              const on = (Math.abs(selected.y2 - selected.y1) > Math.abs(selected.x2 - selected.x1)) === (way === "Vertical");
+              return <button key={way} type="button" aria-pressed={on} onClick={() => { if (!on) update(selected.id, turned(selected)); }} className={`rounded-lg border px-2.5 py-1.5 font-semibold ${on ? "border-violet-400 bg-violet-600 text-white" : "border-slate-700 hover:bg-slate-800"}`}>{way}</button>;
+            })}
             {(selected.type === "ellipse" || selected.type === "rect") && (
               <label className="flex items-center gap-1"><input type="checkbox" checked={!!selected.fill} onChange={(e) => update(selected.id, { fill: e.target.checked })} /> Soft fill</label>
             )}
@@ -516,6 +590,8 @@ export default function ImageAnnotator({ src, initial = [], title = "Draw on pic
               <button onClick={() => update(selected.id, { flip: !selected.flip })} className="rounded-lg border border-slate-700 px-2.5 py-1.5 font-semibold hover:bg-slate-800">⇅ Flip side</button>
             )}
             <span className="ml-auto flex gap-1.5">
+              {design && <button onClick={() => commit([...items.filter((a) => a.id !== selected.id), selected])} className="rounded-lg border border-slate-700 px-2.5 py-1.5 font-semibold hover:bg-slate-800">⬆ To front</button>}
+              {design && <button onClick={() => commit([selected, ...items.filter((a) => a.id !== selected.id)])} className="rounded-lg border border-slate-700 px-2.5 py-1.5 font-semibold hover:bg-slate-800">⬇ To back</button>}
               <button onClick={() => duplicate(selected.id)} className="rounded-lg border border-slate-700 px-2.5 py-1.5 font-semibold hover:bg-slate-800">⧉ Copy</button>
               <button onClick={() => remove(selected.id)} className="rounded-lg border border-red-900/60 px-2.5 py-1.5 font-semibold text-red-300 hover:bg-red-500/10">🗑 Delete</button>
             </span>
@@ -540,6 +616,7 @@ export default function ImageAnnotator({ src, initial = [], title = "Draw on pic
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

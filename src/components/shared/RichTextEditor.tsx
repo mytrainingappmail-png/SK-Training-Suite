@@ -31,7 +31,7 @@ import { ResizableNodeView } from '@tiptap/core';
 import { attachMoveGrip, nudgePicture, stretchableShape } from './imageDrag';
 import { ColorPanel, PagePanel } from './StyleMenus';
 import { CALLOUTS, Callout, GOLD, GOLD_SHINE, GlitterHighlight, GlitterText, hasPageLook, joinPage, pageStyle, splitPage, type PageLook } from './textStyling';
-import { canJoinNextLine, joinNextLine, shapeIntoText, shapeOutOfText, textEndBefore } from './shapeInline';
+import { canJoinNextLine, joinNextLine, shapeIntoText, shapeOutOfText, shapeWithSize, textEndBefore } from './shapeInline';
 import { InlinePicture, INLINE_PICTURE_SIZES, INLINE_PICTURE_LINES, cleanInlineEm, cleanInlineLine } from './inlinePicture';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { MathNode } from './mathExtension';
@@ -42,6 +42,7 @@ import ImageEditModal from './ImageEditModal';
 import ImageAnnotator, { type Annotation } from './ImageAnnotator';
 import ImageCropper from './ImageCropper';
 import BackgroundRemover from './BackgroundRemover';
+import { CLEAR_BOARD, designObject, inkOnShape, type DesignType } from './boardObjects';
 import { shrinkPicture } from '../../utils/imageAlpha';
 import ContentWatermark, { noCopyProps, type WatermarkConfig } from './ContentWatermark';
 
@@ -569,7 +570,7 @@ function ToolbarButton({ onClick, title, active, disabled, children }: {
 }
 
 function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, resetKey, toolbarExtra, storageKey, watermark, onWatermarkChange, noCopy, onNoCopyChange, annotatable = false }: RichTextEditorProps) {
-  const [annotating, setAnnotating] = useState<{ src: string; initial: Annotation[]; isNew?: boolean } | null>(null);
+  const [annotating, setAnnotating] = useState<{ src: string; initial: Annotation[]; isNew?: boolean; select?: string; size?: { width: number; height: number } } | null>(null);
   const [cropping, setCropping] = useState<{ src: string } | null>(null);
   const [cuttingOut, setCuttingOut] = useState<{ src: string } | null>(null);
   // the editor is created once, so paste / drop reach the current upload function through this
@@ -589,6 +590,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   /** Size shown while hovering the "Insert table" grid. */
   const [gridHover, setGridHover] = useState<{ r: number; c: number }>({ r: 3, c: 3 });
   const [showShapesMenu, setShowShapesMenu] = useState(false);
+  const [showDesignMenu, setShowDesignMenu] = useState(false);
   const [shapeColor, setShapeColor] = useState(SHAPE_COLORS[0]);
   /** A new shape goes inside the line where the cursor is, or gets a line of its own. */
   const [shapeInLine, setShapeInLine] = useState(true);
@@ -898,6 +900,25 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     setAnnotating({ src: base, initial });
   }
 
+  /** Text box, sticky note or tape (platform owner): a clear board with that object ready to type on. */
+  function openDesign(type: DesignType) {
+    const object = designObject(type, 0.5, 0.3, `d${Date.now().toString(36)}`);
+    setShowDesignMenu(false);
+    setAnnotating({ src: CLEAR_BOARD, initial: [object], isNew: true, select: object.id });
+  }
+
+  /** Writing on a selected shape: the shape becomes the background and a see-through text box sits on it. */
+  function writeOnShape() {
+    const el = selectedImageElement();
+    if (!editor || !el) return;
+    const src = String(editor.getAttributes('image').src ?? '');
+    const width = el.offsetWidth, height = el.offsetHeight;
+    const base = shapeWithSize(stretchableShape(src), width * 6, height * 6);
+    const ratio = height / width;
+    const box = { ...designObject('textbox', 0.5, ratio / 2, `d${Date.now().toString(36)}`), x1: 0.1, x2: 0.9, y1: ratio * 0.2, y2: ratio * 0.8, plain: true, color: inkOnShape(decodeURIComponent(src)), fs: 0.07, text: 'Text' };
+    setAnnotating({ src: base, initial: [box], select: box.id, size: { width, height } });
+  }
+
   /** A blank white page to compose a diagram on: every arrow, box, circle and text can be placed, moved and resized freely. */
   function openBoard() {
     const blank = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="850"><rect width="1400" height="850" fill="#FFFFFF"/></svg>');
@@ -922,20 +943,23 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     setCropping(null);
   }
 
-  async function handleAnnotatedSave({ file, annotations }: { file: File; annotations: Annotation[] }) {
+  async function handleAnnotatedSave({ file, annotations, display }: { file: File; annotations: Annotation[]; display?: { width: number; height: number } }) {
     if (!editor || !annotating) return;
     if (annotating.isNew) {
       // a new drawing board: put the finished drawing into the text (nothing drawn = nothing to add)
       if (annotations.length > 0) {
         const url = await onImageUpload(file);
-        editor.chain().focus().insertContent({ type: 'image', attrs: { src: url, alt: 'Drawing', orig: annotating.src, annot: JSON.stringify(annotations) } }).run();
+        // a picture that happens to be selected is not replaced: the new one goes after it
+        const { selection, doc } = editor.state;
+        if ('node' in selection) editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(doc.resolve(selection.to), 1)));
+        editor.chain().focus().insertContent({ type: 'image', attrs: { src: url, alt: 'Drawing', orig: annotating.src, annot: JSON.stringify(annotations), ...display } }).run();
       }
     } else if (annotations.length === 0) {
       // Everything was removed: go back to the plain original picture.
       editor.chain().focus().updateAttributes('image', { src: annotating.src, orig: null, annot: null }).run();
     } else {
       const url = await onImageUpload(file); // a failure throws back into the annotator, which stays open
-      editor.chain().focus().updateAttributes('image', { src: url, orig: annotating.src, annot: JSON.stringify(annotations) }).run();
+      editor.chain().focus().updateAttributes('image', { src: url, orig: annotating.src, annot: JSON.stringify(annotations), ...(display ?? annotating.size) }).run();
     }
     setAnnotating(null);
   }
@@ -1519,8 +1543,23 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           <span className="inline-block w-4 text-center text-base font-bold leading-4">∑</span>
         </ToolbarButton>
 
+        {isOwner && (
+          <div>
+            <ToolbarButton onClick={() => { setShowDesignMenu((v) => !v); setShowShapesMenu(false); }} title="Text box, sticky notes and tape" active={showDesignMenu}>
+              <span className="inline-block w-4 text-center leading-4">🗒</span>
+            </ToolbarButton>
+            {showDesignMenu && (
+              <div className="absolute left-0 top-full z-20 mt-1 w-60 max-w-full rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+                {([['textbox', '🔤 Text box'], ['note', '🟨 Sticky note'], ['lined', '📌 Pinned note'], ['tape', '🩹 Clear tape']] as const).map(([type, label]) => (
+                  <button key={type} type="button" onClick={() => openDesign(type)} className="block w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-indigo-50">{label}</button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         <div>
-          <ToolbarButton onClick={() => setShowShapesMenu((v) => !v)} title="Insert shape"><IconShapes /></ToolbarButton>
+          <ToolbarButton onClick={() => { setShowShapesMenu((v) => !v); setShowDesignMenu(false); }} title="Insert shape"><IconShapes /></ToolbarButton>
           {showShapesMenu && (
             <div className="absolute left-0 top-full z-20 mt-1 w-72 max-w-full rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
               <div className="mb-3 flex items-center gap-1.5">
@@ -1738,7 +1777,10 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
               {!shape && (
                 <button type="button" onClick={() => { if (!img.annot || confirm('This removes the drawings on the picture (you can draw again after). Continue?')) setCuttingOut({ src: String(img.orig || img.src) }); }} className={btn}>🪄 Remove background</button>
               )}
-              {(annotatable || !!img.annot) && !shape && (
+              {shape && isOwner && (
+                <button type="button" onClick={writeOnShape} className="rounded-md bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700">✍ Write on this shape</button>
+              )}
+              {(annotatable || isOwner || !!img.annot) && !shape && (
                 <button type="button" onClick={openAnnotator} className="rounded-md bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700">
                   ✏️ Draw arrows, circles, brackets &amp; text on it
                 </button>
@@ -1816,7 +1858,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       )}
 
       {annotating && (
-        <ImageAnnotator src={annotating.src} initial={annotating.initial} title={annotating.isNew ? 'Drawing board' : undefined} onCancel={() => setAnnotating(null)} onSave={handleAnnotatedSave} />
+        <ImageAnnotator design={isOwner} startSelected={annotating.select} src={annotating.src} initial={annotating.initial} title={annotating.isNew ? 'Drawing board' : undefined} onCancel={() => setAnnotating(null)} onSave={handleAnnotatedSave} />
       )}
 
       {pendingImageFile && (
