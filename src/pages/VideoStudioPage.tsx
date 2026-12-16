@@ -1,0 +1,277 @@
+// Video Studio (platform owner only): describe a topic -> the AI plans the scenes -> correct them -> a voice reads each
+// scene -> preview -> make an MP4 and download it. Nothing is stored on the server.
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import SectionHeroBanner from '../components/learning/SectionHeroBanner';
+import { callAudio } from '../components/shared/AudioStudio';
+import { isPlatformOwner } from '../services/platformTexts/platformTextService';
+import {
+  VIDEO_H, VIDEO_THEMES, VIDEO_W, buildTimeline, drawFrame, masterAudio, renderMp4, secondsOf, type VideoScene,
+} from '../utils/videoMaker';
+
+interface Sound { audio: Uint8Array; mime: string; key: string }
+interface Scene { id: number; title: string; points: string; narration: string; image: ImageBitmap | null; imageName: string; sound: Sound | null }
+
+const VOICES: [string, string][] = [['Kore', 'Woman 1'], ['Aoede', 'Woman 2'], ['Charon', 'Man 1'], ['Orus', 'Man 2']];
+const INPUT = 'w-full rounded-lg bg-white px-3 py-2 text-sm text-slate-800 ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-400/40';
+const BTN = 'rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50';
+const MAIN = `${BTN} bg-indigo-600 text-white hover:bg-indigo-700`;
+const SOFT = `${BTN} border border-slate-300 bg-white text-slate-700 hover:bg-slate-100`;
+
+let nextId = 1;
+const newScene = (title = '', points = '', narration = ''): Scene => ({ id: nextId++, title, points, narration, image: null, imageName: '', sound: null });
+const voiceKey = (s: Scene, voice: string, language: string) => `${voice}|${language}|${s.narration.trim()}`;
+const pointsOf = (s: Scene) => s.points.split('\n').map((p) => p.trim()).filter(Boolean);
+
+export default function VideoStudioPage() {
+  const [owner, setOwner] = useState<boolean | null>(null);
+  const [topic, setTopic] = useState('');
+  const [language, setLanguage] = useState<'english' | 'hinglish'>('english');
+  const [minutes, setMinutes] = useState(2);
+  const [voice, setVoice] = useState('Kore');
+  const [themeId, setThemeId] = useState('navy');
+  const [footer, setFooter] = useState('');
+  const [name, setName] = useState('');
+  const [scenes, setScenes] = useState<Scene[]>([]);
+  const [selected, setSelected] = useState(0);
+  const [busy, setBusy] = useState('');
+  const [progress, setProgress] = useState<number | null>(null);
+  const [problem, setProblem] = useState('');
+  const [note, setNote] = useState('');
+  const [playing, setPlaying] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stopRef = useRef<() => void>(() => undefined);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => { void isPlatformOwner().then(setOwner, () => setOwner(false)); }, []);
+  useEffect(() => () => { stopRef.current(); abortRef.current?.abort(); }, []);
+
+  const theme = VIDEO_THEMES.find((t) => t.id === themeId) ?? VIDEO_THEMES[0];
+  const drawable: VideoScene[] = useMemo(() => scenes.map((s) => ({
+    title: s.title || 'Untitled scene', points: pointsOf(s), image: s.image,
+    seconds: s.sound ? secondsOf(s.sound) : Math.max(3, s.narration.trim().split(/\s+/).length / 2.2),
+  })), [scenes]);
+  const timeline = useMemo(() => buildTimeline(drawable), [drawable]);
+  const minutesText = `${Math.floor(timeline.total / 60)}:${String(Math.round(timeline.total % 60)).padStart(2, '0')}`;
+
+  // the slide of the chosen scene, as it will look in the video
+  useEffect(() => {
+    const ctx = canvasRef.current?.getContext('2d');
+    if (!ctx || playing || !drawable.length) return;
+    const at = Math.min(selected, drawable.length - 1);
+    const item = timeline.items[at];
+    drawFrame(ctx, drawable, timeline.items, item.end - 0.1, theme, footer);
+  }, [drawable, timeline, selected, theme, footer, playing]);
+
+  const patch = (id: number, change: Partial<Scene>) => setScenes((all) => all.map((s) => (s.id === id ? { ...s, ...change } : s)));
+
+  async function work<T>(label: string, job: () => Promise<T>): Promise<T | undefined> {
+    setBusy(label); setProblem(''); setNote('');
+    try { return await job(); } catch (e) {
+      setProblem(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+      return undefined;
+    } finally { setBusy(''); setProgress(null); }
+  }
+
+  const plan = () => void work('Planning the scenes…', async () => {
+    const r = await callAudio({ action: 'scenes', prompt: topic, language, minutes });
+    const list = r.scenes as unknown as { title: string; points: string[]; narration: string }[];
+    setScenes(list.map((x) => newScene(x.title, x.points.join('\n'), x.narration)));
+    setSelected(0);
+    if (!name) setName(topic.trim().slice(0, 50));
+  });
+
+  /** Voices only the scenes that are new or changed. Returns the sounds, or null if it failed. */
+  async function voices(): Promise<Sound[] | null> {
+    const out: Sound[] = [];
+    for (let i = 0; i < scenes.length; i += 1) {
+      const s = scenes[i];
+      const key = voiceKey(s, voice, language);
+      if (!s.narration.trim()) throw new Error(`Scene ${i + 1} has nothing to say. Write its narration or remove the scene.`);
+      if (s.sound?.key === key) { out.push(s.sound); continue; }
+      setBusy(`Voice ${i + 1} of ${scenes.length}…`);
+      const r = await callAudio({ action: 'speech', script: s.narration.trim(), language, callerVoice: voice, narrator: true });
+      const sound = { audio: Uint8Array.from(atob(r.audio), (c) => c.charCodeAt(0)), mime: r.mime, key };
+      out.push(sound);
+      setScenes((all) => all.map((x) => (x.id === s.id ? { ...x, sound } : x)));
+    }
+    return out;
+  }
+
+  // the timeline of the voiced scenes (the state above is not updated yet inside the same click)
+  function planned(sounds: Sound[]) {
+    const view = drawable.map((d, i) => ({ ...d, seconds: secondsOf(sounds[i]) }));
+    return { view, ...buildTimeline(view) };
+  }
+
+  const preview = () => void work('Getting the voices ready…', async () => {
+    const sounds = await voices();
+    if (!sounds) return;
+    const { view, items, total } = planned(sounds);
+    const audio = masterAudio(sounds, items, total);
+    const ctx = new AudioContext();
+    const source = ctx.createBufferSource();
+    source.buffer = audio;
+    source.connect(ctx.destination);
+    const started = ctx.currentTime + 0.1;
+    source.start(started);
+    let raf = 0;
+    const screen = canvasRef.current?.getContext('2d');
+    const stop = () => { cancelAnimationFrame(raf); try { source.stop(); } catch { /* already stopped */ } void ctx.close(); setPlaying(false); stopRef.current = () => undefined; };
+    stopRef.current = stop;
+    source.onended = stop;
+    setPlaying(true);
+    const tick = () => {
+      if (screen) drawFrame(screen, view, items, Math.max(0, ctx.currentTime - started), theme, footer);
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+  });
+
+  const make = () => {
+    stopRef.current();
+    void work('Getting the voices ready…', async () => {
+      const sounds = await voices();
+      if (!sounds) return;
+      const { view, items, total } = planned(sounds);
+      const audio = masterAudio(sounds, items, total);
+      const abort = new AbortController();
+      abortRef.current = abort;
+      setBusy('Making the video… keep this page open');
+      setProgress(0);
+      const result = await renderMp4({ scenes: view, items, total, audio, theme, footer, onProgress: setProgress, signal: abort.signal });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(result.blob);
+      link.download = `${(name || 'explainer-video').replace(/[^a-zA-Z0-9-_ ]/g, '').trim().replace(/\s+/g, '-') || 'explainer-video'}.mp4`;
+      link.click();
+      setNote(`Done. The video (${Math.round(result.blob.size / 1024 / 1024 * 10) / 10} MB) is in your Downloads.${result.audioCodec !== 'aac' ? ' This browser saved the sound in a format some apps may not play - use Chrome or Edge on Windows for the safest file.' : ''}`);
+    });
+  };
+
+  if (owner === null) return <p className="p-6 text-sm text-slate-500">Loading…</p>;
+  if (!owner) return <p className="p-6 text-sm font-semibold text-slate-600">Video Studio is available to the platform owner only.</p>;
+
+  const move = (i: number, d: number) => setScenes((all) => {
+    const j = i + d;
+    if (j < 0 || j >= all.length) return all;
+    const copy = [...all];
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+    setSelected(j);
+    return copy;
+  });
+  const current = scenes[Math.min(selected, scenes.length - 1)];
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-5 p-3 sm:p-6">
+      <SectionHeroBanner title="Video Studio" subtitle="Make an explainer video of 1 to 5 minutes with an Indian voice, then download it." />
+      <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Works best on a computer with Google Chrome or Microsoft Edge. Keep this page open while the video is being made.</p>
+
+      <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+        <h3 className="font-bold text-slate-900">1. What is the video about?</h3>
+        <textarea value={topic} onChange={(e) => setTopic(e.target.value)} rows={2} maxLength={1500} className={INPUT} placeholder="e.g. How to start a cold call and get permission to talk" />
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-slate-500">Language</span>
+            {(['english', 'hinglish'] as const).map((l) => (
+              <button key={l} type="button" aria-pressed={language === l} onClick={() => setLanguage(l)}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${language === l ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-white text-slate-700'}`}>{l === 'english' ? 'English' : 'Hinglish'}</button>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-500">Length
+            <select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} className="rounded-lg bg-white px-2 py-1.5 text-sm ring-1 ring-slate-200">
+              {[1, 2, 3, 4, 5].map((m) => <option key={m} value={m}>{m} minute{m > 1 ? 's' : ''}</option>)}
+            </select>
+          </label>
+          <button type="button" onClick={plan} disabled={!!busy || !topic.trim()} className={MAIN}>✨ Plan the scenes</button>
+        </div>
+      </section>
+
+      {scenes.length > 0 && current && (
+        <>
+          <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-bold text-slate-900">2. Scenes <span className="text-xs font-normal text-slate-500">(about {minutesText} long)</span></h3>
+              <button type="button" onClick={() => { setScenes((all) => [...all, newScene()]); setSelected(scenes.length); }} className={SOFT}>+ Add scene</button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {scenes.map((s, i) => (
+                <button key={s.id} type="button" onClick={() => setSelected(i)}
+                  className={`max-w-[10rem] truncate rounded-lg border px-3 py-1.5 text-xs font-semibold ${i === selected ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600'}`}>{i + 1}. {s.title || 'Untitled'}</button>
+              ))}
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div className="space-y-3">
+                <label className="block text-xs font-semibold text-slate-500">Heading on the screen
+                  <input value={current.title} onChange={(e) => patch(current.id, { title: e.target.value })} maxLength={80} className={`${INPUT} mt-1`} />
+                </label>
+                <label className="block text-xs font-semibold text-slate-500">Points on the screen <span className="font-normal">(one per line)</span>
+                  <textarea value={current.points} onChange={(e) => patch(current.id, { points: e.target.value })} rows={4} className={`${INPUT} mt-1`} />
+                </label>
+                <label className="block text-xs font-semibold text-slate-500">What the voice says
+                  <textarea value={current.narration} onChange={(e) => patch(current.id, { narration: e.target.value })} rows={5} maxLength={900} className={`${INPUT} mt-1`} />
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className={`${SOFT} cursor-pointer`}>
+                    {current.image ? '🖼 Change picture' : '🖼 Add a picture'}
+                    <input type="file" accept="image/*" className="hidden" onChange={(e) => {
+                      const f = e.target.files?.[0]; e.target.value = '';
+                      if (f) void createImageBitmap(f).then((image) => patch(current.id, { image, imageName: f.name }), () => setProblem('That picture could not be opened.'));
+                    }} />
+                  </label>
+                  {current.image && <button type="button" onClick={() => patch(current.id, { image: null, imageName: '' })} className={SOFT}>Remove picture</button>}
+                  <button type="button" onClick={() => move(selected, -1)} className={SOFT} aria-label="Move scene up">↑</button>
+                  <button type="button" onClick={() => move(selected, 1)} className={SOFT} aria-label="Move scene down">↓</button>
+                  <button type="button" disabled={scenes.length < 2} onClick={() => {
+                    if (!window.confirm('Remove this scene?')) return;
+                    setScenes((all) => all.filter((s) => s.id !== current.id));
+                    setSelected(Math.max(0, selected - 1));
+                  }} className={`${SOFT} text-rose-600`}>Remove scene</button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <canvas ref={canvasRef} width={VIDEO_W} height={VIDEO_H} className="w-full rounded-xl bg-slate-900 shadow ring-1 ring-slate-200" style={{ aspectRatio: `${VIDEO_W} / ${VIDEO_H}` }} />
+                <p className="text-xs text-slate-500">This is how the slide will look.</p>
+              </div>
+            </div>
+          </section>
+
+          <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+            <h3 className="font-bold text-slate-900">3. Look, voice and make</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-semibold text-slate-500">Voice
+                <select value={voice} onChange={(e) => setVoice(e.target.value)} className={`${INPUT} mt-1`}>{VOICES.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
+              </label>
+              <label className="text-xs font-semibold text-slate-500">Colours
+                <select value={themeId} onChange={(e) => setThemeId(e.target.value)} className={`${INPUT} mt-1`}>{VIDEO_THEMES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+              </label>
+              <label className="text-xs font-semibold text-slate-500">Small text at the bottom <span className="font-normal">(optional, e.g. your name)</span>
+                <input value={footer} onChange={(e) => setFooter(e.target.value)} maxLength={60} className={`${INPUT} mt-1`} />
+              </label>
+              <label className="text-xs font-semibold text-slate-500">File name
+                <input value={name} onChange={(e) => setName(e.target.value)} maxLength={50} className={`${INPUT} mt-1`} />
+              </label>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {playing
+                ? <button type="button" onClick={() => stopRef.current()} className={MAIN}>■ Stop preview</button>
+                : <button type="button" onClick={preview} disabled={!!busy} className={SOFT}>▶ Preview with voice</button>}
+              <button type="button" onClick={make} disabled={!!busy} className={`${BTN} bg-emerald-600 text-white hover:bg-emerald-500`}>🎬 Make video and download</button>
+              {progress !== null && <button type="button" onClick={() => abortRef.current?.abort()} className={SOFT}>Cancel</button>}
+            </div>
+          </section>
+        </>
+      )}
+
+      {busy && (
+        <div className="space-y-1">
+          <p className="text-sm font-semibold text-indigo-700">{busy}</p>
+          {progress !== null && <div className="h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full bg-indigo-600" style={{ width: `${Math.round(progress * 100)}%` }} /></div>}
+        </div>
+      )}
+      {problem && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{problem}</p>}
+      {note && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">{note}</p>}
+    </div>
+  );
+}

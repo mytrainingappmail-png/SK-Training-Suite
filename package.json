@@ -37,6 +37,7 @@
     "jspdf": "^4.2.1",
     "katex": "^0.16.11",
     "maplibre-gl": "^6.21.0",
+    "mediabunny": "^1.66.8",
     "qrcode": "^1.5.4",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",

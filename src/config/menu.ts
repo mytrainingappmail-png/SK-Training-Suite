@@ -173,6 +173,14 @@ export const MENU: MenuItem[] = [
     group: "Overview",
   },
   {
+    id: "video-studio",
+    title: "Video Studio",
+    route: ROUTES.VIDEO_STUDIO,
+    icon: "clapperboard",
+    visible: true,
+    group: "Overview",
+  },
+  {
     id: "my-tickets",
     title: "Support Tickets",
     route: ROUTES.MY_TICKETS,

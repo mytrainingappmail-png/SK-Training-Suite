@@ -10,7 +10,7 @@ import { soundFile } from '../../utils/phoneAudio';
 const VOICES: [string, string][] = [['Kore', 'Woman 1'], ['Aoede', 'Woman 2'], ['Charon', 'Man 1'], ['Orus', 'Man 2']];
 const INPUT = 'w-full rounded-lg bg-white px-3 py-2 text-sm text-slate-800 ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-400/40';
 
-async function callAudio(body: Record<string, unknown>): Promise<Record<string, string>> {
+export async function callAudio(body: Record<string, unknown>): Promise<Record<string, string>> {
   const { data, error } = await supabase.functions.invoke('call-audio', { body });
   if (error) {
     const context = (error as { context?: Response }).context;
