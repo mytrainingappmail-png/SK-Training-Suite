@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import SectionHeroBanner from '../components/learning/SectionHeroBanner';
 import { callAudio } from '../components/shared/AudioStudio';
+import { narrationFromRecording, startRecording } from '../utils/ownVoice';
 import { isPlatformOwner } from '../services/platformTexts/platformTextService';
 import {
   VIDEO_H, VIDEO_THEMES, VIDEO_W, buildTimeline, drawFrame, masterAudio, renderMp4, secondsOf, type VideoScene,
@@ -42,6 +43,8 @@ export default function VideoStudioPage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stopRef = useRef<() => void>(() => undefined);
   const abortRef = useRef<AbortController | null>(null);
+  const recorderRef = useRef<{ stop: () => Promise<Blob> } | null>(null);
+  const [recordingId, setRecordingId] = useState<number | null>(null);
 
   useEffect(() => { void isPlatformOwner().then(setOwner, () => setOwner(false)); }, []);
   useEffect(() => () => { stopRef.current(); abortRef.current?.abort(); }, []);
@@ -87,6 +90,7 @@ export default function VideoStudioPage() {
     for (let i = 0; i < scenes.length; i += 1) {
       const s = scenes[i];
       const key = voiceKey(s, voice, language);
+      if (s.sound?.key.startsWith('own|')) { out.push(s.sound); continue; } // the owner's own voice stays as it is
       if (!s.narration.trim()) throw new Error(`Scene ${i + 1} has nothing to say. Write its narration or remove the scene.`);
       if (s.sound?.key === key) { out.push(s.sound); continue; }
       setBusy(`Voice ${i + 1} of ${scenes.length}…`);
@@ -102,6 +106,27 @@ export default function VideoStudioPage() {
   function planned(sounds: Sound[]) {
     const view = drawable.map((d, i) => ({ ...d, seconds: secondsOf(sounds[i]) }));
     return { view, ...buildTimeline(view) };
+  }
+
+  /** The owner's own voice for one scene: from a recording or a file. */
+  const useOwnVoice = (id: number, blob: Blob) => void work('Reading your recording…', async () => {
+    const own = await narrationFromRecording(blob);
+    patch(id, { sound: { ...own, key: `own|${Date.now()}` } });
+  });
+
+  async function toggleRecording(id: number) {
+    setProblem('');
+    if (recordingId === id && recorderRef.current) {
+      const blob = await recorderRef.current.stop();
+      recorderRef.current = null;
+      setRecordingId(null);
+      useOwnVoice(id, blob);
+      return;
+    }
+    try {
+      recorderRef.current = await startRecording();
+      setRecordingId(id);
+    } catch (e) { setProblem(e instanceof Error ? e.message : 'The microphone could not be started.'); }
   }
 
   const preview = () => void work('Getting the voices ready…', async () => {
@@ -211,6 +236,14 @@ export default function VideoStudioPage() {
                 <label className="block text-xs font-semibold text-slate-500">What the voice says
                   <textarea value={current.narration} onChange={(e) => patch(current.id, { narration: e.target.value })} rows={5} maxLength={900} className={`${INPUT} mt-1`} />
                 </label>
+                <div className="flex flex-wrap items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2">
+                  <span className="text-xs font-semibold text-indigo-800">{current.sound?.key.startsWith('own|') ? `🎤 Your own voice is used (${Math.round(secondsOf(current.sound))} sec)` : 'Or use your own voice'}</span>
+                  <button type="button" onClick={() => void toggleRecording(current.id)} disabled={!!busy || (recordingId !== null && recordingId !== current.id)} className={SOFT}>{recordingId === current.id ? '■ Stop recording' : '🎤 Record'}</button>
+                  <label className={`${SOFT} cursor-pointer`}>⬆ Upload recording
+                    <input type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) useOwnVoice(current.id, f); }} />
+                  </label>
+                  {current.sound?.key.startsWith('own|') && <button type="button" onClick={() => patch(current.id, { sound: null })} className={SOFT}>Use the AI voice instead</button>}
+                </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <label className={`${SOFT} cursor-pointer`}>
                     {current.image ? '🖼 Change picture' : '🖼 Add a picture'}
