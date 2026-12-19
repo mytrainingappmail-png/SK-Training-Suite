@@ -24,6 +24,15 @@ const newScene = (title = '', points = '', narration = ''): Scene => ({ id: next
 const voiceKey = (s: Scene, voice: string, language: string) => `${voice}|${language}|${s.narration.trim()}`;
 const pointsOf = (s: Scene) => s.points.split('\n').map((p) => p.trim()).filter(Boolean);
 
+/** True when the text reads like a description of a filmed scene rather than a topic to explain. */
+function looksLikeFilmScene(text: string): boolean {
+  const t = text.toLowerCase();
+  if (t.length < 25) return false;
+  const people = /\b(boy|girl|man|woman|men|women|guy|couple|boyfriend|girlfriend|child|kid|actor|actress)\b/.test(t);
+  const motion = /\b(slow[- ]?motion|hug(s|ged|ging)?|running|runs|walks?|walking|coming|jump(s|ed|ing)?|thrown|throws?|catch(es)?|lift(s|ed|ing)?|dance|dancing|fight(s|ing)?|chase|flying|flies|kiss(es|ed)?|cinematic|camera|drone shot|close[- ]?up|real video|realistic video|movie|film)\b/.test(t);
+  return (people && motion) || /\b(slow[- ]?motion|cinematic|drone shot|real video|realistic video)\b/.test(t);
+}
+
 export default function VideoStudioPage() {
   const [owner, setOwner] = useState<boolean | null>(null);
   const [topic, setTopic] = useState('');
@@ -188,12 +197,18 @@ export default function VideoStudioPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 p-3 sm:p-6">
-      <SectionHeroBanner title="Video Studio" subtitle="Make an explainer video of 1 to 5 minutes with an Indian voice, then download it." />
+      <SectionHeroBanner title="Video Studio" subtitle="Make a slide-style explainer video of 1 to 5 minutes (headings and points on screen, an Indian voice reading them), then download it." />
       <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Works best on a computer with Google Chrome or Microsoft Edge. Keep this page open while the video is being made.</p>
+      <p className="rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-800">This studio makes <b>explainer videos made of slides and a voice</b>. It does not film people or moving scenes (for example "a girl runs and hugs a boy in slow motion") - for that you need an AI film tool.</p>
 
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
         <h3 className="font-bold text-slate-900">1. What is the video about?</h3>
         <textarea value={topic} onChange={(e) => setTopic(e.target.value)} rows={2} maxLength={1500} className={INPUT} placeholder="e.g. How to start a cold call and get permission to talk" />
+        {looksLikeFilmScene(topic) && (
+          <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
+            This sounds like a filmed scene (people moving, camera, story). This studio cannot film it - the AI would turn your words into a slide talk about the subject instead. Describe a <b>topic to explain</b> (for example "How to handle the price objection") to get a good video.
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold text-slate-500">Language</span>
