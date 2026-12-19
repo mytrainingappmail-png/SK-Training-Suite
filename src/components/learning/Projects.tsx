@@ -434,9 +434,11 @@ interface ProjectsProps {
   onlyProjectIds?: string[];
   /** Inside another screen: no page banner. */
   embedded?: boolean;
+  /** The owner's / admin's preview of the whole Projects screen: nothing is read from or saved to anyone's record. */
+  preview?: boolean;
 }
 
-function Projects({ onlyProjectIds, embedded = false }: ProjectsProps = {}) {
+function Projects({ onlyProjectIds, embedded = false, preview = false }: ProjectsProps = {}) {
   const user = getCurrentUser();
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
@@ -456,6 +458,12 @@ function Projects({ onlyProjectIds, embedded = false }: ProjectsProps = {}) {
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showCompareView, setShowCompareView] = useState(false);
   const [compareToast, setCompareToast] = useState('');
+  const [previewToast, setPreviewToast] = useState('');
+
+  function showPreviewToast(m: string) {
+    setPreviewToast(m);
+    setTimeout(() => setPreviewToast(''), 3000);
+  }
 
   function toggleCompareMode() {
     setCompareMode((v) => !v);
@@ -480,14 +488,15 @@ function Projects({ onlyProjectIds, embedded = false }: ProjectsProps = {}) {
     .filter((p): p is Project => !!p);
 
   useEffect(() => {
-    if (!user?.id) {
+    if (!preview && !user?.id) {
       setError('No active session.');
       setLoading(false);
       return;
     }
     setLoading(true);
     setError('');
-    loadProjectsForEmployee(user.id, user.branchId || null, { includeInduction: !!onlyProjectIds })
+    // in a preview there is no employee: the shared (all-branch) projects are shown, exactly as an employee without a branch sees them
+    loadProjectsForEmployee(user?.id ?? 'preview', preview ? null : (user?.branchId || null), { includeInduction: !!onlyProjectIds })
       .then((all) => {
         const shown = onlyProjectIds
           ? onlyProjectIds.map((id) => all.find((p) => p.projectId === id)).filter((p): p is Project => !!p)
@@ -497,19 +506,20 @@ function Projects({ onlyProjectIds, embedded = false }: ProjectsProps = {}) {
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Failed to load projects.'))
       .finally(() => setLoading(false));
-    loadCompletedProjectIds(user.id).then((ids) => setCompletedProjectIds(new Set(ids))).catch(() => {});
+    if (!preview && user?.id) loadCompletedProjectIds(user.id).then((ids) => setCompletedProjectIds(new Set(ids))).catch(() => {});
     if (!onlyProjectIds) loadFocusedProjectIds().then(setFocusedIds).catch(() => {});
-  }, [user?.id, (onlyProjectIds ?? []).join(',')]);
+  }, [user?.id, preview, (onlyProjectIds ?? []).join(',')]);
 
   /** Which of the tests added inside reading sections this employee has passed. */
   async function refreshPassed(list: Project[] = projects) {
-    if (!user?.id) return;
+    if (preview || !user?.id) return;
     const ids = list.flatMap((p) => p.sections).filter((s) => (s.section_type === 'page' || s.section_type === 'test') && s.assessment_id).map((s) => s.assessment_id!);
     if (ids.length === 0) return;
     try { setPassedIds(await getPassedTestIds(user.id, ids)); } catch { /* the badge simply stays off */ }
   }
 
   async function handleMarkComplete(projectId: string) {
+    if (preview) { showPreviewToast('Preview: marked here only - nothing was saved.'); setCompletedProjectIds((prev) => new Set(prev).add(projectId)); return; }
     if (!user?.id) return;
     setMarkingProjectId(projectId);
     try {
@@ -614,9 +624,11 @@ function Projects({ onlyProjectIds, embedded = false }: ProjectsProps = {}) {
         completed={completedProjectIds.has(openProject.projectId)}
         marking={markingProjectId === openProject.projectId}
         onMarkComplete={() => handleMarkComplete(openProject.projectId)}
-        onLaunchQuiz={setActiveTestAssessmentId}
+        onLaunchQuiz={preview ? () => showPreviewToast('Preview: the employee takes the test here. Nothing is recorded.') : setActiveTestAssessmentId}
         passedIds={passedIds}
+        preview={preview}
       />
+      {previewToast && <div className="fixed bottom-6 left-1/2 z-[80] -translate-x-1/2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg">{previewToast}</div>}
 
       {activeTestAssessmentId && user?.id && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 p-0 backdrop-blur-sm sm:p-4">

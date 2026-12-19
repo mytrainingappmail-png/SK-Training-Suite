@@ -7,6 +7,7 @@
 // to add a new project without ever touching code.
 
 import ProjectPreview from './ProjectPreview';
+import ProjectsPreview from './ProjectsPreview';
 import { matchesProjectSearch } from '../../utils/projectSearch';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -289,6 +290,8 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
   const [copyingId, setCopyingId] = useState<string | null>(null);
   // 'Preview' of a project exactly as an employee sees it (nothing saved).
   const [previewProjectId, setPreviewProjectId] = useState<string | null>(null);
+  // 'Preview' of the whole Projects screen (all projects) as an employee sees it
+  const [previewAllOpen, setPreviewAllOpen] = useState(false);
   const [projects, setProjects] = useState<RealEstateProject[]>([]);
   // the company's focused projects (shown first and under their own filter for employees)
   const [focusedIds, setFocusedIds] = useState<Set<string>>(new Set());
@@ -1340,6 +1343,7 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
   return (
     <div className="space-y-6">
       {previewProjectId && <ProjectPreview projectId={previewProjectId} onClose={() => setPreviewProjectId(null)} />}
+      {previewAllOpen && <ProjectsPreview onClose={() => setPreviewAllOpen(false)} />}
       <div className="rounded-2xl bg-white p-5 shadow-sm">
         <h2 className="text-lg font-bold text-slate-900">{scope ? 'Projects in this card' : 'Projects'}</h2>
         <p className="mt-1 text-sm text-slate-500">
@@ -1367,6 +1371,16 @@ function RealEstateProjectManagement({ scope }: { scope?: ProjectManagerScope } 
             >
               Reorder Projects
             </button>
+            {!scope && (
+              <button
+                onClick={() => setPreviewAllOpen(true)}
+                disabled={projects.length === 0}
+                title="See the whole Projects section the way an employee sees it"
+                className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-40"
+              >
+                👁 Preview whole Projects
+              </button>
+            )}
             {scope && (
               <button onClick={openPicker} className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">
                 Copy from Projects section
