@@ -17,10 +17,14 @@ import {
   startTensionMusic, stopTensionMusic, speakCorrect, speakWrong, stopSpeaking,
   startCustomMusic, stopCustomMusic, playCustomSound,
 } from '../../utils/quizVoice';
+import { isTranslationAvailable, setContentLang, translateTextsToHinglish, useContentLang } from '../../services/translate/hinglishService';
 import type { BrainstormingItem, OptionLetter } from '../../types/brainstorming';
 import type { BrainstormingSettings } from '../../types/brainstormingSettings';
 
 const QUESTION_SECONDS = 30;
+
+/** One question in Hinglish: the question, its four options and the explanation. */
+interface HinglishItem { question: string; a: string; b: string; c: string; d: string; answer: string }
 
 function shuffle<T>(arr: T[]): T[] {
   const copy = [...arr];
@@ -71,6 +75,16 @@ function Brainstorming() {
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // Optional Hinglish (Devanagari Hindi with the usual English words kept in English) for the question, options and explanation.
+  // The choice is the same one the reading pages use. The current question and the next few are translated ahead of time.
+  const contentLang = useContentLang();
+  const [hinglishAvailable, setHinglishAvailable] = useState(false);
+  const [hinglishById, setHinglishById] = useState<Record<string, HinglishItem>>({});
+  const [hinglishFailed, setHinglishFailed] = useState<Set<string>>(new Set());
+  const asked = useRef<Set<string>>(new Set());
+  useEffect(() => { let alive = true; isTranslationAvailable().then((ok) => alive && setHinglishAvailable(ok)); return () => { alive = false; }; }, []);
+  const wantHinglish = hinglishAvailable && contentLang === 'hinglish';
+
   useEffect(() => {
     setLoading(true);
     loadItems()
@@ -115,6 +129,18 @@ function Brainstorming() {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, [selectedCategory]);
+
+  // translate the current question and the next two while Hinglish is on
+  useEffect(() => {
+    if (!wantHinglish || !selectedCategory) return;
+    queue.slice(index, index + 3).forEach((item) => {
+      if (asked.current.has(item.id)) return;
+      asked.current.add(item.id);
+      translateTextsToHinglish([item.question, item.option_a, item.option_b, item.option_c, item.option_d, item.answer || ''])
+        .then(([question, a, b, c, d, answer]) => setHinglishById((prev) => ({ ...prev, [item.id]: { question, a, b, c, d, answer: item.answer ? answer : '' } })))
+        .catch(() => { asked.current.delete(item.id); setHinglishFailed((prev) => new Set(prev).add(item.id)); });
+    });
+  }, [wantHinglish, selectedCategory, queue, index]);
 
   function resetQuestionState() {
     setSelected(null);
@@ -259,8 +285,10 @@ function Brainstorming() {
   }
 
   const optionLetters: OptionLetter[] = ['a', 'b', 'c', 'd'];
+  const hi = current && wantHinglish ? hinglishById[current.id] : undefined;
+  const hinglishWaiting = !!current && wantHinglish && !hi && !hinglishFailed.has(current.id);
   const optionText: Record<OptionLetter, string> = current
-    ? { a: current.option_a, b: current.option_b, c: current.option_c, d: current.option_d }
+    ? (hi ? { a: hi.a, b: hi.b, c: hi.c, d: hi.d } : { a: current.option_a, b: current.option_b, c: current.option_c, d: current.option_d })
     : { a: '', b: '', c: '', d: '' };
 
   if (loading) {
@@ -362,6 +390,17 @@ function Brainstorming() {
                     <span className={`rounded-full px-3 py-1 text-xs font-semibold ${difficultyCls(current.difficulty)}`}>
                       {current.difficulty}
                     </span>
+                    {hinglishAvailable && (
+                      <button
+                        onClick={() => { setHinglishFailed(new Set()); setContentLang(contentLang === 'hinglish' ? 'en' : 'hinglish'); }}
+                        className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-amber-300 ring-1 ring-amber-400/40 transition hover:bg-white/20"
+                        title="Show the question and options in Hinglish (Hindi with English words), or back in English"
+                      >
+                        🌐 {contentLang === 'hinglish' ? 'English' : 'Hinglish'}
+                      </button>
+                    )}
+                    {hinglishWaiting && <span className="text-xs text-violet-200">Translating to Hinglish…</span>}
+                    {wantHinglish && hinglishFailed.has(current.id) && !hi && <span className="text-xs text-amber-300">Hinglish is not available for this one - showing English.</span>}
                   </div>
 
                   <div className={`flex h-12 w-12 items-center justify-center rounded-full text-lg font-extrabold ring-4 transition-colors ${
@@ -393,7 +432,7 @@ function Brainstorming() {
                 </div>
 
                 <div className="mb-6 rounded-2xl bg-white/5 p-5 ring-1 ring-white/10">
-                  <p className="text-lg font-semibold leading-relaxed text-white">{current.question}</p>
+                  <p className="text-lg font-semibold leading-relaxed text-white">{hi ? hi.question : current.question}</p>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -433,7 +472,7 @@ function Brainstorming() {
                     <p className={`mb-1 text-sm font-bold ${selected === current.correct_option ? 'text-emerald-300' : 'text-rose-300'}`}>
                       {selected === current.correct_option ? '✓ Correct!' : selected ? '✗ Not quite!' : '⏱ Time\'s up!'}
                     </p>
-                    <p className="text-sm leading-relaxed text-violet-100">{current.answer}</p>
+                    <p className="text-sm leading-relaxed text-violet-100">{hi && hi.answer ? hi.answer : current.answer}</p>
                     <button
                       onClick={handleNext}
                       className="mt-4 w-full rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 px-5 py-3 text-sm font-bold text-slate-900 shadow-md transition hover:scale-[1.01] active:scale-[0.99]"

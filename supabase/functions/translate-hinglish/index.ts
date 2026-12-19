@@ -18,6 +18,7 @@
 import { serve } from "https://deno.land/std@0.203.0/http/server.ts";
 import { corsHeaders, HttpError, jsonResponse, requireEmployeeCaller, serviceClient } from "../_shared/auth.ts";
 import { HINGLISH_STYLE } from "../_shared/hinglishStyle.ts";
+import { callGemini as callSharedGemini } from "../_shared/gemini.ts";
 
 const MAX_HTML_CHARS = 60000;
 const CHUNK_CHARS = 3500;
@@ -78,32 +79,11 @@ async function sha256(text: string): Promise<string> {
   return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-// Google retires Gemini model names from time to time (2.0 and 2.5 flash already stopped answering new keys), so the
-// models are tried in order and the next one is used when one is retired (404) or overloaded (503). GEMINI_MODEL can pin one.
-const MODELS = ["gemini-3.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"];
-
-async function callGemini(chunk: string, apiKey: string, strict = false): Promise<string> {
-  const pinned = Deno.env.get("GEMINI_MODEL");
-  const models = pinned ? [pinned, ...MODELS.filter((m) => m !== pinned)] : MODELS;
-  let rateLimited = false;
-  for (const model of models) {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: `${buildPrompt(strict)}\n\n${chunk}` }] }],
-        generationConfig: { temperature: 0.2 },
-      }),
-    });
-    if (res.status === 429) { rateLimited = true; continue; }
-    if (res.status === 404 || res.status === 503) continue;
-    if (!res.ok) throw new HttpError(502, "The translation service did not answer. Please try again shortly.");
-    const json = await res.json();
-    const text: string = json?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
-    return text.replace(/^```(?:html)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
-  }
-  if (rateLimited) throw new HttpError(429, "Translation is busy right now — please try again in a minute.");
-  throw new HttpError(502, "The translation service is busy. Please try again in a minute.");
+// The model call itself is the shared one (_shared/gemini.ts): flash -> flash-lite -> flash-latest, each with its own time limit,
+// so one slow or busy model never keeps the reader waiting for minutes (this file used to carry its own copy WITHOUT time limits,
+// and "Read in Hinglish" could hang for a very long time).
+function callGemini(chunk: string, apiKey: string, strict = false): Promise<string> {
+  return callSharedGemini(`${buildPrompt(strict)}\n\n${chunk}`, apiKey, { temperature: 0.2 });
 }
 
 function mockTranslate(chunk: string): string {
@@ -155,9 +135,9 @@ serve(async (req) => {
       await admin.from("translation_usage").upsert({ day, calls: calls + todo.length });
 
       const rows: { hash: string; lang: string; result: string }[] = [];
-      // 3 at a time keeps within the free tier's per-minute limit
-      for (let k = 0; k < todo.length; k += 3) {
-        await Promise.all(todo.slice(k, k + 3).map(async (i) => {
+      // 4 at a time: quicker for a long page, still within the free tier's per-minute limit
+      for (let k = 0; k < todo.length; k += 4) {
+        await Promise.all(todo.slice(k, k + 4).map(async (i) => {
           const src = chunks[i];
           if (mock) { results[i] = mockTranslate(src); rows.push({ hash: hashes[i], lang: "hinglish", result: results[i] }); return; }
           let out = await callGemini(src, apiKey!);

@@ -71,3 +71,20 @@ export function translateToHinglish(html: string): Promise<string> {
   inFlight.set(html, p);
   return p;
 }
+
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/**
+ * A few short plain texts in (a question, its options, its explanation ...), the same number of Hinglish texts out
+ * (Devanagari Hindi with the usual English words kept in English). They travel together as one small page, so it is a single
+ * request, and each answer is remembered on the server for every later reader. Throws if the answer does not line up.
+ */
+export async function translateTextsToHinglish(texts: string[]): Promise<string[]> {
+  const html = texts.map((t) => `<p>${escapeHtml(t)}</p>`).join("");
+  const out = await translateToHinglish(html);
+  const doc = new DOMParser().parseFromString(`<div>${out}</div>`, "text/html");
+  const parts = Array.from(doc.querySelectorAll("p")).map((p) => (p.textContent ?? "").trim());
+  if (parts.length !== texts.length) throw new Error("Translation did not line up.");
+  // an empty piece in the answer keeps the English one
+  return parts.map((p, i) => p || texts[i]);
+}
