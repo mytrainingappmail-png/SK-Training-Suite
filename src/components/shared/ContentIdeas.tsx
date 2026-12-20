@@ -1,5 +1,4 @@
-// Three helpers for making training pages more lively: "Wrong vs Right" box (everyone), and the AI "Make it a situation" and
-// "Objection cards" panels (platform owner). Each AI panel shows its answer first; nothing changes until "Insert".
+// Helpers for making training pages more lively: "Wrong vs Right" box and colourful blocks (everyone), and the AI "Make it a situation" panel (platform owner). Each AI panel shows its answer first; nothing changes until "Insert".
 
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -78,53 +77,6 @@ export function StoryPanel({ editor, onClose }: { editor: Editor; onClose: () =>
       {error && <p className="py-2 text-xs font-semibold text-red-600">{error}</p>}
       {story && <div className="space-y-2">{story.split(/\n+/).filter(Boolean).map((l, i) => <p key={i} className="rounded-lg bg-blue-50 p-2 text-sm text-slate-800">{l}</p>)}</div>}
       {story && <p className="mt-2 text-[11px] text-slate-400">Your own text stays as it is. The situation is added below it in an Example box, which you can edit.</p>}
-    </Shell>
-  );
-}
-
-interface Cards { pitch: string; cards: { client: string; answer: string }[] }
-
-/** "Objection cards": reads the selected text (or the whole page) and makes a 30-second pitch plus customer objections with answers. */
-export function ObjectionCardsPanel({ editor, onClose }: { editor: Editor; onClose: () => void }) {
-  const [data, setData] = useState<Cards | null>(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let off = false;
-    const { from, to, empty } = editor.state.selection;
-    const text = (empty ? editor.getText({ blockSeparator: '\n\n' }) : editor.state.doc.textBetween(from, to, '\n\n')).trim().slice(0, 6000);
-    callImproveWriting<Cards | null>({ text, mode: 'objections' })
-      .then((r) => { if (!off) { if (r?.cards?.length) setData(r); else setError('The AI gave no answer. Please try again.'); } },
-        (e: Error) => { if (!off) setError(e.message); });
-    return () => { off = true; };
-  }, [editor]);
-
-  function insert() {
-    if (!data) return;
-    const rows = data.cards.map((c) => `<tr><td><p>${esc(c.client)}</p></td><td><p>${esc(c.answer)}</p></td></tr>`).join('');
-    const html = `<h3>30-second pitch</h3><div data-callout="remember"><p>${esc(data.pitch)}</p></div>`
-      + `<h3>Customer objections and your answers</h3><table class="rt-table-bordered-grid"><tbody><tr><th><p>Customer says</p></th><th><p>You answer</p></th></tr>${rows}</tbody></table><p></p>`;
-    insertAfterSelection(editor, html);
-    onClose();
-  }
-
-  return (
-    <Shell title="🗣 Objection cards and 30-second pitch" onClose={onClose}
-      footer={<>{cancelBtn(onClose)}{data && <button type="button" onClick={insert} className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white">Insert on page</button>}</>}>
-      {!data && !error && <p className="py-3 text-xs font-semibold text-indigo-600">Reading the page and preparing cards…</p>}
-      {error && <p className="py-2 text-xs font-semibold text-red-600">{error}</p>}
-      {data && (
-        <div className="space-y-2">
-          <p className="rounded-lg bg-amber-50 p-2 text-sm text-slate-800"><strong>30-second pitch:</strong> {data.pitch}</p>
-          {data.cards.map((c, i) => (
-            <div key={i} className="rounded-lg bg-slate-50 p-2 text-sm text-slate-800">
-              <p><strong>Customer:</strong> {c.client}</p>
-              <p className="mt-1"><strong>You:</strong> {c.answer}</p>
-            </div>
-          ))}
-          <p className="text-[11px] text-slate-400">Please read the answers and correct anything that is not true for this project before you save.</p>
-        </div>
-      )}
     </Shell>
   );
 }

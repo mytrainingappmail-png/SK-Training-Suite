@@ -20,7 +20,7 @@ import TextAlign from '@tiptap/extension-text-align';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { PAGE_TEMPLATES } from './pageTemplates';
 import ImproveWriting from './ImproveWriting';
-import { BLOCK_CHOICES, ObjectionCardsPanel, StoryPanel, wrongRightHtml } from './ContentIdeas';
+import { BLOCK_CHOICES, StoryPanel, wrongRightHtml } from './ContentIdeas';
 import ImproveFullText from './ImproveFullText';
 import { usePlatformOwner } from './usePlatformOwner';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -627,7 +627,6 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   const [improving, setImproving] = useState(false);
   const [storyOpen, setStoryOpen] = useState(false);
   const [showBlocksMenu, setShowBlocksMenu] = useState(false);
-  const [cardsOpen, setCardsOpen] = useState(false);
   /** The range being improved line by line (a section or the whole page). */
   const [fullRange, setFullRange] = useState<{ from: number; to: number } | null>(null);
   const [popupPanel, setPopupPanel] = useState<'text' | 'highlight' | null>(null);
@@ -1305,7 +1304,6 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       )}
 
       {editor && storyOpen && <StoryPanel editor={editor} onClose={() => setStoryOpen(false)} />}
-      {editor && cardsOpen && <ObjectionCardsPanel editor={editor} onClose={() => setCardsOpen(false)} />}
       {editor && fullRange && <ImproveFullText editor={editor} from={fullRange.from} to={fullRange.to} onClose={() => setFullRange(null)} />}
       {editor && (
         <BubbleMenu editor={editor} shouldShow={showTextPopup} className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-1 shadow-xl">
@@ -1559,9 +1557,6 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           setFullRange(empty ? { from: 0, to: editor.state.doc.content.size } : { from, to });
         }}>
           <span className="whitespace-nowrap text-[11px] font-bold">✨ AI Improve</span>
-        </ToolbarButton>
-        <ToolbarButton title="Objection cards and a 30-second pitch from this page (AI) - uses the selected text, or the whole page" onClick={() => { setImproving(false); setCardsOpen(true); }}>
-          <span className="whitespace-nowrap text-[11px] font-bold">🗣 Objections</span>
         </ToolbarButton>
         <ToolbarButton onClick={() => editor.chain().focus().toggleTaskList().run()} active={editor.isActive('taskList')} title="Checklist (readers can tick the boxes)">
           <span className="text-[11px] font-bold">☑ List</span>
