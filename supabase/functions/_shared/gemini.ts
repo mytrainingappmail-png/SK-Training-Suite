@@ -14,7 +14,7 @@ const TOTAL_MS = 110_000;
 export async function callGemini(
   prompt: string,
   apiKey: string,
-  opts: { json?: boolean; temperature?: number; maxOutputTokens?: number } = {}
+  opts: { json?: boolean; temperature?: number; maxOutputTokens?: number; image?: { mime: string; data: string } } = {}
 ): Promise<string> {
   const pinned = Deno.env.get("GEMINI_MODEL");
   const models = pinned ? [pinned, ...MODELS.filter((m) => m !== pinned)] : MODELS;
@@ -30,7 +30,7 @@ export async function callGemini(
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          contents: [{ role: "user", parts: [...(opts.image ? [{ inlineData: { mimeType: opts.image.mime, data: opts.image.data } }] : []), { text: prompt }] }],
           generationConfig: {
             temperature: opts.temperature ?? 0.4,
             ...(opts.maxOutputTokens ? { maxOutputTokens: opts.maxOutputTokens } : {}),

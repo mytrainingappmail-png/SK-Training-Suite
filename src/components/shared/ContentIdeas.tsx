@@ -108,3 +108,53 @@ export const BLOCK_CHOICES: { id: string; label: string; html: () => string }[] 
   { id: 'beforeafter', label: '⏮⏭ Before / After', html: beforeAfterHtml },
   { id: 'numbers', label: '📊 Big number cards', html: bigNumbersHtml },
 ];
+
+interface PictureWords { title: string; kind: 'steps' | 'list' | 'text'; items: string[] }
+
+/** "Read the words in this picture": the AI reads the text inside the picture and it is added below as real, readable text
+ *  (so Listen, the video and Hinglish can use it). Shows the answer first; nothing changes until "Insert below". */
+export function PictureWordsPanel({ editor, src, onClose }: { editor: Editor; src: string; onClose: () => void }) {
+  const [at] = useState(() => editor.state.selection.to);
+  const [data, setData] = useState<PictureWords | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let off = false;
+    const body = src.startsWith('data:') ? { imageData: src } : { imageUrl: src };
+    if (src.length > 7_000_000) { setError('This picture is too big to read. Make it smaller first.'); return undefined; }
+    callImproveWriting<PictureWords | null>({ mode: 'image', ...body })
+      .then((r) => { if (!off) { if (r?.items?.length) setData(r); else setError('The AI gave no answer. Please try again.'); } },
+        (e: Error) => { if (!off) setError(e.message); });
+    return () => { off = true; };
+  }, [src]);
+
+  function insert() {
+    if (!data) return;
+    const head = data.title ? `<h3>${esc(data.title)}</h3>` : '';
+    const body = data.kind === 'steps' ? `<ol>${data.items.map((i) => `<li><p>${esc(i)}</p></li>`).join('')}</ol>`
+      : data.kind === 'list' ? `<ul>${data.items.map((i) => `<li><p>${esc(i)}</p></li>`).join('')}</ul>`
+        : data.items.map((i) => `<p>${esc(i)}</p>`).join('');
+    editor.chain().focus().insertContentAt(at, head + body).run();
+    onClose();
+  }
+
+  return (
+    <Shell title="📖 Words in this picture" onClose={onClose}
+      footer={<>{cancelBtn(onClose)}{data && <button type="button" onClick={insert} className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white">Insert below picture</button>}</>}>
+      {!data && !error && <p className="py-3 text-xs font-semibold text-indigo-600">Reading the picture…</p>}
+      {error && <p className="py-2 text-xs font-semibold text-red-600">{error}</p>}
+      {data && (
+        <div className="space-y-2">
+          {data.title && <p className="text-sm font-bold text-slate-800">{data.title}</p>}
+          {data.items.map((t, i) => (
+            <p key={i} className="flex gap-2 rounded-lg bg-slate-50 p-2 text-sm text-slate-800">
+              {data.kind === 'steps' && <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-indigo-600 text-[11px] font-bold text-white">{i + 1}</span>}
+              <span>{t}</span>
+            </p>
+          ))}
+          <p className="text-[11px] text-slate-400">Compare with the picture and correct any word before you save. The words are added as normal text below the picture, so Listen, Watch as video and Hinglish can use them.</p>
+        </div>
+      )}
+    </Shell>
+  );
+}

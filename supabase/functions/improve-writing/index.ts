@@ -5,6 +5,7 @@
 import { serve } from "https://deno.land/std@0.203.0/http/server.ts";
 import { corsHeaders, HttpError, jsonResponse, rateLimit, requireEmployeeCaller, serviceClient } from "../_shared/auth.ts";
 import { callGemini } from "../_shared/gemini.ts";
+import { encodeBase64 } from "https://deno.land/std@0.203.0/encoding/base64.ts";
 
 const MAX_CHARS = 6000;
 const MAX_LINES = 60;
@@ -54,6 +55,44 @@ Answer with ONE JSON object only: {"pitch": string, "cards": [{"client": string,
 ${text}
 TEXT>>>`;
 
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+
+const buildImagePrompt = () => `Look at this picture from a sales-training page. Read ALL the words written in it, in natural reading order (left to right, top to bottom).
+
+Answer with ONE JSON object only: {"title": string, "kind": "steps" | "list" | "text", "items": string[]}
+- "kind": "steps" if the picture shows numbered or ordered steps (like Step 1, Step 2 ...), "list" if it shows separate points, boxes or cards, "text" if it is mostly one piece of writing or has no writing.
+- "items": one string for each step, point or box, written exactly as in the picture (keep the language: Hindi stays Hindi). For steps, do NOT include the word "Step" or the number. If a box has a heading and a small line under it, join them as "Heading: line".
+- "title": the picture's own heading if it has one, otherwise a short title of 2 to 6 words saying what it shows.
+- If the picture has no readable words, use kind "text" and ONE item: a plain 1 or 2 sentence description of what the picture shows.
+- Never invent words that are not in the picture.`;
+
+async function loadImage(body: { imageData?: unknown; imageUrl?: unknown }): Promise<{ mime: string; data: string }> {
+  if (typeof body.imageData === "string") {
+    const marker = ";base64,";
+    const at = body.imageData.indexOf(marker);
+    const mime = body.imageData.slice(5, at).replace("image/jpg", "image/jpeg");
+    const data = at > 0 ? body.imageData.slice(at + marker.length) : "";
+    if (!body.imageData.startsWith("data:") || !IMAGE_TYPES.includes(mime) || !data) throw new HttpError(400, "This kind of picture cannot be read. Use a PNG, JPG or WEBP picture.");
+    if (data.length * 0.75 > MAX_IMAGE_BYTES) throw new HttpError(400, "This picture is too big to read. Make it smaller first.");
+    return { mime, data };
+  }
+  if (typeof body.imageUrl === "string") {
+    let url: URL;
+    try { url = new URL(body.imageUrl); } catch { throw new HttpError(400, "This picture cannot be read."); }
+    // only our own storage: the server must never fetch any address a caller likes
+    if (url.origin !== new URL(Deno.env.get("SUPABASE_URL") ?? "http://invalid").origin) throw new HttpError(400, "Only pictures uploaded here can be read.");
+    const res = await fetch(url, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+    if (!res || !res.ok) throw new HttpError(400, "The picture could not be opened.");
+    const mime = (res.headers.get("content-type") ?? "").split(";")[0].trim().replace("image/jpg", "image/jpeg");
+    if (!IMAGE_TYPES.includes(mime)) throw new HttpError(400, "This kind of picture cannot be read. Use a PNG, JPG or WEBP picture.");
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.length > MAX_IMAGE_BYTES) throw new HttpError(400, "This picture is too big to read. Make it smaller first.");
+    return { mime, data: encodeBase64(bytes) };
+  }
+  throw new HttpError(400, "Click a picture first.");
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
@@ -66,6 +105,20 @@ serve(async (req) => {
     if (!apiKey && !useMock) throw new HttpError(503, "The AI is not switched on for the platform yet.");
 
     const body = await req.json().catch(() => ({}));
+
+    // read the words written inside a picture (infographics, posters, screenshots)
+    if (body?.mode === "image") {
+      const image = await loadImage(body);
+      await rateLimit(admin, `improve-image:${caller.employeeId}`, 40, 3600, "You have read many pictures just now. Please try again in a little while.");
+      if (useMock) return jsonResponse({ title: "Lab sample", kind: "steps", items: ["First step", "Second step"] });
+      const raw = await callGemini(buildImagePrompt(), apiKey!, { json: true, temperature: 0.1, maxOutputTokens: 2048, image });
+      let out: { title?: unknown; kind?: unknown; items?: unknown } | null;
+      try { out = JSON.parse(raw); } catch { out = null; }
+      const items = Array.isArray(out?.items) ? out!.items.filter((i: unknown): i is string => typeof i === "string" && i.trim().length > 0).map((i: string) => i.trim()).slice(0, 30) : [];
+      if (!items.length) throw new HttpError(502, "The AI could not read this picture. Please try again.");
+      const kind = out?.kind === "steps" || out?.kind === "list" ? out.kind : "text";
+      return jsonResponse({ title: typeof out?.title === "string" ? out.title.trim() : "", kind, items });
+    }
 
     // a whole page or section, line by line, so its design can be kept
     if (Array.isArray(body?.blocks)) {

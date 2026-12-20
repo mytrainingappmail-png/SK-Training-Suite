@@ -20,7 +20,7 @@ import TextAlign from '@tiptap/extension-text-align';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { PAGE_TEMPLATES } from './pageTemplates';
 import ImproveWriting from './ImproveWriting';
-import { BLOCK_CHOICES, StoryPanel, wrongRightHtml } from './ContentIdeas';
+import { BLOCK_CHOICES, PictureWordsPanel, StoryPanel, wrongRightHtml } from './ContentIdeas';
 import ImproveFullText from './ImproveFullText';
 import { usePlatformOwner } from './usePlatformOwner';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -626,6 +626,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   const isOwner = usePlatformOwner(); // templates, checklist and AI are offered to the platform owner only
   const [improving, setImproving] = useState(false);
   const [storyOpen, setStoryOpen] = useState(false);
+  const [pictureWords, setPictureWords] = useState<string | null>(null);
   const [showBlocksMenu, setShowBlocksMenu] = useState(false);
   /** The range being improved line by line (a section or the whole page). */
   const [fullRange, setFullRange] = useState<{ from: number; to: number } | null>(null);
@@ -1303,6 +1304,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         </div>
       )}
 
+      {editor && pictureWords && <PictureWordsPanel editor={editor} src={pictureWords} onClose={() => setPictureWords(null)} />}
       {editor && storyOpen && <StoryPanel editor={editor} onClose={() => setStoryOpen(false)} />}
       {editor && fullRange && <ImproveFullText editor={editor} from={fullRange.from} to={fullRange.to} onClose={() => setFullRange(null)} />}
       {editor && (
@@ -1886,6 +1888,11 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
                   })}
                   <button type="button" onClick={() => editor.chain().focus().updateAttributes('image', { fx: null }).run()} className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-500 hover:bg-indigo-50">No effect</button>
                 </div>
+              )}
+              {!shape && isOwner && typeof img.src === 'string' && (
+                <button type="button" onClick={() => setPictureWords(String(img.src))} className="rounded-md bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700" title="The AI reads the words written inside this picture and adds them below it as normal text">
+                  📖 Read the words in this picture (AI)
+                </button>
               )}
               {shape && isOwner && (
                 <button type="button" onClick={writeOnShape} className="rounded-md bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700">✍ Write on this shape</button>
