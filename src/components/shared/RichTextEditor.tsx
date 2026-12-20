@@ -1558,6 +1558,14 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         }}>
           <span className="whitespace-nowrap text-[11px] font-bold">✨ AI Improve</span>
         </ToolbarButton>
+        <ToolbarButton title="Make the selected text (or the paragraph the cursor is in) a real situation with a short conversation - AI" onClick={() => {
+          const { empty, $from } = editor.state.selection;
+          if (empty && $from.parent.isTextblock) editor.commands.setTextSelection({ from: $from.start(), to: $from.end() });
+          setImproving(false);
+          setStoryOpen(true);
+        }}>
+          <span className="whitespace-nowrap text-[11px] font-bold">🎭 Situation</span>
+        </ToolbarButton>
         <ToolbarButton onClick={() => editor.chain().focus().toggleTaskList().run()} active={editor.isActive('taskList')} title="Checklist (readers can tick the boxes)">
           <span className="text-[11px] font-bold">☑ List</span>
         </ToolbarButton>
