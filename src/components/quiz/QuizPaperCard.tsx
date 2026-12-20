@@ -18,6 +18,7 @@ export default function QuizPaperCard() {
   const [loaded, setLoaded] = useState(false);
   const [mode, setMode] = useState<PaperMode>("release");
   const [minutes, setMinutes] = useState("");
+  const [download, setDownload] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -25,7 +26,7 @@ export default function QuizPaperCard() {
   useEffect(() => {
     if (!admin) return;
     getSettings(admin.company_id)
-      .then((s) => { setMode((s.paper_release_mode as PaperMode) ?? "release"); setMinutes(s.paper_default_minutes ? String(s.paper_default_minutes) : ""); })
+      .then((s) => { setMode((s.paper_release_mode as PaperMode) ?? "release"); setMinutes(s.paper_default_minutes ? String(s.paper_default_minutes) : ""); setDownload(s.paper_download !== false); })
       .catch((e) => setError(e instanceof Error ? e.message : "Could not load."))
       .finally(() => setLoaded(true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -36,7 +37,7 @@ export default function QuizPaperCard() {
     setSaving(true); setError(""); setMessage("");
     try {
       const m = Math.round(Number(minutes));
-      await saveSettings(admin.company_id, { paper_release_mode: mode, paper_default_minutes: Number.isFinite(m) && m > 0 ? Math.min(1440, m) : null });
+      await saveSettings(admin.company_id, { paper_release_mode: mode, paper_default_minutes: Number.isFinite(m) && m > 0 ? Math.min(1440, m) : null, paper_download: download });
       setMessage("Saved. It applies to quizzes launched from now on.");
       setTimeout(() => setMessage(""), 5000);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not save."); }
@@ -68,6 +69,13 @@ export default function QuizPaperCard() {
         />
         <p className="mt-1 text-[11px] text-slate-500">When you release the paper this number is filled in for you; you can change it each time. Leave it empty to keep the paper open until you hide it.</p>
       </div>
+      <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-700 p-3 text-sm">
+        <input type="checkbox" className="mt-0.5" checked={download} onChange={(e) => setDownload(e.target.checked)} />
+        <span>
+          <span className="font-semibold text-white">⬇ Trainees can download their answer paper (PDF)</span>
+          <span className="mt-0.5 block text-xs text-slate-400">Adds a Download button to the answer paper on the trainee's screen (their answers, the right answers and explanations). It only appears while the paper itself is visible. Any single quiz can choose differently in its own settings.</span>
+        </span>
+      </label>
       <div className="flex items-center gap-3">
         <button onClick={save} disabled={saving} className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-500 disabled:opacity-50">{saving ? "Saving…" : "💾 Save"}</button>
         {message && <span className="text-xs text-emerald-300">{message}</span>}

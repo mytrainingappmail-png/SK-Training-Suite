@@ -10,7 +10,8 @@ import HotspotPlayer from "../../components/quiz/HotspotPlayer";
 import ExamCalculator from "../../components/quiz/ExamCalculator";
 import { effectiveZones } from "../../components/quiz/hotspotZones";
 import { listParticipants, getQuizMyControl } from "../../repositories/quiz/quizParticipantRepository";
-import { getPlayerSettings } from "../../repositories/quiz/quizSettingsRepository";
+import { getPlayerSettings, getPaperDownloadAllowed } from "../../repositories/quiz/quizSettingsRepository";
+import type { MyPaper } from "../../components/quiz/QuizMyPaperView";
 import { backgroundStyle } from "../../utils/quizBackground";
 import LiveTopCard from "../../components/quiz/LiveTopCard";
 import { applyQuizFavicon } from "../../services/quiz/quizBrandingRuntimeService";
@@ -72,6 +73,10 @@ export default function QuizPlayPage() {
   const [retryOpen, setRetryOpen] = useState(false);
   const [reviewSecondsLeft, setReviewSecondsLeft] = useState(DEFAULT_REVIEW_VISIBLE_SECONDS);
   const [myResult, setMyResult] = useState<MyQuizResult | null>(null);
+  // the admin decides whether the answer paper may be downloaded (asked only while the paper is on screen)
+  const [canDownloadPaper, setCanDownloadPaper] = useState(false);
+  const [paperDownloading, setPaperDownloading] = useState(false);
+  const [paperDownloadError, setPaperDownloadError] = useState("");
   const [endStep, setEndStep] = useState<"splash" | "details">("splash");
   const [justReconnected, setJustReconnected] = useState(false);
   const [showCalc, setShowCalc] = useState(false);
@@ -390,6 +395,13 @@ export default function QuizPlayPage() {
     getMyAnswerReview(sessionId).then((r) => { if (!cancelled) setReviewQuestions(r); }).catch(() => {});
     return () => { cancelled = true; };
   }, [sessionId, session?.phase, paperVisible]);
+
+  useEffect(() => {
+    if (!sessionId || !paperVisible) { setCanDownloadPaper(false); return; }
+    let cancelled = false;
+    getPaperDownloadAllowed(sessionId).then((ok) => { if (!cancelled) setCanDownloadPaper(ok); });
+    return () => { cancelled = true; };
+  }, [sessionId, paperVisible]);
 
   // Once the trainee moves past the splash into their certificate/answer review,
   // this screen auto-closes back to the Join Quiz page after a few minutes —
@@ -729,8 +741,53 @@ export default function QuizPlayPage() {
           <div className="w-full max-w-lg mt-4 text-left">
             <div className="flex items-center justify-between gap-2 mb-2">
               <div className="text-sm font-semibold text-white">📋 Your Answer Sheet</div>
-              {tr.any && <LanguageToggle />}
+              <div className="flex items-center gap-2">
+                {canDownloadPaper && (
+                  <button
+                    type="button"
+                    disabled={paperDownloading}
+                    onClick={async () => {
+                      setPaperDownloading(true);
+                      setPaperDownloadError("");
+                      try {
+                        const { downloadMyPaperPdf } = await import("../../components/quiz/quizPdfExport");
+                        const gradeText = myResult?.grade === "PASS" ? "Passed" : myResult?.grade === "NEED_IMPROVEMENT" ? "Need improvement" : myResult?.grade === "FAIL" ? "Not passed" : "";
+                        const marks = myResult?.marks_obtained != null && myResult.total_marks ? `${myResult.marks_obtained} / ${myResult.total_marks} marks · ` : "";
+                        const summary = myResult ? `${marks}${Math.round(myResult.percent_correct)}%${gradeText ? ` · ${gradeText}` : ""}` : "";
+                        const paperData: MyPaper = {
+                          title: locationState.quizTitle || "Quiz",
+                          name: participants.find((p) => p.id === participantId)?.display_name ?? "",
+                          dateText: new Date().toLocaleDateString(),
+                          summary,
+                          questions: reviewQuestions.map((q) => {
+                            const qid = tr.questionIdOfOptions(q.options.map((o) => o.option_id));
+                            return {
+                              text: (hi && qid && tr.question(qid)) || q.question_text,
+                              explanation: (hi && qid && tr.explanation(qid)) || q.explanation || "",
+                              type: q.type,
+                              options: q.options.map((o) => ({ text: (hi && tr.option(o.option_id)) || o.option_text, is_correct: o.is_correct, was_chosen: o.was_chosen })),
+                              hotspot: q.hotspot
+                                ? { image_url: q.hotspot.image_url, zones: effectiveZones({ hotspot_zones: q.hotspot.hotspot_zones, target_x: q.hotspot.target_x, target_y: q.hotspot.target_y, target_radius: q.hotspot.target_radius }), click_x: q.hotspot.click_x, click_y: q.hotspot.click_y, is_correct: q.hotspot.is_correct }
+                                : null,
+                            };
+                          }),
+                        };
+                        await downloadMyPaperPdf(paperData);
+                      } catch {
+                        setPaperDownloadError("Could not make the PDF. Please try again.");
+                      } finally {
+                        setPaperDownloading(false);
+                      }
+                    }}
+                    className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-amber-400 disabled:opacity-60"
+                  >
+                    {paperDownloading ? "Making PDF…" : "⬇ Download PDF"}
+                  </button>
+                )}
+                {tr.any && <LanguageToggle />}
+              </div>
             </div>
+            {paperDownloadError && <div className="mb-2 text-xs font-semibold text-red-400">{paperDownloadError}</div>}
             <div className="flex flex-col gap-3 pb-6">
               {reviewQuestions.map((q) => {
                 const qid = tr.questionIdOfOptions(q.options.map((o) => o.option_id));

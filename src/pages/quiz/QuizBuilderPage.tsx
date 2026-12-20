@@ -79,6 +79,7 @@ const DEFAULT_FORM: QuizForm = {
   allow_early_next: null,
   live_top_enabled: null,
   paper_release_mode: null,
+  paper_download: null,
   cert_eligibility: null,
   bg_kind: null,
   bg_image_url: null,
@@ -172,6 +173,7 @@ export default function QuizBuilderPage({ mode = "live" }: { mode?: "live" | "ex
           allow_early_next: quiz.allow_early_next ?? null,
           live_top_enabled: quiz.live_top_enabled ?? null,
           paper_release_mode: quiz.paper_release_mode ?? null,
+          paper_download: quiz.paper_download ?? null,
           cert_eligibility: quiz.cert_eligibility ?? null,
           bg_kind: quiz.bg_kind ?? null,
           bg_image_url: quiz.bg_image_url ?? null,
@@ -1130,6 +1132,16 @@ It is removed from this screen only - nothing is permanent until you click Save 
               <option value="off">Do not show it at all</option>
             </select>
             <p className="text-xs text-slate-500">The answer paper is each trainee's review of every question. “I release it” puts a Release / Hide button (with an optional timer) on your end screen — handy for practice quizzes you do not want trainees to keep reading.</p>
+            <label className="block pt-1 text-xs font-semibold text-slate-400 uppercase tracking-wide">⬇ Trainee can download the answer paper (PDF)</label>
+            <select
+              className="w-full sm:max-w-md rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-sm text-white outline-none focus:border-violet-500"
+              value={form.paper_download == null ? "default" : form.paper_download ? "yes" : "no"}
+              onChange={(e) => setForm({ ...form, paper_download: e.target.value === "default" ? null : e.target.value === "yes" })}
+            >
+              <option value="default">Follow my default setting (Quiz Settings)</option>
+              <option value="yes">Yes - show a Download button</option>
+              <option value="no">No - trainees can only read it</option>
+            </select>
           </div>
         )}
       </fieldset>

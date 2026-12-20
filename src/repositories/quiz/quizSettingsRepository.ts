@@ -54,6 +54,7 @@ const DEFAULT_SETTINGS: Omit<QuizSettings, "company_id" | "updated_at"> = {
   live_top_refresh_seconds: 5,
   paper_release_mode: "release",
   paper_default_minutes: null,
+  paper_download: true,
   leaderboard_show_percent: true,
   live_top_show_percent: false,
   bg_kind: "none",
@@ -114,6 +115,12 @@ export async function getPlayerSettings(sessionId: string): Promise<QuizPlayerSe
 
   const row = (data as QuizPlayerSettings[] | null)?.[0];
   return row ?? { ...DEFAULT_SETTINGS, brand_name: null, brand_logo_url: null, favicon_url: null, rank_titles_enabled: false, rank_titles: [] };
+}
+
+/** Whether this trainee may download their answer paper (admin's choice). If it cannot be asked, the answer is no. */
+export async function getPaperDownloadAllowed(sessionId: string): Promise<boolean> {
+  const { data, error } = await supabaseQuizPlayer.rpc("quiz_paper_download_allowed", { p_session_id: sessionId });
+  return !error && data === true;
 }
 
 /** Pre-auth branding for the quiz admin login page — no company context exists yet (global unique usernames, no company code field), so this resolves to the first company with the module enabled, same fallback the main LMS login uses before a company code is typed. */

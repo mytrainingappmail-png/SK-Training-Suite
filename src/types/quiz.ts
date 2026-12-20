@@ -129,6 +129,8 @@ export interface Quiz {
   live_top_enabled?: boolean | null;
   /** Answer paper after a Live Quiz: null = follow the company default (Quiz Settings). */
   paper_release_mode?: PaperMode | null;
+  /** May trainees download their answer paper as a PDF: null = follow the company default (Quiz Settings). */
+  paper_download?: boolean | null;
   /** Who gets a certificate for THIS quiz / exam: null = follow the company default (Quiz Settings). */
   cert_eligibility?: CertEligibility | null;
   /** Background behind the questions on the trainee's screen: null = follow the company default, 'none', 'logo' or 'image' (bg_image_url). */
@@ -475,6 +477,8 @@ export interface QuizSettings {
   paper_release_mode: PaperMode;
   /** Minutes the paper stays open after the trainer releases it (null = until the trainer hides it). */
   paper_default_minutes: number | null;
+  /** Trainees may download their answer paper (PDF) after a Live Quiz. */
+  paper_download: boolean;
   /** The host's leaderboard shows each player's running percentage (by marks: earned / marks of the questions answered so far). */
   leaderboard_show_percent: boolean;
   /** The trainee's own top-ranks board also shows that percentage (off to begin with). */

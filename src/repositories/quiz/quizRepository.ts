@@ -28,6 +28,8 @@ export interface QuizForm {
   live_top_enabled?: boolean | null;
   /** Answer paper after a Live Quiz: null / absent = follow the company default. */
   paper_release_mode?: PaperMode | null;
+  /** Trainees may download their answer paper: null / absent = follow the company default. */
+  paper_download?: boolean | null;
   /** Certificate rule for this quiz / exam: null / absent = follow the company default. */
   cert_eligibility?: CertEligibility | null;
   /** Background behind the questions on the trainee's screen: null / absent = follow the company default. */

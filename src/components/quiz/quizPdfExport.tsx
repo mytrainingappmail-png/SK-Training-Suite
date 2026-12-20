@@ -2,10 +2,12 @@
 // questions are packed onto A4 pages (a question is never cut across two pages), and each page becomes one picture
 // in the PDF. The PDF libraries are loaded only when somebody actually presses Download.
 
+import type { ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 
 import QuizPrintView, { PRINT_WIDTH } from "./QuizPrintView";
+import QuizMyPaperView, { type MyPaper } from "./QuizMyPaperView";
 import { safeFileName, type ExportQuiz } from "../../services/quiz/quizExportService";
 
 const PAGE_W = 794; // A4 at 96 dpi
@@ -37,6 +39,11 @@ export async function downloadQuizPdf(
   quiz: ExportQuiz,
   opts: { withAnswers: boolean; onProgress?: (done: number, total: number) => void }
 ): Promise<void> {
+  await buildPdf(<QuizPrintView quiz={quiz} withAnswers={opts.withAnswers} />, quiz.title, `${safeFileName(quiz.title)}-${opts.withAnswers ? "answer-key" : "question-paper"}.pdf`, opts.onProgress);
+}
+
+/** Draws any print view (blocks marked data-pdf-block) onto A4 pages and saves it as a PDF. */
+export async function buildPdf(view: ReactElement, footTitle: string, fileName: string, onProgress?: (done: number, total: number) => void): Promise<void> {
   const [{ default: jsPDF }, { default: html2canvas }] = await Promise.all([import("jspdf"), import("html2canvas-pro")]);
 
   const host = document.createElement("div");
@@ -49,7 +56,7 @@ export async function downloadQuizPdf(
   const root = createRoot(measure);
 
   try {
-    flushSync(() => root.render(<QuizPrintView quiz={quiz} withAnswers={opts.withAnswers} />));
+    flushSync(() => root.render(view));
     await waitForImages(measure);
 
     const blocks = Array.from(measure.querySelectorAll<HTMLElement>("[data-pdf-block]"));
@@ -88,7 +95,7 @@ export async function downloadQuizPdf(
       }
       page.appendChild(inner);
       const foot = document.createElement("div");
-      foot.textContent = `${quiz.title} · Page ${p + 1} of ${pages.length}`;
+      foot.textContent = `${footTitle} · Page ${p + 1} of ${pages.length}`;
       foot.style.cssText = `position:absolute;left:${PAD}px;right:${PAD}px;bottom:16px;font-size:11px;color:#6b7280;text-align:center;border-top:1px solid #e5e7eb;padding-top:6px;`;
       page.appendChild(foot);
       host.appendChild(page);
@@ -97,12 +104,17 @@ export async function downloadQuizPdf(
       host.removeChild(page);
       if (p > 0) pdf.addPage();
       pdf.addImage(canvas.toDataURL("image/jpeg", 0.9), "JPEG", 0, 0, pw, ph);
-      opts.onProgress?.(p + 1, pages.length);
+      onProgress?.(p + 1, pages.length);
     }
 
-    pdf.save(`${safeFileName(quiz.title)}-${opts.withAnswers ? "answer-key" : "question-paper"}.pdf`);
+    pdf.save(fileName);
   } finally {
     root.unmount();
     host.remove();
   }
+}
+
+/** A trainee's own answer paper as a PDF. */
+export async function downloadMyPaperPdf(paper: MyPaper): Promise<void> {
+  await buildPdf(<QuizMyPaperView paper={paper} />, paper.title, `${safeFileName(paper.title)}-my-answer-paper.pdf`);
 }
