@@ -163,6 +163,10 @@ main [contenteditable="true"] td, main [contenteditable="true"] th, .prose td, .
 [data-callout="important"]::before { content: "❗ Important"; }
 [data-callout="remember"]::before { content: "📌 Remember"; }
 [data-callout="example"]::before { content: "📝 Example"; }
+[data-callout="key"]::before { content: "🔑 Key point"; }
+[data-callout="goal"]::before { content: "🎯 Goal"; }
+[data-callout="fact"]::before { content: "✨ Did you know?"; }
+[data-callout="quote"]::before { content: "💬 Quote"; }
 
 /* Checklists (editor and reader): a tick box beside each line */
 ul[data-type="taskList"] { list-style: none !important; padding-left: 0 !important; margin: 8px 0; }

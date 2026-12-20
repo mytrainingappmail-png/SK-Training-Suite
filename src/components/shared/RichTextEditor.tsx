@@ -20,7 +20,7 @@ import TextAlign from '@tiptap/extension-text-align';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { PAGE_TEMPLATES } from './pageTemplates';
 import ImproveWriting from './ImproveWriting';
-import { ObjectionCardsPanel, StoryPanel, wrongRightHtml } from './ContentIdeas';
+import { BLOCK_CHOICES, ObjectionCardsPanel, StoryPanel, wrongRightHtml } from './ContentIdeas';
 import ImproveFullText from './ImproveFullText';
 import { usePlatformOwner } from './usePlatformOwner';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -626,6 +626,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   const isOwner = usePlatformOwner(); // templates, checklist and AI are offered to the platform owner only
   const [improving, setImproving] = useState(false);
   const [storyOpen, setStoryOpen] = useState(false);
+  const [showBlocksMenu, setShowBlocksMenu] = useState(false);
   const [cardsOpen, setCardsOpen] = useState(false);
   /** The range being improved line by line (a section or the whole page). */
   const [fullRange, setFullRange] = useState<{ from: number; to: number } | null>(null);
@@ -1536,6 +1537,18 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         <ToolbarButton onClick={() => editor.chain().focus().insertContent(wrongRightHtml()).run()} title="Wrong vs Right box: what NOT to say and what to say instead">
           <span className="whitespace-nowrap text-[11px] font-bold">❌✅ Don’t / Do</span>
         </ToolbarButton>
+        <div>
+          <ToolbarButton onClick={() => { setShowBlocksMenu((v) => !v); setShowCalloutMenu(false); setShowPageMenu(false); }} active={showBlocksMenu} title="Ready-made colourful blocks: steps, good side / watch out, before / after, big numbers">
+            <span className="whitespace-nowrap text-[11px] font-bold">🎨 Blocks</span>
+          </ToolbarButton>
+          {showBlocksMenu && (
+            <div className="absolute left-0 top-full z-20 mt-1 w-56 rounded-lg border border-slate-200 bg-white p-1.5 shadow-xl">
+              {BLOCK_CHOICES.map((b) => (
+                <button key={b.id} type="button" onClick={() => { editor.chain().focus().insertContent(b.html()).run(); setShowBlocksMenu(false); }} className="mb-1 block w-full rounded px-2 py-1.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100">{b.label}</button>
+              ))}
+            </div>
+          )}
+        </div>
         <ToolbarButton onClick={() => editor.chain().focus().setHorizontalRule().run()} title="Divider line">
           <span className="inline-block w-4 text-center text-base font-bold leading-4">―</span>
         </ToolbarButton>

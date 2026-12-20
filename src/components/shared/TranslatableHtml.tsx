@@ -6,6 +6,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { sanitizeHtml } from "../../utils/sanitizeHtml";
 import ListenButton from "./ListenButton";
+import LessonVideoPlayer from "./LessonVideoPlayer";
+import { speechSupported } from "../../utils/readAloud";
 import { isTranslationAvailable, translateToHinglish, setContentLang, useContentLang } from "../../services/translate/hinglishService";
 
 type Props = { html: string | null | undefined; className?: string } & Omit<React.HTMLAttributes<HTMLDivElement>, "dangerouslySetInnerHTML" | "children">;
@@ -40,6 +42,7 @@ export default function TranslatableHtml({ html, className, ...rest }: Props) {
   const [translated, setTranslated] = useState<{ for: string; html: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [videoOpen, setVideoOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -64,6 +67,7 @@ export default function TranslatableHtml({ html, className, ...rest }: Props) {
   const showing = wantHinglish && translated && translated.for === source && !error ? translated.html : source;
   const canOffer = available && hasWords(source);
   const canListen = worthListening(source);
+  const canWatch = canListen && speechSupported();
 
   // after every render of the content (original or translated), turn dragged pixel widths into proportions - before the screen is
   // painted, so a wide table never pushes the page wider even for a moment
@@ -76,6 +80,13 @@ export default function TranslatableHtml({ html, className, ...rest }: Props) {
       {(canOffer || canListen) && (
         <div className="mb-2 flex flex-wrap items-center gap-2 px-2 pt-2 print:hidden">
           {canListen && <ListenButton resetKey={showing} getText={() => contentRef.current?.innerText ?? ""} />}
+          {canWatch && <button
+            type="button"
+            onClick={() => setVideoOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 active:scale-95"
+          >
+            🎬 Watch as video
+          </button>}
           {canOffer && <button
             type="button"
             onClick={() => setContentLang(lang === "hinglish" ? "en" : "hinglish")}
@@ -90,6 +101,7 @@ export default function TranslatableHtml({ html, className, ...rest }: Props) {
           )}
         </div>
       )}
+      {videoOpen && <LessonVideoPlayer html={source} title="Lesson video" onClose={() => setVideoOpen(false)} />}
       <div ref={contentRef} className={className} dangerouslySetInnerHTML={{ __html: sanitizeHtml(showing) }} {...rest} />
     </div>
   );

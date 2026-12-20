@@ -64,6 +64,10 @@ export const CALLOUTS = [
   { id: 'important', label: '❗ Important', border: '#DC2626', fill: '#FEF2F2' },
   { id: 'remember', label: '📌 Remember', border: '#D97706', fill: '#FFFBEB' },
   { id: 'example', label: '📝 Example', border: '#2563EB', fill: '#EFF6FF' },
+  { id: 'key', label: '🔑 Key point', border: '#CA8A04', fill: '#FEF9C3' },
+  { id: 'goal', label: '🎯 Goal', border: '#4F46E5', fill: '#EEF2FF' },
+  { id: 'fact', label: '✨ Did you know?', border: '#0D9488', fill: '#F0FDFA' },
+  { id: 'quote', label: '💬 Quote', border: '#7C3AED', fill: '#F5F3FF' },
 ] as const;
 
 export const calloutStyle = (id: unknown) => {

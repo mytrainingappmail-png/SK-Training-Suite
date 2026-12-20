@@ -128,3 +128,31 @@ export function ObjectionCardsPanel({ editor, onClose }: { editor: Editor; onClo
     </Shell>
   );
 }
+
+// ── Ready-made colourful blocks (the "🎨 Blocks" menu). Plain editor tables, so every word and colour stays editable. ──
+const cellOf = (tag: 'td' | 'th', inner: string, bg: string) => `<${tag} style="background-color: ${bg}">${inner}</${tag}>`;
+const table = (rows: string) => `<table class="rt-table-bordered-grid"><tbody>${rows}</tbody></table><p></p>`;
+const centre = (inner: string) => `<p style="text-align: center">${inner}</p>`;
+
+const STEP_COLORS = ['#FEF3C7', '#DCFCE7', '#DBEAFE', '#FCE7F3'];
+const stepsHtml = () => table([1, 2, 3, 4].map((n) =>
+  `<tr>${cellOf('td', centre(`<strong>Step ${n}</strong>`), STEP_COLORS[n - 1])}${cellOf('td', `<p>Write step ${n} here</p>`, '#FFFFFF')}</tr>`).join(''));
+
+const prosConsHtml = () => table(
+  `<tr>${cellOf('th', '<p><strong>👍 Good side</strong></p>', GREEN)}${cellOf('th', '<p><strong>👎 Watch out</strong></p>', RED)}</tr>`
+  + `<tr>${cellOf('td', '<p>Write a good point here</p>', '#F0FDF4')}${cellOf('td', '<p>Write a risk or weak point here</p>', '#FEF2F2')}</tr>`
+  + `<tr>${cellOf('td', '<p></p>', '#F0FDF4')}${cellOf('td', '<p></p>', '#FEF2F2')}</tr>`);
+
+const beforeAfterHtml = () => table(
+  `<tr>${cellOf('th', '<p><strong>⏮ Before</strong></p>', '#E2E8F0')}${cellOf('th', '<p><strong>⏭ After</strong></p>', '#DBEAFE')}</tr>`
+  + `<tr>${cellOf('td', '<p>How it was before</p>', '#F8FAFC')}${cellOf('td', '<p>How it is after</p>', '#EFF6FF')}</tr>`);
+
+const bigNumbersHtml = () => table(`<tr>${[['#FEF3C7', '50 L'], ['#DCFCE7', '3 BHK'], ['#DBEAFE', '2026']]
+  .map(([bg, n]) => cellOf('td', `<p style="text-align: center"><span style="font-size: 36px"><strong>${n}</strong></span></p><p style="text-align: center">What this number means</p>`, bg)).join('')}</tr>`);
+
+export const BLOCK_CHOICES: { id: string; label: string; html: () => string }[] = [
+  { id: 'steps', label: '🪜 Steps (1-2-3-4)', html: stepsHtml },
+  { id: 'proscons', label: '👍👎 Good side / Watch out', html: prosConsHtml },
+  { id: 'beforeafter', label: '⏮⏭ Before / After', html: beforeAfterHtml },
+  { id: 'numbers', label: '📊 Big number cards', html: bigNumbersHtml },
+];

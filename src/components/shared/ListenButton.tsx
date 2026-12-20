@@ -7,6 +7,9 @@ import { pickIndianVoice, speechLanguage, speechSupported, splitForSpeech } from
 // whoever is playing right now, so that starting another text switches the first button back
 let stopCurrent: (() => void) | null = null;
 
+/** Stops whatever text is being read right now (used when the lesson video starts). */
+export function stopListening(): void { if (stopCurrent) stopCurrent(); else if (speechSupported()) window.speechSynthesis.cancel(); }
+
 const BTN = 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition active:scale-95';
 
 export default function ListenButton({ getText, resetKey }: { getText: () => string; /** when this changes (other text / language) playing stops */ resetKey: string }) {
