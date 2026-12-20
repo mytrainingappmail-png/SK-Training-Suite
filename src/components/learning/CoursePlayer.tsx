@@ -18,6 +18,7 @@ import ContentWatermark, { noCopyProps } from '../shared/ContentWatermark';
 import TranslatableHtml from '../shared/TranslatableHtml';
 import PartsReader from '../shared/PartsReader';
 import SummaryPanel from '../shared/SummaryPanel';
+import RatingPrompt from './RatingPrompt';
 import { resolveParts } from '../../types/sectionParts';
 import type {
   CoursePlayerData,
@@ -1025,6 +1026,8 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
                 />
 
                 {!lessonHasParts && lessonExtrasNode}
+
+                {activeLessonDone && !preview && <RatingPrompt kind="lesson" itemId={activeLesson.id} title={activeLesson.lessonTitle} />}
 
                 {/* navigation footer */}
                 <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-6">

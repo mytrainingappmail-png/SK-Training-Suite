@@ -30,6 +30,7 @@ import PartsReader from '../shared/PartsReader';
 import SummaryPanel from '../shared/SummaryPanel';
 import ProjectLocationSection from '../shared/ProjectLocationSection';
 import { resolveParts } from '../../types/sectionParts';
+import RatingPrompt from './RatingPrompt';
 
 function IconBuilding({ className = 'h-7 w-7' }: { className?: string }) {
   return (<svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 21h16.5M4.5 3h9a1.5 1.5 0 0 1 1.5 1.5V21M4.5 3v18M4.5 3H3m10.5 0H15m-1.5 18V15a1.5 1.5 0 0 1 1.5-1.5h1.5A1.5 1.5 0 0 1 18 15v6M15 3l4.5 3v15M18.75 3H15M7.5 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6h1.5m-1.5 3h1.5m-1.5 3h1.5" /></svg>);
@@ -361,6 +362,8 @@ export function ProjectDetailCard({
             </button>
           </div>
         )}
+
+        {completed && <RatingPrompt kind="project" itemId={project.projectId} title={project.projectName} preview={preview} />}
       </div>
     </div>
   );

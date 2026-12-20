@@ -30,3 +30,8 @@ export function reminderText(firstName: string, message: string, tests: string[]
   const names = tests.length === 1 ? tests[0] : tests.join(', ');
   return `Hi ${firstName},\n\n${message.split('{test}').join(names)}`;
 }
+
+/** "Share on WhatsApp": opens WhatsApp's own contact picker with the message ready typed (no number needed). */
+export function whatsappShareLink(text: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}

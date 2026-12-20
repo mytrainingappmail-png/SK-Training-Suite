@@ -172,6 +172,31 @@ export async function sendTestReminders(
   return people;
 }
 
+/** A plain reminder (Reports -> Who is behind): the admin's own title and message go to the chosen people's notification
+ * bell. Returns how many people were reminded. */
+export async function sendLearningNudge(
+  companyId: string,
+  createdBy: string | null,
+  createdByName: string,
+  title: string,
+  message: string,
+  employeeIds: string[]
+): Promise<number> {
+  const ids = Array.from(new Set(employeeIds));
+  if (ids.length === 0) return 0;
+  const notification = await repo.createNotification(companyId, createdBy, {
+    ...defaultNotificationForm,
+    type: 'announcement',
+    priority: 'normal',
+    title: title.trim(),
+    message: message.trim(),
+    audience_type: 'employee',
+    created_by_name: createdByName,
+  });
+  await sendNotificationNow(notification, ids);
+  return ids.length;
+}
+
 export async function notifyLearningPathAssigned(
   companyId: string,
   createdBy: string | null,

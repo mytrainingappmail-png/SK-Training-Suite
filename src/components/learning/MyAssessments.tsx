@@ -18,6 +18,7 @@
 // rather than faked, per instructions.
 
 import { useEffect, useMemo, useState } from 'react';
+import WhatsAppShareButton from '../shared/WhatsAppShareButton';
 import { loadMyAssessments } from '../../services/myAssessment/myAssessmentService';
 import { loadResults }       from '../../services/assessmentResult/assessmentResultService';
 import { getCurrentUser }    from '../../services/auth/session';
@@ -307,6 +308,12 @@ function ResultScreen({
             <p className={`text-lg font-semibold ${result.passed ? 'text-emerald-700' : 'text-red-700'}`}>
               {result.passed ? 'Passed' : 'Failed'}
             </p>
+            {result.passed && (
+              <WhatsAppShareButton
+                className="mt-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
+                text={`I passed "${assessment.assessmentTitle}" with ${result.percentage.toFixed(0)}%! 🎉`}
+              />
+            )}
           </div>
 
           <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">

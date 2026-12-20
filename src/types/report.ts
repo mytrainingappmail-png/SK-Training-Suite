@@ -10,7 +10,9 @@ export type ReportType =
   | "company"
   | "induction"
   | "pending_tests"
-  | "weekly";
+  | "weekly"
+  | "activity"
+  | "ratings";
 
 export interface ReportFilters {
   company_id:      string;

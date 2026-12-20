@@ -19,6 +19,7 @@ import TranslatableHtml from '../shared/TranslatableHtml';
 import PartsReader from '../shared/PartsReader';
 import SummaryPanel from '../shared/SummaryPanel';
 import { resolveParts } from '../../types/sectionParts';
+import RatingPrompt from './RatingPrompt';
 
 function IconArrowLeft({ className = 'h-4 w-4' }: { className?: string }) {
   return (<svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" /></svg>);
@@ -362,6 +363,8 @@ export default function InductionDayView({
               </button>
             </div>
           )}
+
+          {completed && <RatingPrompt kind="induction_day" itemId={day.id} title={day.title} preview={preview} />}
         </div>
       </div>
     </>

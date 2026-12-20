@@ -23,6 +23,7 @@
 // no real URL to share.
 
 import { useEffect, useMemo, useState } from 'react';
+import WhatsAppShareButton from '../shared/WhatsAppShareButton';
 import { loadMyCertificates } from '../../services/myCertificate/myCertificateService';
 import { loadMyCourses }      from '../../services/myCourses/myCourseService';
 import { getCurrentUser }     from '../../services/auth/session';
@@ -438,6 +439,11 @@ function CertificateDetails({
           >
             Share
           </button>
+          <WhatsAppShareButton
+            text={`I earned a certificate: ${[certificate.certificateTitle, certificate.courseName].filter(Boolean).join(' — ')}. 🎓`}
+            label="WhatsApp"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
+          />
           <button
             onClick={handleCopyId}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-50"
