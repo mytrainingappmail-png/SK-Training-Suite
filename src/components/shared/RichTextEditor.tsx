@@ -20,6 +20,7 @@ import TextAlign from '@tiptap/extension-text-align';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { PAGE_TEMPLATES } from './pageTemplates';
 import ImproveWriting from './ImproveWriting';
+import { ObjectionCardsPanel, StoryPanel, wrongRightHtml } from './ContentIdeas';
 import ImproveFullText from './ImproveFullText';
 import { usePlatformOwner } from './usePlatformOwner';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -624,6 +625,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   const [showTemplateMenu, setShowTemplateMenu] = useState(false);
   const isOwner = usePlatformOwner(); // templates, checklist and AI are offered to the platform owner only
   const [improving, setImproving] = useState(false);
+  const [storyOpen, setStoryOpen] = useState(false);
+  const [cardsOpen, setCardsOpen] = useState(false);
   /** The range being improved line by line (a section or the whole page). */
   const [fullRange, setFullRange] = useState<{ from: number; to: number } | null>(null);
   const [popupPanel, setPopupPanel] = useState<'text' | 'highlight' | null>(null);
@@ -1300,6 +1303,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         </div>
       )}
 
+      {editor && storyOpen && <StoryPanel editor={editor} onClose={() => setStoryOpen(false)} />}
+      {editor && cardsOpen && <ObjectionCardsPanel editor={editor} onClose={() => setCardsOpen(false)} />}
       {editor && fullRange && <ImproveFullText editor={editor} from={fullRange.from} to={fullRange.to} onClose={() => setFullRange(null)} />}
       {editor && (
         <BubbleMenu editor={editor} shouldShow={showTextPopup} className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-1 shadow-xl">
@@ -1324,6 +1329,11 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
               else setFullRange({ from, to }); // several lines: keep their headings, tables and lists
             }} active={improving} title="Improve writing (AI)">
               <span className="whitespace-nowrap text-[11px] font-bold">✨ AI</span>
+            </ToolbarButton>
+          )}
+          {isOwner && (
+            <ToolbarButton onClick={() => { setPopupPanel(null); setImproving(false); setStoryOpen(true); }} title="Make the selected text a real situation with a short conversation (AI)">
+              <span className="whitespace-nowrap text-[11px] font-bold">🎭 Situation</span>
             </ToolbarButton>
           )}
           {improving && <div className="absolute left-0 top-full z-30 mt-1"><ImproveWriting editor={editor} onClose={() => setImproving(false)} /></div>}
@@ -1523,6 +1533,9 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
             </div>
           )}
         </div>
+        <ToolbarButton onClick={() => editor.chain().focus().insertContent(wrongRightHtml()).run()} title="Wrong vs Right box: what NOT to say and what to say instead">
+          <span className="whitespace-nowrap text-[11px] font-bold">❌✅ Don’t / Do</span>
+        </ToolbarButton>
         <ToolbarButton onClick={() => editor.chain().focus().setHorizontalRule().run()} title="Divider line">
           <span className="inline-block w-4 text-center text-base font-bold leading-4">―</span>
         </ToolbarButton>
@@ -1533,6 +1546,9 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           setFullRange(empty ? { from: 0, to: editor.state.doc.content.size } : { from, to });
         }}>
           <span className="whitespace-nowrap text-[11px] font-bold">✨ AI Improve</span>
+        </ToolbarButton>
+        <ToolbarButton title="Objection cards and a 30-second pitch from this page (AI) - uses the selected text, or the whole page" onClick={() => { setImproving(false); setCardsOpen(true); }}>
+          <span className="whitespace-nowrap text-[11px] font-bold">🗣 Objections</span>
         </ToolbarButton>
         <ToolbarButton onClick={() => editor.chain().focus().toggleTaskList().run()} active={editor.isActive('taskList')} title="Checklist (readers can tick the boxes)">
           <span className="text-[11px] font-bold">☑ List</span>
