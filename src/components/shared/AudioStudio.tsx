@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { supabase } from '../../lib/supabase';
 import { uploadAudio } from '../../services/contentEditor/contentEditorService';
 import { joinedSoundFile } from '../../utils/phoneAudio';
-import { MAX_SCRIPT_CHARS, batchesOf, splitForSpeech } from '../../utils/longScript';
+import { MAX_SCRIPT_CHARS, batchesOf, normalizeSpeakers, splitForSpeech } from '../../utils/longScript';
 
 const VOICES: [string, string][] = [['Kore', 'Woman 1'], ['Aoede', 'Woman 2'], ['Charon', 'Man 1'], ['Orus', 'Man 2']];
 const INPUT = 'w-full rounded-lg bg-white px-3 py-2 text-sm text-slate-800 ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-400/40';
@@ -64,13 +64,15 @@ export default function AudioStudio({ onAdd, onClose }: {
   }
 
   const makeAudio = () => work('Making audio… (up to a minute)', async () => {
-    const file = await speakScript(script, language, `call-${Date.now()}`, 'Making audio');
+    // "Customer:", "Agent:" ... become Caller / Client, so the name is never read out loud
+    const clean = normalizeSpeakers(script);
+    const file = await speakScript(clean, language, `call-${Date.now()}`, 'Making audio');
     const english = { file, preview: URL.createObjectURL(file) };
     setSound(english);
     if (!alsoHinglish || language !== 'english') return;
     // the same call again in Hinglish, made from this script - nothing to record or write twice
     setBusy('Making the Hinglish words…');
-    const lines = script.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const lines = clean.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
       const m = l.match(/^(caller|client)\s*:\s*(.*)$/i);
       return m ? { who: m[1].toLowerCase() === 'client' ? 'Client' : 'Caller', text: m[2] } : { who: '', text: l };
     });
@@ -114,7 +116,7 @@ export default function AudioStudio({ onAdd, onClose }: {
         </label>
         <button type="button" onClick={() => void writeScript()} disabled={!!busy || !prompt.trim()} className={main}>✨ Write script</button>
 
-        <label className="block text-xs font-semibold text-slate-500">2. Script <span className="font-normal">(correct it, or type your own - lines starting “Caller:” and “Client:”)</span>
+        <label className="block text-xs font-semibold text-slate-500">2. Script <span className="font-normal">(correct it, or type your own - lines starting “Caller:” and “Client:”; “Agent:” and “Customer:” also work)</span>
           <textarea value={script} onChange={(e) => { setScript(e.target.value); setSound(null); }} rows={8} maxLength={MAX_SCRIPT_CHARS} className={`${INPUT} mt-1`} placeholder={'Caller: Good morning…\nClient: Yes, speaking.'} />
           <span className="mt-0.5 block text-[11px] font-normal text-slate-400">{script.length} / {MAX_SCRIPT_CHARS} letters - a long script is spoken in parts and joined into one audio (about a minute of waiting per part).</span>
         </label>

@@ -40,3 +40,37 @@ export function batchesOf(texts: string[], maxChars = 5000, maxItems = 60): numb
   if (group.length) out.push(group);
   return out;
 }
+
+// ---- who is speaking --------------------------------------------------------------------------------------------------
+// The voice service only knows "Caller:" and "Client:". A script typed with other names ("Customer:", "Sales Executive:",
+// "Agent:" ...) used to have the name read out loud before every line, so the names are changed to Caller / Client first.
+const CLIENT_NAMES = new Set(['client', 'customer', 'buyer', 'prospect', 'lead', 'user', 'visitor', 'enquirer', 'inquirer', 'investor']);
+const CALLER_NAMES = new Set(['caller', 'agent', 'executive', 'sales executive', 'sales', 'salesperson', 'sales person', 'salesman', 'sales rep', 'rep', 'sales manager', 'manager', 'rm', 'relationship manager', 'trainer', 'advisor', 'consultant', 'you', 'me', 'speaker']);
+const NOT_A_SPEAKER = new Set(['note', 'tip', 'example', 'remember', 'important', 'step', 'point', 'summary', 'question', 'answer', 'objection', 'response', 'reply', 'hint', 'scenario', 'situation', 'goal', 'do', "don't", 'dont']);
+const LABEL = /^[\s*_#>\-•\[(]*([A-Za-z][A-Za-z.' ]{0,24}?)(?:\s*\([^)]{0,30}\))?[\s*_\])]*[:：]\s*(.*)$/;
+
+function labelOf(line: string): { name: string; text: string } | null {
+  const m = line.match(LABEL);
+  if (!m) return null;
+  const name = m[1].trim().toLowerCase().replace(/\.$/, '');
+  if (!name || name.split(/\s+/).length > 3 || NOT_A_SPEAKER.has(name)) return null;
+  return { name, text: m[2].replace(/^[*_\s]+/, '') };
+}
+
+/** The script with every speaker name changed to "Caller:" or "Client:" (lines without a name stay as they are). */
+export function normalizeSpeakers(script: string): string {
+  const lines = script.split('\n');
+  const found = lines.map((l) => labelOf(l.trim()));
+  const names = [...new Set(found.filter((f): f is { name: string; text: string } => !!f).map((f) => f.name))];
+  const role = new Map<string, 'Caller' | 'Client'>();
+  names.forEach((n) => { if (CLIENT_NAMES.has(n)) role.set(n, 'Client'); else if (CALLER_NAMES.has(n)) role.set(n, 'Caller'); });
+  // two made-up names (e.g. "Rahul:" and "Priya:") are the two people of the call: the first to speak is the caller
+  const unknown = names.filter((n) => !role.has(n));
+  if (unknown.length === 2 && names.length === 2) { role.set(unknown[0], 'Caller'); role.set(unknown[1], 'Client'); }
+  else if (unknown.length === 1 && names.length === 2) role.set(unknown[0], [...role.values()][0] === 'Client' ? 'Caller' : 'Client');
+  return lines.map((l, i) => {
+    const f = found[i];
+    const r = f ? role.get(f.name) : undefined;
+    return f && r ? `${r}: ${f.text}` : l;
+  }).join('\n');
+}
