@@ -40,7 +40,7 @@ export const AudioClip = Node.create({
       if (editor.isEditable) caption.appendChild(remove);
       const audio = document.createElement('audio');
       audio.controls = true;
-      audio.preload = 'none';
+      audio.preload = 'metadata'; // editor only: shows the full length before play (the saved page keeps 'none' so it stays light)
       audio.src = String(node.attrs.src);
       dom.append(caption, audio);
       if (node.attrs.hiSrc) {
@@ -49,7 +49,7 @@ export const AudioClip = Node.create({
         label.style.cssText = 'margin:0.5rem 0 0.25rem;font-size:0.75rem;font-weight:600;color:#4338ca';
         const hi = document.createElement('audio');
         hi.controls = true;
-        hi.preload = 'none';
+        hi.preload = 'metadata';
         hi.src = String(node.attrs.hiSrc);
         hi.style.cssText = 'display:block;width:100%';
         dom.append(label, hi);
