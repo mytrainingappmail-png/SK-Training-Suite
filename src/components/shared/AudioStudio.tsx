@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '../../lib/supabase';
 import { uploadAudio } from '../../services/contentEditor/contentEditorService';
-import { soundFile } from '../../utils/phoneAudio';
+import { joinedSoundFile } from '../../utils/phoneAudio';
+import { MAX_SCRIPT_CHARS, batchesOf, splitForSpeech } from '../../utils/longScript';
 
 const VOICES: [string, string][] = [['Kore', 'Woman 1'], ['Aoede', 'Woman 2'], ['Charon', 'Man 1'], ['Orus', 'Man 2']];
 const INPUT = 'w-full rounded-lg bg-white px-3 py-2 text-sm text-slate-800 ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-400/40';
@@ -50,22 +51,36 @@ export default function AudioStudio({ onAdd, onClose }: {
     if (!title) setTitle(prompt.trim().slice(0, 60));
   });
 
+  /** One sound from a script of any length: spoken in parts, joined. */
+  async function speakScript(text: string, lang: 'english' | 'hinglish', name: string, label: string): Promise<File> {
+    const pieces = splitForSpeech(text);
+    const sounds: { audio: string; mime: string }[] = [];
+    for (let i = 0; i < pieces.length; i += 1) {
+      setBusy(pieces.length > 1 ? `${label} - part ${i + 1} of ${pieces.length}… (about a minute each)` : `${label}… (up to a minute)`);
+      const r = await callAudio({ action: 'speech', script: pieces[i], language: lang, callerVoice, clientVoice });
+      sounds.push({ audio: r.audio, mime: r.mime });
+    }
+    return joinedSoundFile(sounds, name);
+  }
+
   const makeAudio = () => work('Making audio… (up to a minute)', async () => {
-    const r = await callAudio({ action: 'speech', script, language, callerVoice, clientVoice });
-    const file = soundFile(r.audio, r.mime, `call-${Date.now()}`);
+    const file = await speakScript(script, language, `call-${Date.now()}`, 'Making audio');
     const english = { file, preview: URL.createObjectURL(file) };
     setSound(english);
     if (!alsoHinglish || language !== 'english') return;
     // the same call again in Hinglish, made from this script - nothing to record or write twice
-    setBusy('Making the Hinglish version… (up to a minute)');
+    setBusy('Making the Hinglish words…');
     const lines = script.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
       const m = l.match(/^(caller|client)\s*:\s*(.*)$/i);
       return m ? { who: m[1].toLowerCase() === 'client' ? 'Client' : 'Caller', text: m[2] } : { who: '', text: l };
     });
-    const h = await callAudio({ action: 'hinglish', texts: lines.map((l) => l.text) });
-    const spoken = (h.texts as unknown as string[]).map((t, i) => (lines[i].who ? `${lines[i].who}: ${t}` : t)).join('\n');
-    const r2 = await callAudio({ action: 'speech', script: spoken, language: 'hinglish', callerVoice, clientVoice });
-    const hiFile = soundFile(r2.audio, r2.mime, `call-hinglish-${Date.now()}`);
+    const converted: string[] = lines.map((l) => l.text);
+    for (const group of batchesOf(lines.map((l) => l.text))) {
+      const h = await callAudio({ action: 'hinglish', texts: group.map((i) => lines[i].text) });
+      (h.texts as unknown as string[]).forEach((t, k) => { converted[group[k]] = t; });
+    }
+    const spoken = converted.map((t, i) => (lines[i].who ? `${lines[i].who}: ${t}` : t)).join('\n');
+    const hiFile = await speakScript(spoken, 'hinglish', `call-hinglish-${Date.now()}`, 'Making the Hinglish version');
     setSound({ ...english, hi: { file: hiFile, preview: URL.createObjectURL(hiFile) } });
   });
 
@@ -100,7 +115,8 @@ export default function AudioStudio({ onAdd, onClose }: {
         <button type="button" onClick={() => void writeScript()} disabled={!!busy || !prompt.trim()} className={main}>✨ Write script</button>
 
         <label className="block text-xs font-semibold text-slate-500">2. Script <span className="font-normal">(correct it, or type your own - lines starting “Caller:” and “Client:”)</span>
-          <textarea value={script} onChange={(e) => { setScript(e.target.value); setSound(null); }} rows={8} maxLength={4000} className={`${INPUT} mt-1`} placeholder={'Caller: Good morning…\nClient: Yes, speaking.'} />
+          <textarea value={script} onChange={(e) => { setScript(e.target.value); setSound(null); }} rows={8} maxLength={MAX_SCRIPT_CHARS} className={`${INPUT} mt-1`} placeholder={'Caller: Good morning…\nClient: Yes, speaking.'} />
+          <span className="mt-0.5 block text-[11px] font-normal text-slate-400">{script.length} / {MAX_SCRIPT_CHARS} letters - a long script is spoken in parts and joined into one audio (about a minute of waiting per part).</span>
         </label>
 
         {language === 'english' && (

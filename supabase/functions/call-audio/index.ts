@@ -200,7 +200,7 @@ serve(async (req) => {
 
     if (body?.action === "hinglish") {
       const raw = Array.isArray(body.texts) ? body.texts : [];
-      const texts = raw.map((t: unknown) => String(t ?? "").trim().slice(0, 1200));
+      const texts = raw.map((t: unknown) => String(t ?? "").trim().slice(0, 3500));
       if (!texts.length || texts.length > 80 || texts.every((t: string) => !t)) throw new HttpError(400, "There is nothing to convert to Hinglish.");
       await rateLimit(admin, `audio-hinglish:${caller.employeeId}`, 60, 3600, "You have used this many times just now. Please try again in a little while.");
       if (useMock) return jsonResponse({ texts: texts.map((t: string) => (t ? `(hinglish) ${t}` : t)) });
@@ -209,7 +209,7 @@ serve(async (req) => {
       try { parsed = JSON.parse(out.replace(/^```(?:json)?|```$/g, "").trim()).texts; } catch { parsed = null; }
       if (!Array.isArray(parsed) || parsed.length !== texts.length) throw new HttpError(502, "The AI could not make the Hinglish version. Please try again.");
       // an empty answer keeps the English text, so a line is never lost
-      return jsonResponse({ texts: parsed.map((p: unknown, i: number) => String(p ?? "").trim().slice(0, 1500) || texts[i]) });
+      return jsonResponse({ texts: parsed.map((p: unknown, i: number) => String(p ?? "").trim().slice(0, 4000) || texts[i]) });
     }
 
     if (body?.action === "script") {
