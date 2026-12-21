@@ -3,7 +3,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import SectionHeroBanner from '../components/learning/SectionHeroBanner';
-import { callAudio } from '../components/shared/AudioStudio';
+import { callAudio } from '../services/callAudio';
+import VoiceSample from '../components/shared/VoiceSample';
 import { narrationFromRecording, startRecording } from '../utils/ownVoice';
 import { VOICES } from '../utils/voices';
 import { isPlatformOwner } from '../services/platformTexts/platformTextService';
@@ -337,6 +338,7 @@ export default function VideoStudioPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-xs font-semibold text-slate-500">Voice
                 <select value={voice} onChange={(e) => setVoice(e.target.value)} className={`${INPUT} mt-1`}>{VOICES.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
+                <VoiceSample key={`${voice}|${language}`} voice={voice} role="narrator" language={language} />
               </label>
               <label className="text-xs font-semibold text-slate-500">Colours
                 <select value={themeId} onChange={(e) => setThemeId(e.target.value)} className={`${INPUT} mt-1`}>{VIDEO_THEMES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>

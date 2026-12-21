@@ -3,7 +3,8 @@
 
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { supabase } from '../../lib/supabase';
+import { callAudio } from '../../services/callAudio';
+import VoiceSample from './VoiceSample';
 import { uploadAudio } from '../../services/contentEditor/contentEditorService';
 import { joinedSoundFile } from '../../utils/phoneAudio';
 import { VOICES } from '../../utils/voices';
@@ -11,15 +12,7 @@ import { MAX_SCRIPT_CHARS, batchesOf, normalizeSpeakers, splitForSpeech } from '
 
 const INPUT = 'w-full rounded-lg bg-white px-3 py-2 text-sm text-slate-800 ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-400/40';
 
-export async function callAudio(body: Record<string, unknown>): Promise<Record<string, string>> {
-  const { data, error } = await supabase.functions.invoke('call-audio', { body });
-  if (error) {
-    const context = (error as { context?: Response }).context;
-    const message = context ? await context.json().then((j) => j?.error as string | undefined).catch(() => undefined) : undefined;
-    throw new Error(message ?? 'The audio service could not be reached. Please try again.');
-  }
-  return data as Record<string, string>;
-}
+export { callAudio };
 
 export default function AudioStudio({ onAdd, onClose }: {
   onAdd: (audio: { src: string; hiSrc?: string; title: string; script: string }) => void;
@@ -128,12 +121,13 @@ export default function AudioStudio({ onAdd, onClose }: {
           </label>
         )}
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {([['Caller voice', callerVoice, setCallerVoice], ['Client voice', clientVoice, setClientVoice]] as const).map(([label, value, set]) => (
             <label key={label} className="text-xs font-semibold text-slate-500">{label}
               <select value={value} onChange={(e) => { set(e.target.value); setSound(null); }} className={`${INPUT} mt-1`}>
                 {VOICES.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
               </select>
+              <VoiceSample key={`${value}|${language}`} voice={value} role={label === 'Caller voice' ? 'caller' : 'client'} language={language} />
             </label>
           ))}
         </div>
