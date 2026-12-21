@@ -137,7 +137,7 @@ function VideoPlayer({ url, title }: { url: string; title: string }) {
   // Native video file
   return (
     <div className="overflow-hidden rounded-2xl bg-black shadow-md">
-      <video key={url} className="w-full max-h-[480px]" controls src={url}>
+      <video key={url} className="w-full max-h-[480px]" controls controlsList="nodownload" onContextMenu={(e) => e.preventDefault()} src={url}>
         Your browser does not support video playback.
       </video>
     </div>

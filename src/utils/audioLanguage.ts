@@ -19,8 +19,19 @@ function choose(fig: HTMLElement, lang: Lang) {
   fig.querySelectorAll<HTMLButtonElement>('.audio-lang button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.l === 'hi') === (lang === 'hinglish'))));
 }
 
+/** Readers only listen and watch: the player's Download item and the right-click "Save as" are switched off for every
+ * audio / video on the page (the page's own HTML cannot carry these settings, so they are set here). */
+export function lockMedia(root: HTMLElement) {
+  root.querySelectorAll<HTMLMediaElement>('audio, video').forEach((m) => {
+    if (m.getAttribute('controlslist')?.includes('nodownload')) return;
+    m.setAttribute('controlsList', 'nodownload');
+    m.addEventListener('contextmenu', (e) => e.preventDefault());
+  });
+}
+
 /** Adds the switch to every two-language recording under root (safe to call again) and sets it to `lang`. */
 export function enhanceAudioLanguage(root: HTMLElement, lang: Lang) {
+  lockMedia(root);
   root.querySelectorAll<HTMLElement>('figure[data-audio][data-audio-hi]').forEach((fig) => {
     const audio = fig.querySelector('audio');
     if (!audio || !fig.getAttribute('data-audio-hi')) return;

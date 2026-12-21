@@ -262,7 +262,7 @@ function LessonContent({
               allowFullScreen
             />
           ) : (
-            <video key={lesson.id} className="h-auto w-full max-h-[420px]" controls src={lesson.videoUrl}>
+            <video key={lesson.id} className="h-auto w-full max-h-[420px]" controls controlsList="nodownload" onContextMenu={(e) => e.preventDefault()} src={lesson.videoUrl}>
               Your browser does not support video playback.
             </video>
           )}

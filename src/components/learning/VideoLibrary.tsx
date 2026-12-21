@@ -147,7 +147,7 @@ function VideoLibrary() {
                   allowFullScreen
                 />
               ) : (
-                <video controls autoPlay className="h-full w-full" src={activeVideo.video_url} />
+                <video controls controlsList="nodownload" onContextMenu={(e) => e.preventDefault()} autoPlay className="h-full w-full" src={activeVideo.video_url} />
               )}
             </div>
           </div>

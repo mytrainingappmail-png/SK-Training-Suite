@@ -141,7 +141,7 @@ function VideoPlayer({ url, title }: { url: string; title: string }) {
 
   return (
     <div className="overflow-hidden rounded-2xl bg-black shadow-md">
-      <video key={url} className="max-h-[480px] w-full" controls src={url}>
+      <video key={url} className="max-h-[480px] w-full" controls controlsList="nodownload" onContextMenu={(e) => e.preventDefault()} src={url}>
         Your browser does not support video playback.
       </video>
     </div>
@@ -179,7 +179,7 @@ function AudioPlayer({ url, title }: { url: string; title: string }) {
         </svg>
       </span>
       <p className="font-medium text-slate-700">{title}</p>
-      <audio key={url} className="w-full max-w-md" controls src={url}>
+      <audio key={url} className="w-full max-w-md" controls controlsList="nodownload" onContextMenu={(e) => e.preventDefault()} src={url}>
         Your browser does not support audio playback.
       </audio>
     </div>
@@ -367,7 +367,7 @@ function ResourceViewer({ resourceId, lessonId, onBack, onComplete }: ResourceVi
 
         {/* Header actions */}
         <div className="flex flex-shrink-0 items-center gap-2">
-          {active.downloadable && active.fileUrl && (
+          {active.downloadable && active.fileUrl && active.resourceType !== 'video' && active.resourceType !== 'audio' && (
             <a
               href={active.fileUrl}
               download
