@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import SectionHeroBanner from '../components/learning/SectionHeroBanner';
 import { callAudio } from '../components/shared/AudioStudio';
 import { narrationFromRecording, startRecording } from '../utils/ownVoice';
+import { VOICES } from '../utils/voices';
 import { isPlatformOwner } from '../services/platformTexts/platformTextService';
 import {
   VIDEO_H, VIDEO_THEMES, VIDEO_W, buildTimeline, drawFrame, masterAudio, renderMp4, secondsOf, type VideoScene,
@@ -13,7 +14,6 @@ import {
 interface Sound { audio: Uint8Array; mime: string; key: string }
 interface Scene { id: number; title: string; points: string; narration: string; image: ImageBitmap | null; imageName: string; sound: Sound | null }
 
-const VOICES: [string, string][] = [['Kore', 'Woman 1'], ['Aoede', 'Woman 2'], ['Charon', 'Man 1'], ['Orus', 'Man 2']];
 const INPUT = 'w-full rounded-lg bg-white px-3 py-2 text-sm text-slate-800 ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-400/40';
 const BTN = 'rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50';
 const MAIN = `${BTN} bg-indigo-600 text-white hover:bg-indigo-700`;
