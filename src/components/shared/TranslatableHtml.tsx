@@ -8,6 +8,7 @@ import { sanitizeHtml } from "../../utils/sanitizeHtml";
 import ListenButton from "./ListenButton";
 import LessonVideoPlayer from "./LessonVideoPlayer";
 import { speechSupported } from "../../utils/readAloud";
+import { enhanceAudioLanguage } from "../../utils/audioLanguage";
 import { isTranslationAvailable, translateToHinglish, setContentLang, useContentLang } from "../../services/translate/hinglishService";
 
 type Props = { html: string | null | undefined; className?: string } & Omit<React.HTMLAttributes<HTMLDivElement>, "dangerouslySetInnerHTML" | "children">;
@@ -74,6 +75,9 @@ export default function TranslatableHtml({ html, className, ...rest }: Props) {
   // (on EVERY render: React can write the content in again after a state change - e.g. when the translation check finishes -
   // and the widths must be converted again; the conversion is safe to repeat)
   useLayoutEffect(() => { if (contentRef.current) fitTableColumns(contentRef.current); });
+
+  // a recording with a Hinglish version gets its English | Hinglish switch (set to the reader's choice; they can change just that player)
+  useLayoutEffect(() => { if (contentRef.current) enhanceAudioLanguage(contentRef.current, lang); });
 
   return (
     <div>

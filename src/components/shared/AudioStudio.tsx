@@ -21,7 +21,7 @@ export async function callAudio(body: Record<string, unknown>): Promise<Record<s
 }
 
 export default function AudioStudio({ onAdd, onClose }: {
-  onAdd: (audio: { src: string; title: string; script: string }) => void;
+  onAdd: (audio: { src: string; hiSrc?: string; title: string; script: string }) => void;
   onClose: () => void;
 }) {
   const [language, setLanguage] = useState<'english' | 'hinglish'>('english');
@@ -30,7 +30,8 @@ export default function AudioStudio({ onAdd, onClose }: {
   const [title, setTitle] = useState('');
   const [callerVoice, setCallerVoice] = useState('Kore');
   const [clientVoice, setClientVoice] = useState('Charon');
-  const [sound, setSound] = useState<{ file: File; preview: string } | null>(null);
+  const [alsoHinglish, setAlsoHinglish] = useState(true);
+  const [sound, setSound] = useState<{ file: File; preview: string; hi?: { file: File; preview: string } } | null>(null);
   const [showScript, setShowScript] = useState(true);
   const [busy, setBusy] = useState('');
   const [problem, setProblem] = useState('');
@@ -52,12 +53,26 @@ export default function AudioStudio({ onAdd, onClose }: {
   const makeAudio = () => work('Making audio… (up to a minute)', async () => {
     const r = await callAudio({ action: 'speech', script, language, callerVoice, clientVoice });
     const file = soundFile(r.audio, r.mime, `call-${Date.now()}`);
-    setSound({ file, preview: URL.createObjectURL(file) });
+    const english = { file, preview: URL.createObjectURL(file) };
+    setSound(english);
+    if (!alsoHinglish || language !== 'english') return;
+    // the same call again in Hinglish, made from this script - nothing to record or write twice
+    setBusy('Making the Hinglish version… (up to a minute)');
+    const lines = script.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+      const m = l.match(/^(caller|client)\s*:\s*(.*)$/i);
+      return m ? { who: m[1].toLowerCase() === 'client' ? 'Client' : 'Caller', text: m[2] } : { who: '', text: l };
+    });
+    const h = await callAudio({ action: 'hinglish', texts: lines.map((l) => l.text) });
+    const spoken = (h.texts as unknown as string[]).map((t, i) => (lines[i].who ? `${lines[i].who}: ${t}` : t)).join('\n');
+    const r2 = await callAudio({ action: 'speech', script: spoken, language: 'hinglish', callerVoice, clientVoice });
+    const hiFile = soundFile(r2.audio, r2.mime, `call-hinglish-${Date.now()}`);
+    setSound({ ...english, hi: { file: hiFile, preview: URL.createObjectURL(hiFile) } });
   });
 
-  const add = (file: File, withScript: boolean) => work('Saving…', async () => {
+  const add = (file: File, withScript: boolean, hiFile?: File) => work('Saving…', async () => {
     const up = await uploadAudio(file);
-    onAdd({ src: up.url, title: title.trim() || 'Call practice', script: withScript ? script : '' });
+    const hiUp = hiFile ? await uploadAudio(hiFile) : null;
+    onAdd({ src: up.url, hiSrc: hiUp?.url, title: title.trim() || 'Call practice', script: withScript ? script : '' });
   });
 
   const chip = (on: boolean) => `rounded-lg border px-3 py-1.5 text-xs font-semibold ${on ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-white text-slate-700'}`;
@@ -88,6 +103,13 @@ export default function AudioStudio({ onAdd, onClose }: {
           <textarea value={script} onChange={(e) => { setScript(e.target.value); setSound(null); }} rows={8} maxLength={4000} className={`${INPUT} mt-1`} placeholder={'Caller: Good morning…\nClient: Yes, speaking.'} />
         </label>
 
+        {language === 'english' && (
+          <label className="flex items-start gap-2 rounded-xl bg-indigo-50 px-3 py-2 text-sm text-indigo-900">
+            <input type="checkbox" className="mt-1" checked={alsoHinglish} onChange={(e) => { setAlsoHinglish(e.target.checked); setSound(null); }} />
+            <span><b>Also make the Hinglish version</b> - trainees get an English | Hinglish switch on the player. Same voices; nothing to write or record twice.</span>
+          </label>
+        )}
+
         <div className="grid grid-cols-2 gap-3">
           {([['Caller voice', callerVoice, setCallerVoice], ['Client voice', clientVoice, setClientVoice]] as const).map(([label, value, set]) => (
             <label key={label} className="text-xs font-semibold text-slate-500">{label}
@@ -105,11 +127,13 @@ export default function AudioStudio({ onAdd, onClose }: {
 
         {sound && (
           <div className="space-y-2 rounded-xl bg-white p-3 ring-1 ring-slate-200">
+            <p className="text-xs font-semibold text-slate-500">English</p>
             <audio controls src={sound.preview} className="w-full" />
+            {sound.hi && <><p className="text-xs font-semibold text-slate-500">Hinglish</p><audio controls src={sound.hi.preview} className="w-full" /></>}
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <input type="checkbox" checked={showScript} onChange={(e) => setShowScript(e.target.checked)} /> Also show the script below the audio
             </label>
-            <button type="button" onClick={() => void add(sound.file, showScript)} disabled={!!busy} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50">✓ Add to the page</button>
+            <button type="button" onClick={() => void add(sound.file, showScript, sound.hi?.file)} disabled={!!busy} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50">✓ Add to the page</button>
           </div>
         )}
 

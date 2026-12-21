@@ -19,6 +19,7 @@ import { loadCompany } from '../../services/company/companyService';
 import { scriptService } from '../../services/script/scriptService';
 import { exportElementAsPdf } from '../../utils/scriptPdfExport';
 import { sanitizeHtml } from '../../utils/sanitizeHtml';
+import { enhanceAudioLanguage } from '../../utils/audioLanguage';
 import RichTextEditor from '../shared/RichTextEditor';
 import SectionHeroBanner from '../learning/SectionHeroBanner';
 import BrandWatermarkOverlay from '../shared/BrandWatermarkOverlay';
@@ -191,6 +192,8 @@ function ScriptFormModal({
 
 function ScriptReader({ script, onClose }: { script: Script; onClose: () => void }) {
   const contentRef = useRef<HTMLDivElement>(null);
+  // a recording with a Hinglish version gets its English | Hinglish switch
+  useEffect(() => { if (contentRef.current) enhanceAudioLanguage(contentRef.current, 'en'); }, [script.content]);
   const [downloading, setDownloading] = useState(false);
 
   async function handleDownload() {

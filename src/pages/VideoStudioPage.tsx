@@ -41,6 +41,7 @@ export default function VideoStudioPage() {
   const [voice, setVoice] = useState('Kore');
   const [themeId, setThemeId] = useState('navy');
   const [footer, setFooter] = useState('');
+  const [alsoHinglish, setAlsoHinglish] = useState(true);
   const [name, setName] = useState('');
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [selected, setSelected] = useState(0);
@@ -93,28 +94,67 @@ export default function VideoStudioPage() {
     if (!name) setName(topic.trim().slice(0, 50));
   });
 
-  /** Voices only the scenes that are new or changed. Returns the sounds, or null if it failed. */
-  async function voices(): Promise<Sound[] | null> {
+  /** Voices only the scenes that are new or changed. Returns the sounds, or null if it failed.
+   * `keep` false = a throw-away set of scenes (the Hinglish copy): nothing is written back to the screen. */
+  async function voices(list: Scene[] = scenes, lang: string = language, keep = true, label = 'Voice'): Promise<Sound[] | null> {
     const out: Sound[] = [];
-    for (let i = 0; i < scenes.length; i += 1) {
-      const s = scenes[i];
-      const key = voiceKey(s, voice, language);
+    for (let i = 0; i < list.length; i += 1) {
+      const s = list[i];
+      const key = voiceKey(s, voice, lang);
       if (s.sound?.key.startsWith('own|')) { out.push(s.sound); continue; } // the owner's own voice stays as it is
       if (!s.narration.trim()) throw new Error(`Scene ${i + 1} has nothing to say. Write its narration or remove the scene.`);
       if (s.sound?.key === key) { out.push(s.sound); continue; }
-      setBusy(`Voice ${i + 1} of ${scenes.length}…`);
-      const r = await callAudio({ action: 'speech', script: s.narration.trim(), language, callerVoice: voice, narrator: true });
+      setBusy(`${label} ${i + 1} of ${list.length}…`);
+      const r = await callAudio({ action: 'speech', script: s.narration.trim(), language: lang, callerVoice: voice, narrator: true });
       const sound = { audio: Uint8Array.from(atob(r.audio), (c) => c.charCodeAt(0)), mime: r.mime, key };
       out.push(sound);
-      setScenes((all) => all.map((x) => (x.id === s.id ? { ...x, sound } : x)));
+      if (keep) setScenes((all) => all.map((x) => (x.id === s.id ? { ...x, sound } : x)));
     }
     return out;
   }
 
   // the timeline of the voiced scenes (the state above is not updated yet inside the same click)
-  function planned(sounds: Sound[]) {
-    const view = drawable.map((d, i) => ({ ...d, seconds: secondsOf(sounds[i]) }));
+  function planned(sounds: Sound[], list: Scene[] = scenes) {
+    const view = list.map((s, i) => ({ title: s.title || 'Untitled scene', points: pointsOf(s), image: s.image, seconds: secondsOf(sounds[i]) }));
     return { view, ...buildTimeline(view) };
+  }
+
+  /** The same scenes with their headings, points and narration in Hinglish (pictures kept). A scene with the owner's own
+   * voice gets the AI voice in this copy, because an English recording cannot be turned into Hinglish. */
+  async function hinglishScenes(): Promise<Scene[]> {
+    const flat: string[] = [];
+    scenes.forEach((s) => { flat.push(s.title, ...pointsOf(s), s.narration); });
+    const done: string[] = [];
+    for (let at = 0; at < flat.length; at += 60) {
+      setBusy('Making the Hinglish version of the words…');
+      const part = flat.slice(at, at + 60);
+      if (part.every((t) => !t.trim())) { done.push(...part); continue; }
+      const r = await callAudio({ action: 'hinglish', texts: part });
+      done.push(...(r.texts as unknown as string[]));
+    }
+    let k = 0;
+    return scenes.map((s) => {
+      const title = done[k++];
+      const points = pointsOf(s).map(() => done[k++]).join('\n');
+      const narration = done[k++];
+      return { ...s, title, points, narration, sound: null };
+    });
+  }
+
+  /** One finished MP4 from these scenes, downloaded as `fileName`. */
+  async function buildVideo(list: Scene[], sounds: Sound[], fileName: string) {
+    const { view, items, total } = planned(sounds, list);
+    const audio = masterAudio(sounds, items, total);
+    const abort = new AbortController();
+    abortRef.current = abort;
+    setBusy('Making the video… keep this page open');
+    setProgress(0);
+    const result = await renderMp4({ scenes: view, items, total, audio, theme, footer, onProgress: setProgress, signal: abort.signal });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(result.blob);
+    link.download = fileName;
+    link.click();
+    return result;
   }
 
   /** The owner's own voice for one scene: from a recording or a file. */
@@ -165,20 +205,27 @@ export default function VideoStudioPage() {
   const make = () => {
     stopRef.current();
     void work('Getting the voices ready…', async () => {
+      const base = (name || 'explainer-video').replace(/[^a-zA-Z0-9-_ ]/g, '').trim().replace(/\s+/g, '-') || 'explainer-video';
+      const both = alsoHinglish && language === 'english';
+      // the Hinglish words and voices are made FIRST, so a problem there shows before the long English render starts
+      let hiList: Scene[] | null = null;
+      let hiSounds: Sound[] | null = null;
+      if (both) {
+        hiList = await hinglishScenes();
+        hiSounds = await voices(hiList, 'hinglish', false, 'Hinglish voice');
+        if (!hiSounds) return;
+      }
       const sounds = await voices();
       if (!sounds) return;
-      const { view, items, total } = planned(sounds);
-      const audio = masterAudio(sounds, items, total);
-      const abort = new AbortController();
-      abortRef.current = abort;
-      setBusy('Making the video… keep this page open');
-      setProgress(0);
-      const result = await renderMp4({ scenes: view, items, total, audio, theme, footer, onProgress: setProgress, signal: abort.signal });
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(result.blob);
-      link.download = `${(name || 'explainer-video').replace(/[^a-zA-Z0-9-_ ]/g, '').trim().replace(/\s+/g, '-') || 'explainer-video'}.mp4`;
-      link.click();
-      setNote(`Done. The video (${Math.round(result.blob.size / 1024 / 1024 * 10) / 10} MB) is in your Downloads.${result.audioCodec !== 'aac' ? ' This browser saved the sound in a format some apps may not play - use Chrome or Edge on Windows for the safest file.' : ''}`);
+      const first = await buildVideo(scenes, sounds, `${base}${both ? '-English' : ''}.mp4`);
+      let size = first.blob.size;
+      let codec = first.audioCodec;
+      if (hiList && hiSounds) {
+        const second = await buildVideo(hiList, hiSounds, `${base}-Hinglish.mp4`);
+        size += second.blob.size;
+        if (second.audioCodec !== 'aac') codec = second.audioCodec;
+      }
+      setNote(`Done. ${both ? 'Two videos (English and Hinglish, ' : 'The video ('}${Math.round(size / 1024 / 1024 * 10) / 10} MB) ${both ? 'are' : 'is'} in your Downloads.${codec !== 'aac' ? ' This browser saved the sound in a format some apps may not play - use Chrome or Edge on Windows for the safest file.' : ''}`);
     });
   };
 
@@ -301,6 +348,12 @@ export default function VideoStudioPage() {
                 <input value={name} onChange={(e) => setName(e.target.value)} maxLength={50} className={`${INPUT} mt-1`} />
               </label>
             </div>
+            {language === 'english' && (
+              <label className="flex items-start gap-2 rounded-xl bg-indigo-50 px-3 py-2 text-sm text-indigo-900">
+                <input type="checkbox" className="mt-1" checked={alsoHinglish} onChange={(e) => setAlsoHinglish(e.target.checked)} />
+                <span><b>Also make the Hinglish video</b> - the same scenes and pictures, with the words and the voice in Hinglish, as a second file ({name || 'name'}-Hinglish.mp4). Nothing to plan or record again. A scene with your own voice uses the AI voice in the Hinglish copy.</span>
+              </label>
+            )}
             <div className="flex flex-wrap gap-2">
               {playing
                 ? <button type="button" onClick={() => stopRef.current()} className={MAIN}>■ Stop preview</button>

@@ -1067,14 +1067,14 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   }
 
   /** The audio player goes after what the cursor is in; the script, if wanted, under it. */
-  function addAudio({ src, title, script }: { src: string; title: string; script: string }) {
+  function addAudio({ src, hiSrc, title, script }: { src: string; hiSrc?: string; title: string; script: string }) {
     setShowAudio(false);
     if (!editor) return;
     const { selection, doc } = editor.state;
     if ('node' in selection) editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(doc.resolve(selection.to), 1)));
     const lines = script.split('\n').map((l) => l.trim()).filter(Boolean)
       .map((l) => ({ type: 'paragraph', content: [{ type: 'text', text: l }] }));
-    editor.chain().focus().insertContent([{ type: 'audioClip', attrs: { src, title } }, ...lines, { type: 'paragraph' }]).run();
+    editor.chain().focus().insertContent([{ type: 'audioClip', attrs: { src, title, hiSrc: hiSrc ?? '' } }, ...lines, { type: 'paragraph' }]).run();
   }
 
   function insertShape(shape: { viewBox?: string; body: (c: string) => string }, label: string) {

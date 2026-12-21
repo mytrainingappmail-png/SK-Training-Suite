@@ -255,4 +255,7 @@ ul[data-type="taskList"] > li[data-checked="true"] > div { text-decoration: line
   figure[data-audio] figcaption { display: flex; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.5rem; font-size: 0.875rem; font-weight: 700; color: #312e81; }
   figure[data-audio] figcaption button { font-size: 0.75rem; font-weight: 600; color: #dc2626; }
   figure[data-audio] audio { display: block; width: 100%; }
+  figure[data-audio] .audio-lang { display: inline-flex; margin-bottom: 0.5rem; border: 1px solid #a5b4fc; border-radius: 9999px; overflow: hidden; background: #fff; }
+  figure[data-audio] .audio-lang button { padding: 0.25rem 0.9rem; font-size: 0.8rem; font-weight: 600; color: #4338ca; }
+  figure[data-audio] .audio-lang button[aria-pressed="true"] { background: #4338ca; color: #fff; }
 }
