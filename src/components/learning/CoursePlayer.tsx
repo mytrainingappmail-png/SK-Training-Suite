@@ -8,7 +8,8 @@
 // are computed client-side from the data this service already returns.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { loadCoursePlayer, loadCoursePlayerPreview, completeLesson, loadPassedAssessmentIds } from '../../services/coursePlayer/coursePlayerService';
+import { loadCoursePlayer, loadCoursePlayerPreview, completeLesson, loadPassedAssessmentIds, loadTakeableAssessmentIds } from '../../services/coursePlayer/coursePlayerService';
+import { FINAL_TEST_ORDER, testPending } from '../../utils/courseTestRules';
 import { getCurrentUser }                   from '../../services/auth/session';
 import { loadCompany }                      from '../../services/company/companyService';
 import ThumbnailCard from '../shared/ThumbnailCard';
@@ -74,7 +75,6 @@ function EmptyState({ text }: { text: string }) {
 
 /** The course's final test: the quiz lesson the course editor puts at the very end (display order 1000+). It is shown as its own
  *  card after the chapters, comes last in the lesson order, and never acts as a chapter's test. */
-const FINAL_TEST_ORDER = 1000;
 function isFinalTestLesson(l: CoursePlayerLesson): boolean {
   return l.lessonType === 'quiz' && l.displayOrder >= FINAL_TEST_ORDER;
 }
@@ -385,6 +385,8 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
   const [lessonsPage,    setLessonsPage]    = useState(0);
   const [passedAssessmentIds, setPassedAssessmentIds] = useState<Set<string>>(new Set());
   const [activeQuizLesson, setActiveQuizLesson]        = useState<CoursePlayerLesson | null>(null);
+  // tests that can really be taken (switched on, with questions); null until known
+  const [takeableIds, setTakeableIds] = useState<Set<string> | null>(null);
 
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -425,9 +427,15 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
   // A lesson (not a quiz lesson) that carries its own test: the learner reads, then starts it right there.
   const lessonOwnTestId = activeLesson && activeLesson.lessonType !== 'quiz' ? activeLesson.assessmentId : null;
   const lessonOwnTestPassed = !!lessonOwnTestId && passedAssessmentIds.has(lessonOwnTestId);
-  const lessonOwnTestBlocks = !!lessonOwnTestId && !!activeLesson?.testRequired && !lessonOwnTestPassed;
+  const lessonOwnTestBlocks = !!lessonOwnTestId && !!activeLesson?.testRequired && !lessonOwnTestPassed
+    && (!takeableIds || takeableIds.has(lessonOwnTestId)); // an empty test cannot be taken, so it cannot hold anyone
   // the live "completed" flag (activeLesson is only a snapshot taken when the lesson was opened)
   const activeLessonDone = activeLesson ? (allLessons.find((l) => l.id === activeLesson.id)?.completed ?? activeLesson.completed) : false;
+
+  // "Lock the next lesson until the test is passed" (course test rules): the first earlier lesson still waiting for its test
+  const lockByTests = !!data?.course.testCompulsoryAfterModule;
+  const pendingTest = (l: CoursePlayerLesson) => testPending(l, passedAssessmentIds, takeableIds);
+  const firstPending = (list: CoursePlayerLesson[]) => (lockByTests ? list.find(pendingTest) ?? null : null);
 
   const nextLessonForGate = hasNext ? allLessons[currentIndex + 1] : null;
   const nextLessonLocked  = !!nextLessonForGate && isLessonLocked(nextLessonForGate);
@@ -435,7 +443,9 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
     ? ''
     : data?.course.requireCompletionBeforeNext && activeLesson && !activeLesson.completed
       ? (lessonOwnTestBlocks ? 'Pass the test on this lesson to continue.' : 'Mark this page complete to continue.')
-      : 'Pass this module\'s test to continue.';
+      : firstPending(allLessons.slice(0, currentIndex + 1))
+        ? `Pass the test of “${firstPending(allLessons.slice(0, currentIndex + 1))!.lessonTitle}” to continue.`
+        : 'Pass this module\'s test to continue.';
 
   // the lesson's questions & answers and its own test: below the lesson (or after the last part of a lesson split into parts)
   const lessonHasParts = !!activeLesson && activeLesson.lessonType === 'text' && resolveParts(activeLesson.content, activeLesson.parts).length > 0;
@@ -520,6 +530,12 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
           .flatMap((m) => m.lessons)
           .map((l) => l.assessmentId)
           .filter((id): id is string => !!id);
+        setTakeableIds(null);
+        if (d.course.testCompulsoryAfterModule) {
+          loadTakeableAssessmentIds(assessmentIds)
+            .then(setTakeableIds)
+            .catch((err: unknown) => console.error(err));
+        }
         if (assessmentIds.length > 0 && user?.id && !preview) {
           loadPassedAssessmentIds(user.id, assessmentIds)
             .then(setPassedAssessmentIds)
@@ -548,6 +564,7 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
   function moduleTestPassed(mod: CoursePlayerModule): boolean {
     const quiz = moduleQuizLesson(mod);
     if (!quiz || !quiz.assessmentId) return true;
+    if (takeableIds && !takeableIds.has(quiz.assessmentId)) return true; // nobody could take it
     return passedAssessmentIds.has(quiz.assessmentId);
   }
 
@@ -561,6 +578,8 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
     if (data.course.requireCompletionBeforeNext) {
       if (allLessons.slice(0, idx).some((l) => !l.completed)) return true;
     }
+
+    if (firstPending(allLessons.slice(0, idx))) return true;
 
     {
       // the final test comes after every chapter, whichever chapter it happens to be stored in
@@ -579,6 +598,7 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
     if (!data) return true;
     if (data.course.requireCompletionBeforeNext && !moduleCompleted(mod)) return false;
     if (moduleTestRequired(mod) && !moduleTestPassed(mod)) return false;
+    if (firstPending(chapterLessons(mod))) return false;
     return true;
   }
 
@@ -650,8 +670,10 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
 
   function handleContinueLearning() {
     if (!resumeLesson || !data) return;
-    const mod = data.course.modules.find((m) => m.lessons.some((l) => l.id === resumeLesson.id));
-    if (mod) selectLesson(mod, resumeLesson);
+    // never jumps past a locked lesson: goes to the test that is holding it instead
+    const target = (isLessonLocked(resumeLesson) && firstPending(allLessons)) || resumeLesson;
+    const mod = data.course.modules.find((m) => m.lessons.some((l) => l.id === target.id));
+    if (mod) selectLesson(mod, target);
   }
 
   function handleLaunchAssignment(lesson: CoursePlayerLesson) {
@@ -750,8 +772,10 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
         const currentModule = data.course.modules.find((m) => m.lessons.some((l) => l.id === activeLesson.id));
         const nextModule    = data.course.modules.find((m) => m.lessons.some((l) => l.id === next.id));
         const crossingModule = !!currentModule && !!nextModule && currentModule.id !== nextModule.id;
+        const waiting = firstPending(allLessons.slice(0, currentIndex + 1));
         const blockedByTest = crossingModule && currentModule && moduleTestRequired(currentModule) && !moduleTestPassed(currentModule);
-        if (!blockedByTest) goNext();
+        if (waiting) showToast(`Pass the test of “${waiting.lessonTitle}” to continue.`);
+        else if (!blockedByTest) goNext();
         else showToast('Pass this module\'s test to continue.');
       }
     } catch (err) {
@@ -965,9 +989,11 @@ function CoursePlayer({ enrollmentId, preview, startAt, onBack, onLaunchAssignme
                   <div className="mt-6 flex flex-col items-end gap-2">
                     {!canAdvanceFromModule(selectedModule) && (
                       <p className="text-xs font-medium text-slate-500">
-                        {moduleTestRequired(selectedModule) && !moduleTestPassed(selectedModule)
-                          ? 'Pass this module\'s test to unlock the next module.'
-                          : 'Complete every lesson in this module to unlock the next one.'}
+                        {firstPending(chapterLessons(selectedModule))
+                          ? `Pass the test of “${firstPending(chapterLessons(selectedModule))!.lessonTitle}” to unlock the next module.`
+                          : moduleTestRequired(selectedModule) && !moduleTestPassed(selectedModule)
+                            ? 'Pass this module\'s test to unlock the next module.'
+                            : 'Complete every lesson in this module to unlock the next one.'}
                       </p>
                     )}
                     <button

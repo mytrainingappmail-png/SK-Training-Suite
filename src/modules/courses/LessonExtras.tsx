@@ -12,6 +12,7 @@ import type { SimpleLesson } from '../../repositories/simpleCourse/simpleCourseR
 import { createAssessment, saveAssessment, removeAssessment } from '../../services/assessment/assessmentService';
 import { loadQuestionsWithOptions } from '../../services/question/questionService';
 import { getCurrentUser } from '../../services/auth/session';
+import { getCourseTestRules } from '../../repositories/simpleCourse/courseTestRulesRepository';
 import { defaultAssessmentForm } from '../../types/assessment';
 import type { Question } from '../../types/question';
 import { htmlToText } from '../../utils/htmlToText';
@@ -22,10 +23,11 @@ const INPUT = 'w-full rounded-lg bg-white px-3 py-2 text-sm ring-1 ring-slate-20
 const BTN = 'rounded-xl px-4 py-2 text-sm font-semibold transition disabled:opacity-50';
 
 interface Faq { question: string; answer: string }
-type TestSettings = { passing_percentage: number; duration_minutes: number; shuffle_questions: boolean; shuffle_options: boolean; must_pass: boolean };
-const DEFAULT_SETTINGS: TestSettings = { passing_percentage: 70, duration_minutes: 15, shuffle_questions: true, shuffle_options: true, must_pass: false };
+type TestSettings = { passing_percentage: number; duration_minutes: number; maximum_attempts: number; shuffle_questions: boolean; shuffle_options: boolean; must_pass: boolean };
+const DEFAULT_SETTINGS: TestSettings = { passing_percentage: 70, duration_minutes: 15, maximum_attempts: 3, shuffle_questions: true, shuffle_options: true, must_pass: false };
 
-export default function LessonExtras({ lesson, liveContent, guard, refresh, startOn }: {
+export default function LessonExtras({ courseId, lesson, liveContent, guard, refresh, startOn }: {
+  courseId: string;
   lesson: SimpleLesson;
   /** A lesson made with the chapter's "+ FAQ" / "+ Test" button opens with that part already switched on. */
   startOn?: 'faq' | 'test';
@@ -50,10 +52,10 @@ export default function LessonExtras({ lesson, liveContent, guard, refresh, star
 
   // load the lesson's own test (settings + questions)
   const loadTest = useCallback(async (id: string) => {
-    const { data } = await supabase.from('assessments').select('passing_percentage, duration_minutes, shuffle_questions, shuffle_options, must_pass').eq('id', id).maybeSingle();
+    const { data } = await supabase.from('assessments').select('passing_percentage, duration_minutes, maximum_attempts, shuffle_questions, shuffle_options, must_pass').eq('id', id).maybeSingle();
     if (data) {
       setSettings({
-        passing_percentage: data.passing_percentage ?? 70, duration_minutes: data.duration_minutes ?? 15,
+        passing_percentage: data.passing_percentage ?? 70, duration_minutes: data.duration_minutes ?? 15, maximum_attempts: data.maximum_attempts ?? 3,
         shuffle_questions: !!data.shuffle_questions, shuffle_options: !!data.shuffle_options, must_pass: !!data.must_pass,
       });
     }
@@ -70,6 +72,25 @@ export default function LessonExtras({ lesson, liveContent, guard, refresh, star
     setRequired(lesson.test_required !== false);
     if (lesson.assessment_id) void loadTest(lesson.assessment_id).catch((e) => say(e instanceof Error ? e.message : 'Could not load the test.'));
   }, [lesson.id, lesson.assessment_id, loadTest]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // a test being added now starts with the course's "test rules for all chapters"
+  useEffect(() => {
+    if (lesson.assessment_id) return undefined;
+    let gone = false;
+    void getCourseTestRules(courseId).then((r) => {
+      if (gone) return;
+      if (r.required !== null) setRequired(r.required);
+      setSettings({
+        passing_percentage: r.passPercent ?? DEFAULT_SETTINGS.passing_percentage,
+        duration_minutes: r.minutes ?? DEFAULT_SETTINGS.duration_minutes,
+        maximum_attempts: r.attempts ?? DEFAULT_SETTINGS.maximum_attempts,
+        shuffle_questions: r.shuffleQuestions ?? DEFAULT_SETTINGS.shuffle_questions,
+        shuffle_options: r.shuffleOptions ?? DEFAULT_SETTINGS.shuffle_options,
+        must_pass: r.required ?? DEFAULT_SETTINGS.must_pass,
+      });
+    });
+    return () => { gone = true; };
+  }, [courseId, lesson.id, lesson.assessment_id]);
 
   async function saveFaq() {
     setBusy(true);
@@ -150,12 +171,15 @@ export default function LessonExtras({ lesson, liveContent, guard, refresh, star
               <input type="checkbox" className="mt-0.5" checked={required} onChange={(e) => setRequired(e.target.checked)} />
               <span><b>The employee must pass this test</b> to finish this lesson. Off = the test is there but optional.</span>
             </label>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <label className="text-xs text-slate-500">Pass %
                 <input type="number" min={1} max={100} value={settings.passing_percentage} onChange={(e) => setSettings((s) => ({ ...s, passing_percentage: Number(e.target.value) }))} className={`${INPUT} mt-1`} />
               </label>
               <label className="text-xs text-slate-500">Timer (minutes)
                 <input type="number" min={1} max={600} value={settings.duration_minutes} onChange={(e) => setSettings((s) => ({ ...s, duration_minutes: Number(e.target.value) }))} className={`${INPUT} mt-1`} />
+              </label>
+              <label className="text-xs text-slate-500">Attempts allowed
+                <input type="number" min={1} max={50} value={settings.maximum_attempts} onChange={(e) => setSettings((s) => ({ ...s, maximum_attempts: Number(e.target.value) }))} className={`${INPUT} mt-1`} />
               </label>
               <label className="mt-5 flex items-center gap-2 text-xs text-slate-600">
                 <input type="checkbox" checked={settings.shuffle_questions} onChange={(e) => setSettings((s) => ({ ...s, shuffle_questions: e.target.checked }))} /> Shuffle questions

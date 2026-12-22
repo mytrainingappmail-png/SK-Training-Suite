@@ -6,6 +6,7 @@ import {
   getCoursePreviewData,
   markLessonComplete,
   getPassedAssessmentIds,
+  getTakeableAssessmentIds,
 } from '../../repositories/coursePlayer/coursePlayerRepository';
 
 import type { CoursePlayerData } from '../../types/coursePlayer';
@@ -42,6 +43,10 @@ export async function loadPassedAssessmentIds(
 ): Promise<Set<string>> {
   if (!employeeId || assessmentIds.length === 0) return new Set();
   return await getPassedAssessmentIds(employeeId, assessmentIds);
+}
+
+export async function loadTakeableAssessmentIds(assessmentIds: string[]): Promise<Set<string>> {
+  return await getTakeableAssessmentIds(assessmentIds);
 }
 
 /** The course as an employee sees it, for the owner / admin to look at (nothing is saved). */

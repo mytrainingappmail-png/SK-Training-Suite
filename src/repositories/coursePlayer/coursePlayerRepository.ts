@@ -348,6 +348,21 @@ export async function getPassedAssessmentIds(
 
   return new Set((data ?? []).map((r) => r.assessment_id as string));
 }
+// Tests that can really be taken: switched on and with at least one question. Only these may lock the next lesson.
+export async function getTakeableAssessmentIds(assessmentIds: string[]): Promise<Set<string>> {
+  if (assessmentIds.length === 0) return new Set();
+
+  const on = await supabase.from('assessments').select('id').eq('active', true).in('id', assessmentIds);
+  if (on.error) throw new Error(on.error.message);
+  const active = (on.data ?? []).map((r) => r.id as string);
+  const checks = await Promise.all(active.map(async (id) => {
+    const { count, error } = await supabase.from('question_bank').select('id', { count: 'exact', head: true }).eq('assessment_id', id).eq('active', true);
+    if (error) throw new Error(error.message);
+    return count ? id : null;
+  }));
+  return new Set(checks.filter((id): id is string => !!id));
+}
+
 // Returns the subset of `assessmentIds` the admin has switched to "employees must pass this test".
 export async function getMustPassAssessmentIds(assessmentIds: string[]): Promise<Set<string>> {
   if (assessmentIds.length === 0) return new Set();

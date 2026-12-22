@@ -831,7 +831,7 @@ function CourseModal({
                 />
                 <div>
                   <p className="text-sm font-medium text-slate-700">Test Compulsory After Module</p>
-                  <p className="text-xs text-slate-500">Trainee must pass a module's quiz lesson before the next module unlocks</p>
+                  <p className="text-xs text-slate-500">Trainee must pass a lesson or module test before the next lesson and module unlock</p>
                 </div>
               </label>
             </div>

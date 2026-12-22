@@ -18,6 +18,7 @@ import FinalTestCard from './FinalTestCard';
 import CoursePlayerPreview from './CoursePlayerPreview';
 import LessonExtras from './LessonExtras';
 import ChapterBoxControl from './ChapterBoxControl';
+import CourseTestRules from './CourseTestRules';
 import { chapterBoxStyle, useChapterBox } from './chapterBox';
 import SectionPartsEditor from '../../components/shared/SectionPartsEditor';
 import { addPart, cleanParts, partsText, readParts, readingHtmls } from '../../types/sectionParts';
@@ -497,6 +498,13 @@ function CourseEditor({ courseId, companyId, canEdit: roleCanEdit, canDelete: ro
         )}
       </div>
 
+      {/* One place for the rules of every chapter test */}
+      <CourseTestRules
+        courseId={courseId} canEdit={canEdit} refreshKey={outline}
+        beforeApply={() => { if (!confirmLeave()) return false; setOpenLessonId(null); return true; }}
+        onApplied={refreshOutline}
+      />
+
       {/* Chapters - each in a dark box; border thickness and colour are set by the platform owner */}
       <div className="space-y-5">
         {chapterBox.owner && <ChapterBoxControl key={`${chapterBox.box.width}-${chapterBox.box.color}`} box={chapterBox.box} onSave={chapterBox.save} />}
@@ -940,7 +948,7 @@ function LessonRow({ lesson, index, total, canEdit, open, onToggle, onMove, guar
             </div>
           )}
 
-          <LessonExtras lesson={lesson} startOn={startWith === 'faq' || startWith === 'test' ? startWith : undefined} liveContent={lesson.lesson_type === 'text' ? [content, partsText(parts, htmlToText)].filter(Boolean).join('\n\n') : undefined} guard={guard} refresh={refresh} />
+          <LessonExtras courseId={courseId} lesson={lesson} startOn={startWith === 'faq' || startWith === 'test' ? startWith : undefined} liveContent={lesson.lesson_type === 'text' ? [content, partsText(parts, htmlToText)].filter(Boolean).join('\n\n') : undefined} guard={guard} refresh={refresh} />
 
           {dirty && <p className="text-xs font-semibold text-amber-700">● You have changes that are not saved yet — press “Save lesson”.</p>}
           <div className="flex flex-wrap justify-end gap-2">
