@@ -1,15 +1,20 @@
 // Lead CRM: a premium section inside the same app and login.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import SectionHeroBanner from '../../components/learning/SectionHeroBanner';
-import { getCrmAccess, getSettings, listOptions, listPeople, listStages } from '../../repositories/crm/crmRepository';
+import { getCrmAccess, getSettings, listAlerts, listOptions, listPeople, listStages } from '../../repositories/crm/crmRepository';
 import type { CrmAccess, CrmOption, CrmPerson, CrmSettings, CrmStage } from '../../types/crm';
+import Alerts from './Alerts';
 import CrmSettingsTab from './CrmSettingsTab';
+import LeadDetail from './LeadDetail';
+import Pipeline from './Pipeline';
+import TaskList from './TaskList';
 import ImportLeads from './ImportLeads';
 import LeadList from './LeadList';
 import { card, errorBox, errorText } from './ui';
 
-type Tab = 'leads' | 'import' | 'settings';
+type Tab = 'leads' | 'pipeline' | 'tasks' | 'alerts' | 'import' | 'settings';
+const CHECK_EVERY_MS = 60_000;
 
 interface Lookups {
   access: CrmAccess;
@@ -43,6 +48,36 @@ export default function CrmPage() {
     void Promise.resolve().then(load);
   }, [load]);
 
+  // a lead opened from the board, the task list or an alert
+  const [openId, setOpenId] = useState('');
+  const [version, setVersion] = useState(0);
+  const seen = useRef(0);
+  const refreshUnread = useCallback(async () => {
+    try {
+      const access = await getCrmAccess();
+      setData((d) => (d && access.role ? { ...d, access } : d));
+    } catch { /* offline for a moment: try again next time */ }
+  }, []);
+
+  // keep the number on the menu in step with what is shown here
+  const unread = data?.access.unread;
+  useEffect(() => {
+    if (unread !== undefined) window.dispatchEvent(new CustomEvent('crm-alerts', { detail: unread }));
+  }, [unread]);
+
+  // while the CRM is open, look for new alerts and show them as browser alerts if allowed
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      await refreshUnread();
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      const fresh = (await listAlerts().catch(() => [])).filter((a) => !a.read_at && a.id > seen.current);
+      if (seen.current) fresh.slice(0, 3).forEach((a) => { try { new Notification(a.title, { body: a.body ?? '' }); } catch { /* phones allow this only from the app */ } });
+      if (fresh.length) seen.current = Math.max(...fresh.map((a) => a.id));
+      else seen.current = seen.current || 1;
+    }, CHECK_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [refreshUnread]);
+
   if (blocked) {
     return (
       <div className={`${card} mx-auto max-w-lg text-center`}>
@@ -56,6 +91,9 @@ export default function CrmPage() {
   const isAdmin = data.access.role === 'admin';
   const tabs: { id: Tab; label: string }[] = [
     { id: 'leads', label: 'Leads' },
+    { id: 'pipeline', label: 'Pipeline' },
+    { id: 'tasks', label: 'Tasks & Meetings' },
+    { id: 'alerts', label: data.access.unread ? `Alerts (${data.access.unread})` : 'Alerts' },
     ...(isAdmin ? [{ id: 'import' as Tab, label: 'Import' }, { id: 'settings' as Tab, label: 'Team & Settings' }] : []),
   ];
 
@@ -74,8 +112,12 @@ export default function CrmPage() {
       )}
       {error && <p className={errorBox}>{error}</p>}
       {tab === 'leads' && <LeadList {...data} />}
+      {tab === 'pipeline' && <Pipeline {...data} onOpenLead={setOpenId} version={version} />}
+      {tab === 'tasks' && <TaskList access={data.access} people={data.people} onOpenLead={setOpenId} version={version} />}
+      {tab === 'alerts' && <Alerts onOpenLead={setOpenId} onRead={() => void refreshUnread()} version={data.access.unread} />}
       {tab === 'import' && isAdmin && <ImportLeads people={data.people} />}
       {tab === 'settings' && isAdmin && <CrmSettingsTab {...data} reload={load} />}
+      {openId && <LeadDetail leadId={openId} {...data} onClose={() => setOpenId('')} onChanged={() => setVersion((v) => v + 1)} />}
     </div>
   );
 }

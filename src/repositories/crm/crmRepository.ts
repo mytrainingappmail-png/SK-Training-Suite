@@ -2,8 +2,8 @@
 
 import { supabase } from '../../lib/supabase';
 import type {
-  CrmAccess, CrmHistory, CrmLead, CrmNote, CrmOption, CrmPerson, CrmSettings, CrmStage, ImportBatch, ImportFailedRow, ImportResult,
-  LeadFields, LeadQuery, NoteKind, OptionKind,
+  CrmAccess, CrmActivity, CrmAlert, CrmHistory, CrmLead, CrmNote, CrmOption, CrmPerson, CrmSettings, CrmStage, CrmTask, ImportBatch, ImportFailedRow,
+  ImportResult, LeadFields, LeadQuery, NoteKind, OptionKind, PipelineColumn,
 } from '../../types/crm';
 
 function check<T>(result: { data: T; error: { message: string } | null }): T {
@@ -20,7 +20,7 @@ export async function listPeople(): Promise<CrmPerson[]> {
 }
 
 export async function listStages(): Promise<CrmStage[]> {
-  return check(await supabase.from('crm_stages').select('id, name, colour, sort, outcome, active').order('sort').order('name')) as CrmStage[];
+  return check(await supabase.from('crm_stages').select('id, name, colour, sort, outcome, active, code').order('sort').order('name')) as CrmStage[];
 }
 
 export async function listOptions(): Promise<CrmOption[]> {
@@ -28,8 +28,8 @@ export async function listOptions(): Promise<CrmOption[]> {
 }
 
 export async function getSettings(companyId: string): Promise<CrmSettings> {
-  const row = check(await supabase.from('crm_settings').select('team_leader_can_reassign, country_code').eq('company_id', companyId).maybeSingle()) as CrmSettings | null;
-  return row ?? { team_leader_can_reassign: false, country_code: '' };
+  const row = check(await supabase.from('crm_settings').select('team_leader_can_reassign, country_code, require_visit_for_completed').eq('company_id', companyId).maybeSingle()) as CrmSettings | null;
+  return row ?? { team_leader_can_reassign: false, country_code: '', require_visit_for_completed: true };
 }
 
 /** Start of today and of tomorrow, on this device's clock. */
@@ -118,7 +118,7 @@ export async function saveSettings(s: CrmSettings): Promise<void> {
   check(await supabase.rpc('crm_save_settings', { p_team_leader_can_reassign: s.team_leader_can_reassign, p_country_code: s.country_code }));
 }
 
-export async function saveStage(stage: Omit<CrmStage, 'id' | 'outcome'> & { id: string | null }): Promise<void> {
+export async function saveStage(stage: Omit<CrmStage, 'id' | 'outcome' | 'code'> & { id: string | null }): Promise<void> {
   check(await supabase.rpc('crm_save_stage', { p_id: stage.id, p_name: stage.name, p_colour: stage.colour, p_sort: stage.sort, p_active: stage.active }));
 }
 
@@ -141,4 +141,64 @@ export async function listFailedRows(batchId: string): Promise<ImportFailedRow[]
     all.push(...page);
     if (page.length < 1000) return all;
   }
+}
+
+export async function listActivities(leadId: string): Promise<CrmActivity[]> {
+  return check(await supabase.from('crm_activities').select('*').eq('lead_id', leadId).order('happened_at', { ascending: false })) as CrmActivity[];
+}
+
+export async function logActivity(leadId: string, fields: Record<string, string>): Promise<void> {
+  check(await supabase.rpc('crm_log_activity', { p_lead: leadId, p: fields }));
+}
+
+export interface TaskQuery {
+  leadId?: string;
+  /** whose tasks; null = everyone's the person may see */
+  assignees: string[] | null;
+  show: 'open' | 'overdue' | 'today' | 'upcoming' | 'closed' | 'all';
+  meetingsOnly?: boolean;
+  page: number;
+  pageSize: number;
+}
+
+export async function listTasks(companyId: string, q: TaskQuery): Promise<{ rows: CrmTask[]; total: number }> {
+  let query = supabase.from('crm_tasks').select('*, lead:crm_leads(name, lead_no, mobile)', { count: 'exact' }).eq('company_id', companyId);
+  if (q.leadId) query = query.eq('lead_id', q.leadId);
+  if (q.assignees) query = query.in('assignee_id', q.assignees);
+  if (q.meetingsOnly) query = query.in('type', ['f2f', 'vc', 'site_visit', 'revisit']);
+  if (q.show === 'closed') query = query.in('status', ['completed', 'cancelled']);
+  else if (q.show !== 'all') query = query.in('status', ['pending', 'in_progress']);
+  const [from, to] = todayRange();
+  if (q.show === 'overdue') query = query.lt('due_at', new Date().toISOString());
+  if (q.show === 'today') query = query.gte('due_at', from).lt('due_at', to);
+  if (q.show === 'upcoming') query = query.gte('due_at', to);
+  const start = q.page * q.pageSize;
+  const res = await query.order('due_at', { ascending: q.show !== 'closed' && q.show !== 'all' }).range(start, start + q.pageSize - 1);
+  if (res.error) throw new Error(res.error.message);
+  return { rows: (res.data ?? []) as CrmTask[], total: res.count ?? 0 };
+}
+
+export async function saveTask(id: string | null, leadId: string, fields: Record<string, string>): Promise<void> {
+  check(await supabase.rpc('crm_save_task', { p_id: id, p_lead: leadId, p: fields }));
+}
+
+export async function closeTask(id: string, status: 'in_progress' | 'completed' | 'cancelled', outcome: string): Promise<void> {
+  check(await supabase.rpc('crm_close_task', { p_id: id, p_status: status, p_outcome: outcome || null }));
+}
+
+export async function getPipeline(owners: string[] | null): Promise<Record<string, PipelineColumn>> {
+  const rows = (check(await supabase.rpc('get_crm_pipeline', { p_owners: owners })) ?? []) as PipelineColumn[];
+  return Object.fromEntries(rows.map((r) => [r.stage_id, { stage_id: r.stage_id, leads: Number(r.leads), value: Number(r.value), overdue: Number(r.overdue) }]));
+}
+
+export async function listAlerts(): Promise<CrmAlert[]> {
+  return check(await supabase.from('crm_notifications').select('id, lead_id, kind, title, body, created_at, read_at').order('created_at', { ascending: false }).limit(100)) as CrmAlert[];
+}
+
+export async function markAlertsRead(id: number | null): Promise<void> {
+  check(await supabase.rpc('crm_mark_alerts_read', { p_id: id }));
+}
+
+export async function saveVisitRule(require: boolean): Promise<void> {
+  check(await supabase.rpc('crm_save_visit_rule', { p_require: require }));
 }

@@ -3,7 +3,8 @@ import { addNote, archiveLead, assignLeads, getLead, listHistory, listNotes, set
 import { LEAD_COLUMNS } from '../../utils/crmImport';
 import type { CrmAccess, CrmHistory, CrmLead, CrmNote, CrmOption, CrmPerson, CrmSettings, CrmStage, NoteKind } from '../../types/crm';
 import LeadForm from './LeadForm';
-import { budget, card, dateTime, errorBox, errorText, field, ghost, label, overdue, primary, whatsappLink } from './ui';
+import LeadWork from './LeadWork';
+import { budget, card, dateTime, errorBox, errorText, field, ghost, label, localInput, overdue, primary, whatsappLink } from './ui';
 
 const NOTE_KINDS: { value: NoteKind; label: string }[] = [
   { value: 'general', label: 'Note' },
@@ -18,13 +19,6 @@ const NOTE_KINDS: { value: NoteKind; label: string }[] = [
 const ACTIONS: Record<CrmHistory['action'], string> = {
   created: 'Lead created', assigned: 'Assigned', stage: 'Stage changed', edited: 'Details edited',
   follow_up: 'Follow-up', archived: 'Archived', restored: 'Restored',
-};
-
-/** For a date-and-time box: this device's clock, without the time zone. */
-const localInput = (iso: string | null) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
 
 interface Props {
@@ -161,6 +155,8 @@ export default function LeadDetail({ leadId, access, people, stages, options, se
                 )}
               </div>
             </section>
+
+            <LeadWork key={lead.stage_id + String(lead.next_follow_up_at)} lead={lead} access={access} people={people} options={options} onChanged={() => { void load(); onChanged(); }} />
 
             <section className={card}>
               <span className={label}>Notes and remarks</span>

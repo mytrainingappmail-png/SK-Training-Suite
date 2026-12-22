@@ -8,6 +8,7 @@ export interface CrmAccess {
   company_id: string;
   is_company_admin: boolean;
   has_team: boolean;
+  unread: number;
 }
 
 export interface CrmPerson {
@@ -29,14 +30,17 @@ export interface CrmStage {
   sort: number;
   outcome: StageOutcome;
   active: boolean;
+  /** fixed meaning of a starting stage (null for stages the company added) */
+  code: string | null;
 }
 
 export interface CrmSettings {
   team_leader_can_reassign: boolean;
   country_code: string;
+  require_visit_for_completed: boolean;
 }
 
-export type OptionKind = 'source' | 'property_type' | 'configuration' | 'timeline' | 'buyer_type' | 'category' | 'possession' | 'funding';
+export type OptionKind = 'source' | 'property_type' | 'configuration' | 'timeline' | 'buyer_type' | 'category' | 'possession' | 'funding' | 'activity_outcome' | 'lost_reason';
 
 export interface CrmOption {
   id: string;
@@ -144,4 +148,64 @@ export interface LeadQuery {
   sort: 'created_at' | 'name' | 'next_follow_up_at';
   page: number;
   pageSize: number;
+}
+
+export type ActivityType =
+  | 'outbound_call' | 'incoming_call' | 'whatsapp' | 'email' | 'f2f' | 'vc' | 'site_visit' | 'revisit'
+  | 'follow_up' | 'negotiation' | 'feedback' | 'internal' | 'other';
+
+export interface CrmActivity {
+  id: string;
+  lead_id: string;
+  type: ActivityType;
+  happened_at: string;
+  by_id: string | null;
+  outcome: string | null;
+  customer_response: string | null;
+  remarks: string | null;
+  next_action: string | null;
+  next_follow_up_at: string | null;
+  duration_seconds: number | null;
+  recording_url: string | null;
+}
+
+export type TaskType =
+  | 'call_back' | 'follow_up' | 'f2f' | 'vc' | 'site_visit' | 'revisit' | 'send_documents' | 'send_brochure'
+  | 'negotiation_follow_up' | 'booking_follow_up' | 'custom';
+
+export type TaskStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
+
+export interface CrmTask {
+  id: string;
+  lead_id: string;
+  assignee_id: string | null;
+  type: TaskType;
+  title: string;
+  description: string | null;
+  due_at: string;
+  priority: 'low' | 'normal' | 'high';
+  status: TaskStatus;
+  location: string | null;
+  meeting_link: string | null;
+  remind_minutes: number;
+  outcome: string | null;
+  completed_at: string | null;
+  lead?: { name: string; lead_no: string; mobile: string } | null;
+}
+
+export interface CrmAlert {
+  id: number;
+  lead_id: string | null;
+  kind: string;
+  title: string;
+  body: string | null;
+  created_at: string;
+  read_at: string | null;
+}
+
+export interface PipelineColumn {
+  stage_id: string;
+  leads: number;
+  value: number;
+  overdue: number;
 }

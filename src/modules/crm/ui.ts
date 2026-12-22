@@ -24,4 +24,20 @@ export const whatsappLink = (mobile: string, countryCode: string) => {
   return `https://wa.me/${digits.length === 10 ? countryCode + digits : digits}`;
 };
 
+/** For a date-and-time box: this device's clock, without the time zone. */
+export const localInput = (iso: string | null) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
+export function downloadCalendar(ics: string) {
+  const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'meeting.ics';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Please try again.');

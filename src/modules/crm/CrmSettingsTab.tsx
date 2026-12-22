@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { saveMember, saveOption, saveSettings, saveStage } from '../../repositories/crm/crmRepository';
+import { saveMember, saveOption, saveSettings, saveStage, saveVisitRule } from '../../repositories/crm/crmRepository';
 import type { CrmAccess, CrmOption, CrmPerson, CrmSettings, CrmStage, OptionKind } from '../../types/crm';
 import { card, errorBox, errorText, field, ghost, label, primary } from './ui';
 
@@ -12,6 +12,8 @@ const LISTS: { kind: OptionKind; label: string }[] = [
   { kind: 'category', label: 'Residential / commercial' },
   { kind: 'possession', label: 'Possession' },
   { kind: 'funding', label: 'Funding' },
+  { kind: 'activity_outcome', label: 'Activity outcomes' },
+  { kind: 'lost_reason', label: 'Closed Lost reasons' },
 ];
 
 interface Props {
@@ -82,11 +84,15 @@ export default function CrmSettingsTab({ access, people, stages, options, settin
           <input type="checkbox" checked={rules.team_leader_can_reassign} onChange={(e) => setRules({ ...rules, team_leader_can_reassign: e.target.checked })} />
           Team leaders can reassign leads within their own team
         </label>
+        <label className="mt-2 flex items-center gap-2 text-sm text-slate-800">
+          <input type="checkbox" checked={rules.require_visit_for_completed} onChange={(e) => setRules({ ...rules, require_visit_for_completed: e.target.checked })} />
+          "Site Visit Completed" and "Revisit Completed" need a visit marked as completed
+        </label>
         <div className="mt-3 max-w-[12rem]">
           <span className={label}>Country code for WhatsApp</span>
           <input className={field} inputMode="numeric" value={rules.country_code} onChange={(e) => setRules({ ...rules, country_code: e.target.value.replace(/\D/g, '') })} />
         </div>
-        <button type="button" className={`${primary} mt-3`} onClick={() => run(() => saveSettings(rules))}>Save rules</button>
+        <button type="button" className={`${primary} mt-3`} onClick={() => run(async () => { await saveSettings(rules); await saveVisitRule(rules.require_visit_for_completed); })}>Save rules</button>
       </section>
 
       <section className={card}>

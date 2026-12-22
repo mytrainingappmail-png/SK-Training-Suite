@@ -122,6 +122,12 @@ function Sidebar() {
   const [hasCallingAppGrant, setHasCallingAppGrant] = useState(false);
   // Lead CRM: the company has the add-on and this person was given access - the database decides.
   const [hasCrm, setHasCrm] = useState(false);
+  const [crmAlerts, setCrmAlerts] = useState(0);
+  useEffect(() => {
+    const changed = (e: Event) => setCrmAlerts((e as CustomEvent<number>).detail);
+    window.addEventListener("crm-alerts", changed);
+    return () => window.removeEventListener("crm-alerts", changed);
+  }, []);
   // AI Practice is a company-level switch an admin turns on (Admin → AI Practice).
   const [practiceEnabled, setPracticeEnabled] = useState(false);
   // Whether the current employee has an active Induction assignment —
@@ -190,7 +196,7 @@ function Sidebar() {
   }, []);
 
   useEffect(() => {
-    getCrmAccess().then((a) => setHasCrm(!!a.role)).catch(() => setHasCrm(false));
+    getCrmAccess().then((a) => { setHasCrm(!!a.role); setCrmAlerts(a.role ? a.unread : 0); }).catch(() => setHasCrm(false));
   }, []);
 
   useEffect(() => {
@@ -385,6 +391,7 @@ function Sidebar() {
                       }`}
                     >
                       {item.title}
+                      {item.id === "crm" && crmAlerts > 0 && <span className="ml-2 rounded-full bg-red-600 px-1.5 text-xs font-semibold text-white">{crmAlerts}</span>}
                     </Link>
                   );
                 })}
