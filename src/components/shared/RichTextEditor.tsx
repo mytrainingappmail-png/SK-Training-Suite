@@ -39,6 +39,7 @@ import { MathNode } from './mathExtension';
 import FormulaModal from './FormulaModal';
 import RteLinksPanel from './RteLinksPanel';
 import { splitMathFromText, convertMathInHtml } from '../../utils/mathRender';
+import { flowCardsFromPaste } from './pasteCards';
 import ImageEditModal from './ImageEditModal';
 import ImageAnnotator, { type Annotation } from './ImageAnnotator';
 import ImageCropper from './ImageCropper';
@@ -456,6 +457,7 @@ const TABLE_STYLES = [
   { value: 'striped',       label: 'Striped Rows' },
   { value: 'bold-header',   label: 'Bold Header' },
   { value: 'bordered-grid', label: 'Bordered Grid' },
+  { value: 'flow', label: 'Flow box' },
 ] as const;
 
 // The resizable-table plugin this editor already relies on for
@@ -684,7 +686,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       // A formula copied from another page or document: normally it arrives as KaTeX HTML (read by the Formula node itself). When only text
       // arrives - "\( ... \)", "$$ ... $$", or a bare LaTeX line - turn those parts into real formulas here.
       // formatted paste (bold text + formulas as plain [ ] text): make the formulas real, keep the rest
-      transformPastedHTML: (html) => convertMathInHtml(html),
+      // (a ChatGPT "steps" card arrives as words only: its box and arrows are drawn again here)
+      transformPastedHTML: (html) => flowCardsFromPaste(convertMathInHtml(html)),
       // arrow keys move a selected picture / shape a little at a time
       handleKeyDown: (view, event) => nudgePicture(view, event),
       handlePaste: (view, event) => {
@@ -1248,6 +1251,10 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       <style>{`
         .rte-content { padding: 1rem; font-size: 0.875rem; color: #334155; min-height: ${minHeight}px; }
         .rte-paged .rte-content { color: inherit; }
+        /* headings look like headings while writing, the same sizes as on the reading screen */
+        .rte-content h1 { font-size: 1.7em; font-weight: 700; line-height: 1.25; margin: 0.8rem 0 0.5rem; }
+        .rte-content h2 { font-size: 1.4em; font-weight: 700; line-height: 1.3; margin: 0.8rem 0 0.4rem; }
+        .rte-content h3 { font-size: 1.15em; font-weight: 700; line-height: 1.35; margin: 0.6rem 0 0.35rem; }
         .rte-content ul { list-style: disc; padding-left: 1.5rem; margin: 0.5rem 0; }
         .rte-content ol { list-style: decimal; padding-left: 1.5rem; margin: 0.5rem 0; }
         .rte-content li { margin: 0.15rem 0; }

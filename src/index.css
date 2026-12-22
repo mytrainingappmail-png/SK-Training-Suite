@@ -83,6 +83,12 @@
   font-weight: 600;
 }
 
+/* Flow box: the rounded card with centred steps and arrows (made when a ChatGPT steps card is pasted) */
+.rt-table-flow { width: 100%; border-collapse: separate; border-spacing: 0; margin: 0.75rem 0; }
+.rt-table-flow td { border: 1px solid #E2E8F0; border-radius: 16px; padding: 24px 16px; text-align: center; vertical-align: top; background: #FFFFFF; color: #0F172A; }
+.rt-table-flow td p { margin: 4px 0; }
+.rt-table-flow td p:has(strong) { margin-top: 10px; font-size: 1.1em; }
+
 /* Fit any screen: pictures, videos and pasted tables inside page content can never be wider than the screen
    (a wide table scrolls inside its own box instead of pushing the whole page sideways). */
 html, body { max-width: 100%; }
