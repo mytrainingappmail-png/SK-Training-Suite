@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { saveMember, saveOption, saveSettings, saveStage, saveVisitRule } from '../../repositories/crm/crmRepository';
+import { saveExportRole, saveMember, saveOption, saveSettings, saveStage, saveVisitRule } from '../../repositories/crm/crmRepository';
 import type { CrmAccess, CrmOption, CrmPerson, CrmSettings, CrmStage, OptionKind } from '../../types/crm';
 import CrmAutomation from './CrmAutomation';
 import { card, errorBox, errorText, field, ghost, label, primary } from './ui';
@@ -89,11 +89,19 @@ export default function CrmSettingsTab({ access, people, stages, options, settin
           <input type="checkbox" checked={rules.require_visit_for_completed} onChange={(e) => setRules({ ...rules, require_visit_for_completed: e.target.checked })} />
           "Site Visit Completed" and "Revisit Completed" need a visit marked as completed
         </label>
+        <div className="mt-3 max-w-xs">
+          <span className={label}>Who can download reports (Excel, CSV, PDF)</span>
+          <select className={field} value={rules.export_role} onChange={(e) => setRules({ ...rules, export_role: e.target.value as CrmSettings['export_role'] })}>
+            <option value="admin">CRM admins only</option>
+            <option value="team_leader">CRM admins and team leaders</option>
+            <option value="everyone">Everyone (only their own leads)</option>
+          </select>
+        </div>
         <div className="mt-3 max-w-[12rem]">
           <span className={label}>Country code for WhatsApp</span>
           <input className={field} inputMode="numeric" value={rules.country_code} onChange={(e) => setRules({ ...rules, country_code: e.target.value.replace(/\D/g, '') })} />
         </div>
-        <button type="button" className={`${primary} mt-3`} onClick={() => run(async () => { await saveSettings(rules); await saveVisitRule(rules.require_visit_for_completed); })}>Save rules</button>
+        <button type="button" className={`${primary} mt-3`} onClick={() => run(async () => { await saveSettings(rules); await saveVisitRule(rules.require_visit_for_completed); await saveExportRole(rules.export_role); })}>Save rules</button>
       </section>
 
       <CrmAutomation access={access} people={people} settings={settings} reload={reload} />

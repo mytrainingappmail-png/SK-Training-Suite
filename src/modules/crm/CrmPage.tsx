@@ -2,8 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import SectionHeroBanner from '../../components/learning/SectionHeroBanner';
-import { getCrmAccess, getSettings, listAlerts, listLostRequests, listOptions, listPeople, listStages } from '../../repositories/crm/crmRepository';
-import type { CrmAccess, CrmOption, CrmPerson, CrmSettings, CrmStage } from '../../types/crm';
+import { getCrmAccess, getSettings, isPlatformCompany, listAlerts, listLostRequests, listOptions, listPeople, listPeopleOrg, listStages } from '../../repositories/crm/crmRepository';
+import type { CrmAccess, CrmOption, CrmPerson, CrmSettings, CrmStage, PersonOrg, ReportFilters } from '../../types/crm';
+import { EMPTY_FILTERS } from '../../utils/crmReport';
+import AuditTab from './AuditTab';
+import DashboardTab from './DashboardTab';
+import OwnerOverview from './OwnerOverview';
+import Reports from './Reports';
+import './crm.css';
 import Alerts from './Alerts';
 import Approvals from './Approvals';
 import { canDecide } from './lostRules';
@@ -13,10 +19,11 @@ import Pipeline from './Pipeline';
 import TaskList from './TaskList';
 import ImportLeads from './ImportLeads';
 import LeadList from './LeadList';
-import { card, errorBox, errorText } from './ui';
+import { card, errorBox, errorText, ghost } from './ui';
 
-type Tab = 'leads' | 'pipeline' | 'tasks' | 'approvals' | 'alerts' | 'import' | 'settings';
+type Tab = 'dashboard' | 'reports' | 'audit' | 'owner' | 'leads' | 'pipeline' | 'tasks' | 'approvals' | 'alerts' | 'import' | 'settings';
 const CHECK_EVERY_MS = 60_000;
+const DARK_KEY = 'crm-dark';
 
 interface Lookups {
   access: CrmAccess;
@@ -24,10 +31,14 @@ interface Lookups {
   stages: CrmStage[];
   options: CrmOption[];
   settings: CrmSettings;
+  org: PersonOrg[];
+  platform: boolean;
 }
 
 export default function CrmPage() {
-  const [tab, setTab] = useState<Tab>('leads');
+  const [tab, setTab] = useState<Tab>('dashboard');
+  const [filters, setFilters] = useState<ReportFilters>(EMPTY_FILTERS);
+  const [dark, setDark] = useState(() => localStorage.getItem(DARK_KEY) === '1');
   const [data, setData] = useState<Lookups | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [error, setError] = useState('');
@@ -39,8 +50,11 @@ export default function CrmPage() {
         setBlocked(true);
         return;
       }
-      const [people, stages, options, settings] = await Promise.all([listPeople(), listStages(), listOptions(), getSettings(access.company_id)]);
-      setData({ access, people, stages, options, settings });
+      const [people, stages, options, settings, org, platform] = await Promise.all([
+        listPeople(), listStages(), listOptions(), getSettings(access.company_id), listPeopleOrg(),
+        access.is_company_admin ? isPlatformCompany(access.company_id) : Promise.resolve(false),
+      ]);
+      setData({ access, people, stages, options, settings, org, platform });
     } catch (e) {
       setError(errorText(e));
     }
@@ -100,17 +114,23 @@ export default function CrmPage() {
 
   const isAdmin = data.access.role === 'admin';
   const tabs: { id: Tab; label: string }[] = [
+    { id: 'dashboard', label: 'Dashboard' },
     { id: 'leads', label: 'Leads' },
     { id: 'pipeline', label: 'Pipeline' },
     { id: 'tasks', label: 'Tasks & Meetings' },
     ...(isAdmin || data.access.has_team ? [{ id: 'approvals' as Tab, label: waiting ? `Approvals (${waiting})` : 'Approvals' }] : []),
     { id: 'alerts', label: data.access.unread ? `Alerts (${data.access.unread})` : 'Alerts' },
-    ...(isAdmin ? [{ id: 'import' as Tab, label: 'Import' }, { id: 'settings' as Tab, label: 'Team & Settings' }] : []),
+    { id: 'reports', label: 'Reports' },
+    ...(isAdmin ? [{ id: 'import' as Tab, label: 'Import' }, { id: 'audit' as Tab, label: 'Audit Log' }, { id: 'settings' as Tab, label: 'Team & Settings' }] : []),
+    ...(data.platform ? [{ id: 'owner' as Tab, label: 'All Companies' }] : []),
   ];
 
   return (
-    <div className="space-y-4">
+    <div className={`crm-root space-y-4 ${dark ? 'crm-dark' : ''}`}>
       <SectionHeroBanner title="Lead CRM" subtitle="Your leads, follow-ups and sales stages" />
+      <div className="flex justify-end">
+        <button type="button" className={ghost} onClick={() => { localStorage.setItem(DARK_KEY, dark ? '0' : '1'); setDark(!dark); }}>{dark ? 'Light mode' : 'Dark mode'}</button>
+      </div>
       {tabs.length > 1 && (
         <div className="flex gap-1 overflow-x-auto border-b border-slate-200">
           {tabs.map((t) => (
@@ -122,6 +142,13 @@ export default function CrmPage() {
         </div>
       )}
       {error && <p className={errorBox}>{error}</p>}
+      {tab === 'dashboard' && (
+        <DashboardTab access={data.access} people={data.people} org={data.org} stages={data.stages} filters={filters} onFilters={setFilters} version={version}
+          onDrill={(extra) => { setFilters({ ...filters, segment: '', ...extra }); setTab('reports'); }} onOpenTasks={() => setTab('tasks')} />
+      )}
+      {tab === 'reports' && <Reports {...data} filters={filters} onFilters={setFilters} onOpenLead={setOpenId} version={version} />}
+      {tab === 'audit' && isAdmin && <AuditTab access={data.access} people={data.people} onOpenLead={setOpenId} />}
+      {tab === 'owner' && data.platform && <OwnerOverview />}
       {tab === 'leads' && <LeadList {...data} />}
       {tab === 'pipeline' && <Pipeline {...data} onOpenLead={setOpenId} version={version} />}
       {tab === 'approvals' && <Approvals access={data.access} people={data.people} onOpenLead={setOpenId} onChanged={() => setVersion((v) => v + 1)} version={version} />}

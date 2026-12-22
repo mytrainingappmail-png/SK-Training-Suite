@@ -1,0 +1,39 @@
+/* CRM colours for charts, and its own dark mode. Everything is scoped to the CRM section. */
+.crm-root {
+  --crm-series-1: #257de0;
+  --crm-series-2: #f47230;
+}
+
+.crm-root.crm-dark {
+  --crm-series-1: #338ced;
+  --crm-series-2: #e76624;
+  background: #0b1120;
+  color: #e2e8f0;
+  border-radius: 1rem;
+  padding: 0.5rem;
+  color-scheme: dark;
+}
+
+.crm-dark .bg-white,
+.crm-dark aside.bg-slate-50 { background-color: #151e31; }
+.crm-dark aside.bg-slate-50 { background-color: #0b1120; }
+.crm-dark .bg-slate-50,
+.crm-dark .bg-slate-100 { background-color: #101a2e; }
+.crm-dark .border-slate-100,
+.crm-dark .border-slate-200,
+.crm-dark .border-slate-300,
+.crm-dark .divide-slate-100 > * { border-color: #2b3852; }
+.crm-dark .text-slate-900,
+.crm-dark .text-slate-800 { color: #f1f5f9; }
+.crm-dark .text-slate-700,
+.crm-dark .text-slate-600 { color: #cbd5e1; }
+.crm-dark .text-slate-500,
+.crm-dark .text-slate-400 { color: #94a3b8; }
+.crm-dark .text-blue-700 { color: #7cb8f7; }
+.crm-dark .bg-blue-50 { background-color: #142a4a; }
+.crm-dark .bg-red-50 { background-color: #3a1620; }
+.crm-dark .hover\:bg-slate-50:hover,
+.crm-dark .hover\:bg-blue-50:hover { background-color: #1d2942; }
+.crm-dark input,
+.crm-dark select,
+.crm-dark textarea { background-color: #101a2e; color: #f1f5f9; }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { addNote, archiveLead, assignLeads, getLead, listHistory, listLostRequests, listNotes, setFollowUp, setStage } from '../../repositories/crm/crmRepository';
 import { LEAD_COLUMNS } from '../../utils/crmImport';
+import { HISTORY_ACTIONS } from './historyActions';
 import type { CrmAccess, CrmHistory, CrmLead, CrmLostRequest, CrmNote, CrmOption, CrmPerson, CrmSettings, CrmStage, NoteKind } from '../../types/crm';
 import Documents from './Documents';
 import LeadForm from './LeadForm';
@@ -20,12 +21,6 @@ const NOTE_KINDS: { value: NoteKind; label: string }[] = [
   { value: 'tl_remark', label: 'Team leader remark' },
   { value: 'admin_remark', label: 'Admin remark' },
 ];
-
-const ACTIONS: Record<CrmHistory['action'], string> = {
-  created: 'Lead created', assigned: 'Assigned', stage: 'Stage changed', edited: 'Details edited',
-  follow_up: 'Follow-up', archived: 'Archived', restored: 'Restored', lost_requested: 'Closed Lost requested',
-  lost_approved: 'Closed Lost approved', lost_rejected: 'Closed Lost rejected', note_edited: 'Note edited', document: 'Document added',
-};
 
 interface Props {
   leadId: string;
@@ -250,7 +245,7 @@ export default function LeadDetail({ leadId, access, people, stages, options, se
                 {history.map((h) => (
                   <li key={h.id} className="text-sm">
                     <p className="font-semibold text-slate-800">
-                      {ACTIONS[h.action]}
+                      {HISTORY_ACTIONS[h.action]}
                       {h.from_value && h.to_value ? `: ${h.from_value} → ${h.to_value}` : h.to_value ? `: ${h.to_value}` : ''}
                     </p>
                     {h.note && <p className="break-words text-slate-600">{h.note}</p>}

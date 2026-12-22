@@ -40,6 +40,7 @@ export interface CrmSettings {
   require_visit_for_completed: boolean;
   score_weights: Record<ScoreFactor, number>;
   auto_assign_ids: string[];
+  export_role: 'admin' | 'team_leader' | 'everyone';
 }
 
 export type ScoreFactor = 'budget' | 'engagement' | 'buying' | 'response' | 'timeline' | 'meeting' | 'visit' | 'followup';
@@ -254,4 +255,54 @@ export interface CrmAutomationRule {
   code: string;
   active: boolean;
   hours: number | null;
+}
+
+/** Every box on the report screen; '' means "any". */
+export type ReportFilters = Record<
+  | 'created_from' | 'created_to' | 'employee' | 'team_leader' | 'branch' | 'department' | 'designation' | 'stage_id' | 'outcome' | 'source'
+  | 'project' | 'campaign' | 'location' | 'budget_min' | 'budget_max' | 'follow_from' | 'follow_to' | 'activity_type' | 'visit_status'
+  | 'meeting_status' | 'age_min' | 'age_max' | 'intent' | 'segment', string>;
+
+export interface PersonOrg {
+  id: string;
+  department: string | null;
+  designation: string | null;
+}
+
+export interface Dashboard {
+  kpis: Record<
+    'total' | 'new_today' | 'assigned' | 'contacted' | 'qualified' | 'meetings' | 'vc' | 'site_visits' | 'revisits' | 'negotiation' | 'won'
+    | 'lost' | 'overdue' | 'pending_tasks', number>;
+  by_stage: { stage_id: string; leads: number }[];
+  by_source: { source: string; leads: number; won: number }[];
+  by_month: { month: string; leads: number; won: number }[];
+  by_owner: { owner_id: string | null; leads: number; won: number; lost: number; overdue: number; visits: number }[];
+  visits: { visited: number; visited_booked: number; booked: number };
+  lost_reasons: { reason: string; leads: number }[];
+  follow_up: { overdue: number; planned: number; none: number; tasks_on_time: number; tasks_late: number; tasks_overdue: number };
+}
+
+export interface ActivityLogRow extends CrmHistory {
+  lead_id: string;
+  lead?: { name: string; lead_no: string } | null;
+}
+
+export interface ExportLogRow {
+  id: number;
+  by_id: string | null;
+  at: string;
+  format: string;
+  row_count: number;
+}
+
+export interface OwnerCompanyRow {
+  company_name: string;
+  company_code: string;
+  enabled: boolean;
+  users: number;
+  leads: number;
+  open_leads: number;
+  won: number;
+  lost: number;
+  last_activity: string | null;
 }

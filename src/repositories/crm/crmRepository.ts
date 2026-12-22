@@ -2,7 +2,7 @@
 
 import { supabase } from '../../lib/supabase';
 import type {
-  CrmAccess, CrmActivity, CrmAlert, CrmAutomationRule, CrmDocument, CrmLostRequest, LostRequestFields, CrmHistory, CrmLead, CrmNote, CrmOption, CrmPerson, CrmSettings, CrmStage, CrmTask, ImportBatch, ImportFailedRow,
+  ActivityLogRow, Dashboard, ExportLogRow, OwnerCompanyRow, PersonOrg, CrmAccess, CrmActivity, CrmAlert, CrmAutomationRule, CrmDocument, CrmLostRequest, LostRequestFields, CrmHistory, CrmLead, CrmNote, CrmOption, CrmPerson, CrmSettings, CrmStage, CrmTask, ImportBatch, ImportFailedRow,
   ImportResult, LeadFields, LeadQuery, NoteKind, OptionKind, PipelineColumn,
 } from '../../types/crm';
 
@@ -30,8 +30,8 @@ export async function listOptions(): Promise<CrmOption[]> {
 }
 
 export async function getSettings(companyId: string): Promise<CrmSettings> {
-  const row = check(await supabase.from('crm_settings').select('team_leader_can_reassign, country_code, require_visit_for_completed, score_weights, auto_assign_ids').eq('company_id', companyId).maybeSingle()) as CrmSettings | null;
-  return row ?? { team_leader_can_reassign: false, country_code: '', require_visit_for_completed: true, score_weights: DEFAULT_WEIGHTS, auto_assign_ids: [] };
+  const row = check(await supabase.from('crm_settings').select('team_leader_can_reassign, country_code, require_visit_for_completed, score_weights, auto_assign_ids, export_role').eq('company_id', companyId).maybeSingle()) as CrmSettings | null;
+  return row ?? { team_leader_can_reassign: false, country_code: '', require_visit_for_completed: true, score_weights: DEFAULT_WEIGHTS, auto_assign_ids: [], export_role: 'admin' };
 }
 
 /** Start of today and of tomorrow, on this device's clock. */
@@ -254,4 +254,47 @@ export async function saveAutomation(code: string, active: boolean, hours: numbe
 
 export async function saveScoring(weights: CrmSettings['score_weights'], autoAssign: string[]): Promise<void> {
   check(await supabase.rpc('crm_save_scoring', { p_weights: weights, p_auto_assign: autoAssign }));
+}
+
+export async function getDashboard(filters: Record<string, unknown>): Promise<Dashboard> {
+  return check(await supabase.rpc('get_crm_dashboard', { p: filters })) as Dashboard;
+}
+
+export async function listReportLeads(filters: Record<string, unknown>, from: number, to: number): Promise<{ rows: CrmLead[]; total: number }> {
+  const res = await supabase.rpc('crm_filter_leads', { p: filters }, { count: 'exact' }).order('created_at', { ascending: false }).order('lead_no', { ascending: false }).range(from, to);
+  if (res.error) throw new Error(res.error.message);
+  return { rows: (res.data ?? []) as CrmLead[], total: res.count ?? 0 };
+}
+
+export async function listPeopleOrg(): Promise<PersonOrg[]> {
+  return (check(await supabase.rpc('crm_people_org')) ?? []) as PersonOrg[];
+}
+
+export async function logExport(format: string, rows: number, filters: Record<string, unknown>): Promise<void> {
+  check(await supabase.rpc('crm_log_export', { p_format: format, p_rows: rows, p_filters: filters }));
+}
+
+export async function saveExportRole(role: CrmSettings['export_role']): Promise<void> {
+  check(await supabase.rpc('crm_save_export_role', { p_role: role }));
+}
+
+export async function listActivityLog(companyId: string, by: string, page: number, pageSize: number): Promise<{ rows: ActivityLogRow[]; total: number }> {
+  let query = supabase.from('crm_lead_history').select('*, lead:crm_leads(name, lead_no)', { count: 'exact' }).eq('company_id', companyId);
+  if (by) query = query.eq('by_id', by);
+  const res = await query.order('at', { ascending: false }).order('id', { ascending: false }).range(page * pageSize, (page + 1) * pageSize - 1);
+  if (res.error) throw new Error(res.error.message);
+  return { rows: (res.data ?? []) as ActivityLogRow[], total: res.count ?? 0 };
+}
+
+export async function listExportLog(companyId: string): Promise<ExportLogRow[]> {
+  return check(await supabase.from('crm_export_log').select('id, by_id, at, format, row_count').eq('company_id', companyId).order('at', { ascending: false }).limit(50)) as ExportLogRow[];
+}
+
+export async function isPlatformCompany(companyId: string): Promise<boolean> {
+  const row = check(await supabase.from('companies').select('is_platform_operator').eq('id', companyId).maybeSingle()) as { is_platform_operator: boolean } | null;
+  return !!row?.is_platform_operator;
+}
+
+export async function getOwnerOverview(): Promise<OwnerCompanyRow[]> {
+  return (check(await supabase.rpc('get_crm_owner_overview')) ?? []) as OwnerCompanyRow[];
 }
