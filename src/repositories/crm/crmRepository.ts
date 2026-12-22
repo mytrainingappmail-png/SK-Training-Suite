@@ -2,7 +2,7 @@
 
 import { supabase } from '../../lib/supabase';
 import type {
-  ActivityLogRow, Dashboard, ExportLogRow, OwnerCompanyRow, PersonOrg, CrmAccess, CrmActivity, CrmAlert, CrmAutomationRule, CrmDocument, CrmLostRequest, LostRequestFields, CrmHistory, CrmLead, CrmNote, CrmOption, CrmPerson, CrmSettings, CrmStage, CrmTask, ImportBatch, ImportFailedRow,
+  CrmTemplate, IntakeLogRow, WebsiteForm, ActivityLogRow, Dashboard, ExportLogRow, OwnerCompanyRow, PersonOrg, CrmAccess, CrmActivity, CrmAlert, CrmAutomationRule, CrmDocument, CrmLostRequest, LostRequestFields, CrmHistory, CrmLead, CrmNote, CrmOption, CrmPerson, CrmSettings, CrmStage, CrmTask, ImportBatch, ImportFailedRow,
   ImportResult, LeadFields, LeadQuery, NoteKind, OptionKind, PipelineColumn,
 } from '../../types/crm';
 
@@ -298,3 +298,42 @@ export async function isPlatformCompany(companyId: string): Promise<boolean> {
 export async function getOwnerOverview(): Promise<OwnerCompanyRow[]> {
   return (check(await supabase.rpc('get_crm_owner_overview')) ?? []) as OwnerCompanyRow[];
 }
+
+export async function listTemplates(): Promise<CrmTemplate[]> {
+  return (check(await supabase.rpc('crm_list_templates')) ?? []) as CrmTemplate[];
+}
+
+export async function saveTemplate(id: string | null, fields: Record<string, string>): Promise<void> {
+  check(await supabase.rpc('crm_save_template', { p_id: id, p: fields }));
+}
+
+export async function getCompanyName(companyId: string): Promise<string> {
+  const row = check(await supabase.from('companies').select('company_name').eq('id', companyId).maybeSingle()) as { company_name: string } | null;
+  return row?.company_name ?? '';
+}
+
+export async function getWebsiteForm(companyId: string): Promise<WebsiteForm | null> {
+  return check(await supabase.from('crm_web_intake').select('enabled, created_at, last_received_at').eq('company_id', companyId).maybeSingle()) as WebsiteForm | null;
+}
+
+export async function listIntakeLog(companyId: string): Promise<IntakeLogRow[]> {
+  return check(await supabase.from('crm_intake_log').select('id, at, ok, message').eq('company_id', companyId).order('at', { ascending: false }).limit(30)) as IntakeLogRow[];
+}
+
+/** Returns the new key. It is shown once; only its fingerprint is kept. */
+export async function newWebsiteKey(): Promise<string> {
+  return check(await supabase.rpc('crm_new_website_key')) as string;
+}
+
+export async function setWebsiteForm(enabled: boolean): Promise<void> {
+  check(await supabase.rpc('crm_set_website_form', { p_enabled: enabled }));
+}
+
+export async function testWebsiteKey(key: string): Promise<boolean> {
+  const answer = check(await supabase.rpc('crm_intake', { p_key: key, p: {}, p_test: true })) as { ok: boolean; error?: string };
+  if (!answer.ok) throw new Error(answer.error ?? 'Test failed');
+  return true;
+}
+
+/** The public address and key of the database, needed inside a website form (both are already public in the app). */
+export const publicApi = () => ({ url: String(import.meta.env.VITE_SUPABASE_URL), key: String(import.meta.env.VITE_SUPABASE_ANON_KEY) });

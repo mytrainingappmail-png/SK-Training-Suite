@@ -7,10 +7,11 @@ import Documents from './Documents';
 import LeadForm from './LeadForm';
 import LostCard from './LostCard';
 import LostForm from './LostForm';
+import MessageButtons from './MessageButtons';
 import NoteItem from './NoteItem';
 import ScoreCard from './ScoreCard';
 import LeadWork from './LeadWork';
-import { budget, card, dateTime, errorBox, errorText, field, ghost, label, localInput, overdue, primary, whatsappLink } from './ui';
+import { budget, card, dateTime, errorBox, errorText, field, ghost, label, localInput, overdue, primary } from './ui';
 
 const NOTE_KINDS: { value: NoteKind; label: string }[] = [
   { value: 'general', label: 'Note' },
@@ -119,13 +120,7 @@ export default function LeadDetail({ leadId, access, people, stages, options, se
           <div className="space-y-4 p-4">
             {error && <p className={errorBox}>{error}</p>}
 
-            <div className="grid grid-cols-3 gap-2">
-              <a className={`${primary} text-center`} href={`tel:${lead.mobile}`}>Call</a>
-              <a className="rounded-lg bg-emerald-600 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-emerald-700" href={whatsappLink(lead.mobile, settings.country_code)} target="_blank" rel="noreferrer">WhatsApp</a>
-              {lead.email
-                ? <a className={`${ghost} text-center`} href={`mailto:${lead.email}`}>Email</a>
-                : <span className={`${ghost} cursor-not-allowed text-center opacity-50`} title="No email on this lead">Email</span>}
-            </div>
+            <MessageButtons lead={lead} access={access} agent={person(access.employee_id)?.name ?? ''} countryCode={settings.country_code} />
 
             {lead.archived_at && <p className={errorBox}>This lead is archived.</p>}
 

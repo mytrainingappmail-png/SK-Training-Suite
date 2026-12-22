@@ -7,6 +7,7 @@ import type { CrmAccess, CrmOption, CrmPerson, CrmSettings, CrmStage, PersonOrg,
 import { EMPTY_FILTERS } from '../../utils/crmReport';
 import AuditTab from './AuditTab';
 import DashboardTab from './DashboardTab';
+import IntegrationsTab from './IntegrationsTab';
 import OwnerOverview from './OwnerOverview';
 import Reports from './Reports';
 import './crm.css';
@@ -21,7 +22,7 @@ import ImportLeads from './ImportLeads';
 import LeadList from './LeadList';
 import { card, errorBox, errorText, ghost } from './ui';
 
-type Tab = 'dashboard' | 'reports' | 'audit' | 'owner' | 'leads' | 'pipeline' | 'tasks' | 'approvals' | 'alerts' | 'import' | 'settings';
+type Tab = 'integrations' | 'dashboard' | 'reports' | 'audit' | 'owner' | 'leads' | 'pipeline' | 'tasks' | 'approvals' | 'alerts' | 'import' | 'settings';
 const CHECK_EVERY_MS = 60_000;
 const DARK_KEY = 'crm-dark';
 
@@ -121,7 +122,7 @@ export default function CrmPage() {
     ...(isAdmin || data.access.has_team ? [{ id: 'approvals' as Tab, label: waiting ? `Approvals (${waiting})` : 'Approvals' }] : []),
     { id: 'alerts', label: data.access.unread ? `Alerts (${data.access.unread})` : 'Alerts' },
     { id: 'reports', label: 'Reports' },
-    ...(isAdmin ? [{ id: 'import' as Tab, label: 'Import' }, { id: 'audit' as Tab, label: 'Audit Log' }, { id: 'settings' as Tab, label: 'Team & Settings' }] : []),
+    ...(isAdmin ? [{ id: 'import' as Tab, label: 'Import' }, { id: 'audit' as Tab, label: 'Audit Log' }, { id: 'settings' as Tab, label: 'Team & Settings' }, { id: 'integrations' as Tab, label: 'Integrations' }] : []),
     ...(data.platform ? [{ id: 'owner' as Tab, label: 'All Companies' }] : []),
   ];
 
@@ -149,6 +150,7 @@ export default function CrmPage() {
       {tab === 'reports' && <Reports {...data} filters={filters} onFilters={setFilters} onOpenLead={setOpenId} version={version} />}
       {tab === 'audit' && isAdmin && <AuditTab access={data.access} people={data.people} onOpenLead={setOpenId} />}
       {tab === 'owner' && data.platform && <OwnerOverview />}
+      {tab === 'integrations' && isAdmin && <IntegrationsTab access={data.access} />}
       {tab === 'leads' && <LeadList {...data} />}
       {tab === 'pipeline' && <Pipeline {...data} onOpenLead={setOpenId} version={version} />}
       {tab === 'approvals' && <Approvals access={data.access} people={data.people} onOpenLead={setOpenId} onChanged={() => setVersion((v) => v + 1)} version={version} />}

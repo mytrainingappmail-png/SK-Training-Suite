@@ -101,7 +101,7 @@ export interface CrmHistory {
   at: string;
   by_id: string | null;
   action: 'created' | 'assigned' | 'stage' | 'edited' | 'follow_up' | 'archived' | 'restored'
-    | 'lost_requested' | 'lost_approved' | 'lost_rejected' | 'note_edited' | 'document';
+    | 'lost_requested' | 'lost_approved' | 'lost_rejected' | 'note_edited' | 'document' | 'enquiry';
   from_value: string | null;
   to_value: string | null;
   note: string | null;
@@ -305,4 +305,26 @@ export interface OwnerCompanyRow {
   won: number;
   lost: number;
   last_activity: string | null;
+}
+
+export interface CrmTemplate {
+  id: string;
+  channel: 'whatsapp' | 'email';
+  name: string;
+  subject: string | null;
+  body: string;
+  active: boolean;
+}
+
+export interface WebsiteForm {
+  enabled: boolean;
+  created_at: string;
+  last_received_at: string | null;
+}
+
+export interface IntakeLogRow {
+  id: number;
+  at: string;
+  ok: boolean;
+  message: string;
 }
