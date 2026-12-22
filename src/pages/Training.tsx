@@ -47,7 +47,9 @@ function EmptyState() {
   );
 }
 
-function levelLabel(level: Course['level']): string {
+// courses.level can be empty in the database, so this must not assume a value.
+function levelLabel(level: Course['level'] | null | undefined): string {
+  if (!level) return 'Level not set';
   return level.charAt(0).toUpperCase() + level.slice(1);
 }
 
@@ -143,7 +145,7 @@ function Training() {
 
                 <div className="flex justify-between">
                   <span>Duration</span>
-                  <strong>{course.duration_days} Days</strong>
+                  <strong>{course.duration_days != null ? `${course.duration_days} Days` : 'Not set'}</strong>
                 </div>
 
                 <div className="flex justify-between">
