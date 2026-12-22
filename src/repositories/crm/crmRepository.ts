@@ -2,7 +2,7 @@
 
 import { supabase } from '../../lib/supabase';
 import type {
-  CrmAccess, CrmActivity, CrmAlert, CrmHistory, CrmLead, CrmNote, CrmOption, CrmPerson, CrmSettings, CrmStage, CrmTask, ImportBatch, ImportFailedRow,
+  CrmAccess, CrmActivity, CrmAlert, CrmAutomationRule, CrmDocument, CrmLostRequest, LostRequestFields, CrmHistory, CrmLead, CrmNote, CrmOption, CrmPerson, CrmSettings, CrmStage, CrmTask, ImportBatch, ImportFailedRow,
   ImportResult, LeadFields, LeadQuery, NoteKind, OptionKind, PipelineColumn,
 } from '../../types/crm';
 
@@ -10,6 +10,8 @@ function check<T>(result: { data: T; error: { message: string } | null }): T {
   if (result.error) throw new Error(result.error.message);
   return result.data;
 }
+
+export const DEFAULT_WEIGHTS = { budget: 15, engagement: 15, buying: 15, response: 10, timeline: 15, meeting: 10, visit: 15, followup: 5 };
 
 export async function getCrmAccess(): Promise<CrmAccess> {
   return check(await supabase.rpc('get_crm_access')) as CrmAccess;
@@ -28,8 +30,8 @@ export async function listOptions(): Promise<CrmOption[]> {
 }
 
 export async function getSettings(companyId: string): Promise<CrmSettings> {
-  const row = check(await supabase.from('crm_settings').select('team_leader_can_reassign, country_code, require_visit_for_completed').eq('company_id', companyId).maybeSingle()) as CrmSettings | null;
-  return row ?? { team_leader_can_reassign: false, country_code: '', require_visit_for_completed: true };
+  const row = check(await supabase.from('crm_settings').select('team_leader_can_reassign, country_code, require_visit_for_completed, score_weights, auto_assign_ids').eq('company_id', companyId).maybeSingle()) as CrmSettings | null;
+  return row ?? { team_leader_can_reassign: false, country_code: '', require_visit_for_completed: true, score_weights: DEFAULT_WEIGHTS, auto_assign_ids: [] };
 }
 
 /** Start of today and of tomorrow, on this device's clock. */
@@ -62,7 +64,7 @@ export async function listLeads(companyId: string, q: LeadQuery): Promise<{ rows
   }
   const from = q.page * q.pageSize;
   const res = await query
-    .order(q.sort, { ascending: q.sort !== 'created_at', nullsFirst: false })
+    .order(q.sort, { ascending: q.sort !== 'created_at' && q.sort !== 'score', nullsFirst: false })
     .order('lead_no', { ascending: false })
     .range(from, from + q.pageSize - 1);
   if (res.error) throw new Error(res.error.message);
@@ -87,7 +89,9 @@ export async function listNotes(leadId: string): Promise<CrmNote[]> {
 }
 
 export async function saveLead(id: string | null, fields: Partial<LeadFields>): Promise<string> {
-  return check(await supabase.rpc('crm_save_lead', { p_id: id, p: fields })) as string;
+  // a new lead goes through crm_add_lead, which also hands it out if the company set auto-assign
+  const res = id ? await supabase.rpc('crm_save_lead', { p_id: id, p: fields }) : await supabase.rpc('crm_add_lead', { p: fields });
+  return (check(res) as string | null) ?? id ?? '';
 }
 
 export async function assignLeads(leadIds: string[], employeeIds: string[]): Promise<number> {
@@ -201,4 +205,53 @@ export async function markAlertsRead(id: number | null): Promise<void> {
 
 export async function saveVisitRule(require: boolean): Promise<void> {
   check(await supabase.rpc('crm_save_visit_rule', { p_require: require }));
+}
+
+export async function requestLost(leadId: string, fields: LostRequestFields): Promise<void> {
+  check(await supabase.rpc('crm_request_lost', { p_lead: leadId, p: fields }));
+}
+
+export async function decideLost(requestId: string, approve: boolean, remarks: string): Promise<void> {
+  check(await supabase.rpc('crm_decide_lost', { p_request: requestId, p_approve: approve, p_remarks: remarks }));
+}
+
+export async function listLostRequests(companyId: string, filter: { leadId?: string; pendingOnly?: boolean } = {}): Promise<CrmLostRequest[]> {
+  let query = supabase.from('crm_lost_requests').select('*, lead:crm_leads(name, lead_no, owner_id)').eq('company_id', companyId);
+  if (filter.leadId) query = query.eq('lead_id', filter.leadId);
+  if (filter.pendingOnly) query = query.eq('status', 'pending');
+  return check(await query.order('requested_at', { ascending: false }).limit(200)) as CrmLostRequest[];
+}
+
+export async function editNote(noteId: string, body: string): Promise<void> {
+  check(await supabase.rpc('crm_edit_note', { p_note: noteId, p_body: body }));
+}
+
+export async function listDocuments(leadId: string): Promise<CrmDocument[]> {
+  return check(await supabase.from('crm_documents').select('id, name, path, size_bytes, uploaded_by, uploaded_at').eq('lead_id', leadId).order('uploaded_at', { ascending: false })) as CrmDocument[];
+}
+
+export async function uploadDocument(companyId: string, leadId: string, file: File): Promise<void> {
+  const path = `${companyId}/${leadId}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, '_').slice(-80)}`;
+  const up = await supabase.storage.from('crm-documents').upload(path, file);
+  if (up.error) throw new Error(up.error.message);
+  check(await supabase.rpc('crm_add_document', { p_lead: leadId, p_name: file.name, p_path: path, p_size: file.size }));
+}
+
+/** A link to the private file that works for one minute. */
+export async function documentLink(path: string, name: string): Promise<string> {
+  const res = await supabase.storage.from('crm-documents').createSignedUrl(path, 60, { download: name });
+  if (res.error) throw new Error(res.error.message);
+  return res.data.signedUrl;
+}
+
+export async function listAutomation(companyId: string): Promise<CrmAutomationRule[]> {
+  return check(await supabase.from('crm_automation_rules').select('code, active, hours').eq('company_id', companyId)) as CrmAutomationRule[];
+}
+
+export async function saveAutomation(code: string, active: boolean, hours: number | null): Promise<void> {
+  check(await supabase.rpc('crm_save_automation', { p_code: code, p_active: active, p_hours: hours }));
+}
+
+export async function saveScoring(weights: CrmSettings['score_weights'], autoAssign: string[]): Promise<void> {
+  check(await supabase.rpc('crm_save_scoring', { p_weights: weights, p_auto_assign: autoAssign }));
 }

@@ -38,7 +38,11 @@ export interface CrmSettings {
   team_leader_can_reassign: boolean;
   country_code: string;
   require_visit_for_completed: boolean;
+  score_weights: Record<ScoreFactor, number>;
+  auto_assign_ids: string[];
 }
+
+export type ScoreFactor = 'budget' | 'engagement' | 'buying' | 'response' | 'timeline' | 'meeting' | 'visit' | 'followup';
 
 export type OptionKind = 'source' | 'property_type' | 'configuration' | 'timeline' | 'buyer_type' | 'category' | 'possession' | 'funding' | 'activity_outcome' | 'lost_reason';
 
@@ -87,13 +91,16 @@ export interface CrmLead extends Omit<LeadFields, 'budget_min' | 'budget_max'> {
   next_follow_up_at: string | null;
   archived_at: string | null;
   created_at: string;
+  score: number;
+  lost_pending: boolean;
 }
 
 export interface CrmHistory {
   id: number;
   at: string;
   by_id: string | null;
-  action: 'created' | 'assigned' | 'stage' | 'edited' | 'follow_up' | 'archived' | 'restored';
+  action: 'created' | 'assigned' | 'stage' | 'edited' | 'follow_up' | 'archived' | 'restored'
+    | 'lost_requested' | 'lost_approved' | 'lost_rejected' | 'note_edited' | 'document';
   from_value: string | null;
   to_value: string | null;
   note: string | null;
@@ -145,7 +152,7 @@ export interface LeadQuery {
   owners: string[] | 'unassigned' | null;
   followUp: '' | 'overdue' | 'today' | 'none';
   archived: boolean;
-  sort: 'created_at' | 'name' | 'next_follow_up_at';
+  sort: 'created_at' | 'name' | 'next_follow_up_at' | 'score';
   page: number;
   pageSize: number;
 }
@@ -208,4 +215,43 @@ export interface PipelineColumn {
   leads: number;
   value: number;
   overdue: number;
+}
+
+export interface LostRequestFields {
+  reason: string;
+  employee_remarks: string;
+  customer_feedback: string;
+  competitor: string;
+  last_interaction_date: string;
+  final_follow_up: string;
+}
+
+export interface CrmLostRequest extends Omit<LostRequestFields, 'competitor'> {
+  id: string;
+  lead_id: string;
+  requested_by: string | null;
+  requested_at: string;
+  competitor: string | null;
+  previous_stage: string;
+  status: 'pending' | 'approved' | 'rejected';
+  tl_remarks: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  final_stage: string | null;
+  lead?: { name: string; lead_no: string; owner_id: string | null } | null;
+}
+
+export interface CrmDocument {
+  id: string;
+  name: string;
+  path: string;
+  size_bytes: number;
+  uploaded_by: string | null;
+  uploaded_at: string;
+}
+
+export interface CrmAutomationRule {
+  code: string;
+  active: boolean;
+  hours: number | null;
 }

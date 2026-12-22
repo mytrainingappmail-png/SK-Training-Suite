@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import SectionHeroBanner from '../../components/learning/SectionHeroBanner';
-import { getCrmAccess, getSettings, listAlerts, listOptions, listPeople, listStages } from '../../repositories/crm/crmRepository';
+import { getCrmAccess, getSettings, listAlerts, listLostRequests, listOptions, listPeople, listStages } from '../../repositories/crm/crmRepository';
 import type { CrmAccess, CrmOption, CrmPerson, CrmSettings, CrmStage } from '../../types/crm';
 import Alerts from './Alerts';
+import Approvals from './Approvals';
+import { canDecide } from './lostRules';
 import CrmSettingsTab from './CrmSettingsTab';
 import LeadDetail from './LeadDetail';
 import Pipeline from './Pipeline';
@@ -13,7 +15,7 @@ import ImportLeads from './ImportLeads';
 import LeadList from './LeadList';
 import { card, errorBox, errorText } from './ui';
 
-type Tab = 'leads' | 'pipeline' | 'tasks' | 'alerts' | 'import' | 'settings';
+type Tab = 'leads' | 'pipeline' | 'tasks' | 'approvals' | 'alerts' | 'import' | 'settings';
 const CHECK_EVERY_MS = 60_000;
 
 interface Lookups {
@@ -52,6 +54,14 @@ export default function CrmPage() {
   const [openId, setOpenId] = useState('');
   const [version, setVersion] = useState(0);
   const seen = useRef(0);
+  const [waiting, setWaiting] = useState(0);
+  const access = data?.access;
+  useEffect(() => {
+    if (!access || (access.role !== 'admin' && !access.has_team)) return;
+    listLostRequests(access.company_id, { pendingOnly: true })
+      .then((rows) => setWaiting(rows.filter((r) => canDecide(r, access, r.lead?.owner_id)).length))
+      .catch(() => undefined);
+  }, [access, version]);
   const refreshUnread = useCallback(async () => {
     try {
       const access = await getCrmAccess();
@@ -93,6 +103,7 @@ export default function CrmPage() {
     { id: 'leads', label: 'Leads' },
     { id: 'pipeline', label: 'Pipeline' },
     { id: 'tasks', label: 'Tasks & Meetings' },
+    ...(isAdmin || data.access.has_team ? [{ id: 'approvals' as Tab, label: waiting ? `Approvals (${waiting})` : 'Approvals' }] : []),
     { id: 'alerts', label: data.access.unread ? `Alerts (${data.access.unread})` : 'Alerts' },
     ...(isAdmin ? [{ id: 'import' as Tab, label: 'Import' }, { id: 'settings' as Tab, label: 'Team & Settings' }] : []),
   ];
@@ -113,6 +124,7 @@ export default function CrmPage() {
       {error && <p className={errorBox}>{error}</p>}
       {tab === 'leads' && <LeadList {...data} />}
       {tab === 'pipeline' && <Pipeline {...data} onOpenLead={setOpenId} version={version} />}
+      {tab === 'approvals' && <Approvals access={data.access} people={data.people} onOpenLead={setOpenId} onChanged={() => setVersion((v) => v + 1)} version={version} />}
       {tab === 'tasks' && <TaskList access={data.access} people={data.people} onOpenLead={setOpenId} version={version} />}
       {tab === 'alerts' && <Alerts onOpenLead={setOpenId} onRead={() => void refreshUnread()} version={data.access.unread} />}
       {tab === 'import' && isAdmin && <ImportLeads people={data.people} />}

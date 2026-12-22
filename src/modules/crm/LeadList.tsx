@@ -1,3 +1,4 @@
+import { PendingChip, ScoreChip } from './chips';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { assignLeads, getStageCounts, listLeads } from '../../repositories/crm/crmRepository';
 import type { CrmAccess, CrmLead, CrmOption, CrmPerson, CrmSettings, CrmStage, LeadQuery } from '../../types/crm';
@@ -152,6 +153,7 @@ export default function LeadList({ access, people, stages, options, settings }: 
           <option value="created_at">Newest first</option>
           <option value="next_follow_up_at">Follow-up date</option>
           <option value="name">Name A-Z</option>
+          <option value="score">Highest score</option>
         </select>
         {ownerChoices.length > 0 && (
           <select className={field} value={ownerId} onChange={(e) => change(setOwnerId)(e.target.value)}>
@@ -199,6 +201,7 @@ export default function LeadList({ access, people, stages, options, settings }: 
                     <span className="min-w-0 truncate font-semibold text-slate-900">{l.name}</span>
                     <StageChip stage={stageOf(l.stage_id)} />
                   </span>
+                  <span className="mt-0.5 flex flex-wrap gap-1"><ScoreChip score={l.score} />{l.lost_pending && <PendingChip />}</span>
                   <span className="block text-sm text-slate-600">{l.mobile}{l.project ? ` - ${l.project}` : ''}</span>
                   <span className="block text-xs text-slate-400">{l.lead_no} - {nameOf(l.owner_id)}</span>
                   {l.next_follow_up_at && <span className={`block text-xs font-semibold ${overdue(l.next_follow_up_at) ? 'text-red-600' : 'text-slate-600'}`}>Follow-up: {dateTime(l.next_follow_up_at)}</span>}
@@ -215,6 +218,7 @@ export default function LeadList({ access, people, stages, options, settings }: 
                   <th className="px-3 py-2">Customer</th>
                   <th className="px-3 py-2">Requirement</th>
                   <th className="px-3 py-2">Stage</th>
+                  <th className="px-3 py-2">Score</th>
                   <th className="px-3 py-2">Assigned to</th>
                   <th className="px-3 py-2">Follow-up</th>
                   <th className="px-3 py-2">Created</th>
@@ -232,7 +236,8 @@ export default function LeadList({ access, people, stages, options, settings }: 
                       {[l.project, l.configuration].filter(Boolean).join(' - ')}
                       <p className="text-xs text-slate-400">{budget(l.budget_min, l.budget_max)}</p>
                     </td>
-                    <td className="px-3 py-2"><StageChip stage={stageOf(l.stage_id)} /></td>
+                    <td className="px-3 py-2"><StageChip stage={stageOf(l.stage_id)} />{l.lost_pending && <p className="mt-1"><PendingChip /></p>}</td>
+                    <td className="px-3 py-2"><ScoreChip score={l.score} /></td>
                     <td className="px-3 py-2 text-slate-600">{nameOf(l.owner_id)}</td>
                     <td className={`px-3 py-2 ${overdue(l.next_follow_up_at) ? 'font-semibold text-red-600' : 'text-slate-600'}`}>{dateTime(l.next_follow_up_at)}</td>
                     <td className="px-3 py-2 text-slate-500">{day(l.created_at)}</td>

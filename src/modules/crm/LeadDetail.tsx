@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { addNote, archiveLead, assignLeads, getLead, listHistory, listNotes, setFollowUp, setStage } from '../../repositories/crm/crmRepository';
+import { addNote, archiveLead, assignLeads, getLead, listHistory, listLostRequests, listNotes, setFollowUp, setStage } from '../../repositories/crm/crmRepository';
 import { LEAD_COLUMNS } from '../../utils/crmImport';
-import type { CrmAccess, CrmHistory, CrmLead, CrmNote, CrmOption, CrmPerson, CrmSettings, CrmStage, NoteKind } from '../../types/crm';
+import type { CrmAccess, CrmHistory, CrmLead, CrmLostRequest, CrmNote, CrmOption, CrmPerson, CrmSettings, CrmStage, NoteKind } from '../../types/crm';
+import Documents from './Documents';
 import LeadForm from './LeadForm';
+import LostCard from './LostCard';
+import LostForm from './LostForm';
+import NoteItem from './NoteItem';
+import ScoreCard from './ScoreCard';
 import LeadWork from './LeadWork';
 import { budget, card, dateTime, errorBox, errorText, field, ghost, label, localInput, overdue, primary, whatsappLink } from './ui';
 
@@ -18,7 +23,8 @@ const NOTE_KINDS: { value: NoteKind; label: string }[] = [
 
 const ACTIONS: Record<CrmHistory['action'], string> = {
   created: 'Lead created', assigned: 'Assigned', stage: 'Stage changed', edited: 'Details edited',
-  follow_up: 'Follow-up', archived: 'Archived', restored: 'Restored',
+  follow_up: 'Follow-up', archived: 'Archived', restored: 'Restored', lost_requested: 'Closed Lost requested',
+  lost_approved: 'Closed Lost approved', lost_rejected: 'Closed Lost rejected', note_edited: 'Note edited', document: 'Document added',
 };
 
 interface Props {
@@ -48,10 +54,13 @@ export default function LeadDetail({ leadId, access, people, stages, options, se
   const [noteText, setNoteText] = useState('');
   const [owner, setOwner] = useState('');
   const [archiveReason, setArchiveReason] = useState('');
+  const [requests, setRequests] = useState<CrmLostRequest[]>([]);
+  const [askLost, setAskLost] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [l, h, n] = await Promise.all([getLead(leadId), listHistory(leadId), listNotes(leadId)]);
+      const [l, h, n, r] = await Promise.all([getLead(leadId), listHistory(leadId), listNotes(leadId), listLostRequests(access.company_id, { leadId })]);
+      setRequests(r);
       setLead(l);
       setHistory(h);
       setNotes(n);
@@ -63,7 +72,7 @@ export default function LeadDetail({ leadId, access, people, stages, options, se
     } finally {
       setLoaded(true);
     }
-  }, [leadId]);
+  }, [leadId, access.company_id]);
 
   useEffect(() => {
     void Promise.resolve().then(load);
@@ -92,6 +101,8 @@ export default function LeadDetail({ leadId, access, people, stages, options, se
   const chosenStage = stages.find((s) => s.id === stageChoice);
   const currentStage = stages.find((s) => s.id === lead?.stage_id);
   const needsReason = chosenStage?.outcome === 'lost' || chosenStage?.outcome === 'dropped';
+  const asksApproval = chosenStage?.outcome === 'lost' && !isAdmin;
+  const stageFrozen = !!lead?.archived_at || !!lead?.lost_pending || (currentStage?.outcome === 'lost' && !isAdmin);
   const noteKinds = NOTE_KINDS.filter((k) =>
     (k.value !== 'admin_remark' || isAdmin) && (k.value !== 'tl_remark' || isAdmin || (access.has_team && lead?.owner_id !== access.employee_id)));
 
@@ -123,16 +134,31 @@ export default function LeadDetail({ leadId, access, people, stages, options, se
 
             {lead.archived_at && <p className={errorBox}>This lead is archived.</p>}
 
+            {requests.some((r) => r.status === 'pending') && (
+              <ul>{requests.filter((r) => r.status === 'pending').map((r) => (
+                <LostCard key={r.id} request={r} access={access} people={people} ownerId={lead.owner_id} onChanged={() => { void load(); onChanged(); }} />
+              ))}</ul>
+            )}
+
+            <ScoreCard lead={lead} stage={currentStage} />
+
             <section className={card}>
               <span className={label}>Sales stage</span>
-              <select className={field} value={stageChoice} disabled={!!lead.archived_at} onChange={(e) => setStageChoice(e.target.value)}>
+              <select className={field} value={stageChoice} disabled={stageFrozen} onChange={(e) => setStageChoice(e.target.value)}>
                 {stages.filter((s) => s.active || s.id === lead.stage_id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
-              {stageChoice !== lead.stage_id && (
+              {stageChoice !== lead.stage_id && asksApproval && (
+                <p className="mt-2 text-sm text-slate-600">Closing a lead as lost needs your team leader's approval. Use the button below.</p>
+              )}
+              {stageChoice !== lead.stage_id && !asksApproval && (
                 <div className="mt-2 space-y-2">
                   <input className={field} placeholder={needsReason ? 'Reason (required)' : 'Comment (optional)'} value={stageNote} onChange={(e) => setStageNote(e.target.value)} />
                   <button type="button" className={primary} disabled={busy || (needsReason && !stageNote.trim())} onClick={() => run(() => setStage(lead.id, stageChoice, stageNote), () => setStageNote(''))}>Save stage</button>
                 </div>
+              )}
+              {lead.lost_pending && <p className="mt-2 text-sm font-semibold text-amber-700">Waiting for team leader approval. The stage is locked until then.</p>}
+              {currentStage?.outcome === 'open' && !lead.lost_pending && !lead.archived_at && (
+                <button type="button" className="mt-2 text-sm font-semibold text-red-600" onClick={() => setAskLost(true)}>Request Closed Lost</button>
               )}
             </section>
 
@@ -169,14 +195,22 @@ export default function LeadDetail({ leadId, access, people, stages, options, se
               </div>
               <ul className="mt-3 space-y-2">
                 {notes.map((n) => (
-                  <li key={n.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                    <p className="text-xs font-semibold text-blue-700">{NOTE_KINDS.find((k) => k.value === n.kind)?.label}</p>
-                    <p className="whitespace-pre-wrap break-words text-sm text-slate-800">{n.body}</p>
-                    <p className="mt-1 text-xs text-slate-400">{nameOf(n.author_id)} - {dateTime(n.created_at)}</p>
-                  </li>
+                  <NoteItem key={n.id + n.body} note={n} kind={NOTE_KINDS.find((k) => k.value === n.kind)?.label ?? 'Note'} author={nameOf(n.author_id)}
+                    mine={n.author_id === access.employee_id} onSaved={() => void load()} />
                 ))}
               </ul>
             </section>
+
+            <Documents companyId={access.company_id} leadId={lead.id} locked={!!lead.archived_at} />
+
+            {requests.some((r) => r.status !== 'pending') && (
+              <section className={card}>
+                <span className={label}>Earlier Closed Lost requests</span>
+                <ul className="space-y-2">{requests.filter((r) => r.status !== 'pending').map((r) => (
+                  <LostCard key={r.id} request={r} access={access} people={people} ownerId={lead.owner_id} onChanged={() => void load()} />
+                ))}</ul>
+              </section>
+            )}
 
             <section className={card}>
               <div className="mb-2 flex items-center justify-between">
@@ -242,6 +276,12 @@ export default function LeadDetail({ leadId, access, people, stages, options, se
           </div>
         )}
       </aside>
+
+      {askLost && lead && (
+        <div onClick={(e) => e.stopPropagation()}>
+          <LostForm lead={lead} options={options} onClose={() => setAskLost(false)} onSaved={() => { setAskLost(false); onChanged(); void load(); }} />
+        </div>
+      )}
 
       {editing && lead && (
         <div onClick={(e) => e.stopPropagation()}>

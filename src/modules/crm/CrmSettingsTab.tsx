@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { saveMember, saveOption, saveSettings, saveStage, saveVisitRule } from '../../repositories/crm/crmRepository';
 import type { CrmAccess, CrmOption, CrmPerson, CrmSettings, CrmStage, OptionKind } from '../../types/crm';
+import CrmAutomation from './CrmAutomation';
 import { card, errorBox, errorText, field, ghost, label, primary } from './ui';
 
 const LISTS: { kind: OptionKind; label: string }[] = [
@@ -94,6 +95,8 @@ export default function CrmSettingsTab({ access, people, stages, options, settin
         </div>
         <button type="button" className={`${primary} mt-3`} onClick={() => run(async () => { await saveSettings(rules); await saveVisitRule(rules.require_visit_for_completed); })}>Save rules</button>
       </section>
+
+      <CrmAutomation access={access} people={people} settings={settings} reload={reload} />
 
       <section className={card}>
         <h3 className="font-bold text-slate-900">Sales stages</h3>
