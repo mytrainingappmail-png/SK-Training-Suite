@@ -148,7 +148,7 @@ export default function Reports({ access, people, org, stages, options, settings
       </div>
 
       {error && <p className={errorBox}>{error}</p>}
-      <p className="text-sm font-semibold text-slate-700">{total} leads</p>
+      <p className="text-sm font-semibold text-slate-700">{total} {total === 1 ? 'lead' : 'leads'}</p>
 
       <ul className="space-y-2 lg:hidden">
         {rows.map((l) => (
