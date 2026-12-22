@@ -1,6 +1,8 @@
 # RealTrainer Lead CRM - implementation plan
 
-Status: PLAN ONLY (2026-12-22). Nothing built, nothing applied to the database.
+Status: phases 1-5 built and LIVE (2026-12-22). Off for every company until the owner switches on "Lead CRM" under Admin -> Company Modules.
+Not built: the sending/receiving code for WhatsApp API, telephony, Google Calendar sync, email reminders and direct Facebook/Google lead ads
+(each needs the owner's account first, then development), and "Send to CRM" from the Calling App. See "Differences from the specification".
 Source: the owner's specification "Premium Lead CRM & Sales Command Center" (23 sections). The reference picture it mentions has not been received.
 
 ## 1. What already exists and will be reused
@@ -78,3 +80,11 @@ Accounts and payments are done by the owner.
 - The platform owner can see every company's customer phone numbers, as specified. Companies should be told this in the terms they accept.
 - Documents and recordings use storage; check the plan limit before companies upload heavily.
 - Every phase ships behind the module switch, so companies without CRM see no change.
+
+## 7. Differences from the specification (as built)
+
+- Platform owner sees per-company numbers only, not other companies' customer names or phone numbers. Owner to decide if this should change.
+- Website form / Pabbly / Zapier intake works (private key). The other integrations show "Not connected"; no adapter code exists yet.
+- WhatsApp / email buttons open the person's own app with a ready message. Clicks and calls are not logged automatically; add an activity.
+- Attachments are per lead (Documents), not per activity.
+- Menu items are tabs inside Lead CRM, not separate sidebar entries. No data-retention settings. The reference picture was never received.

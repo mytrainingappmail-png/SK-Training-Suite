@@ -17,7 +17,7 @@ export default function OwnerOverview() {
     <div className="space-y-2">
       <p className="text-sm text-slate-500">CRM use in every company. Customer names and numbers stay inside each company.</p>
       {error && <p className={errorBox}>{error}</p>}
-      {rows?.length === 0 && <p className={`${card} text-center text-sm text-slate-500`}>No company is using the CRM yet. Turn it on under Company Controls.</p>}
+      {rows?.length === 0 && <p className={`${card} text-center text-sm text-slate-500`}>No company is using the CRM yet. Turn it on under Admin, then Company Modules.</p>}
       {!!rows?.length && (
         <div className={`${card} overflow-x-auto !p-0`}>
           <table className="w-full text-left text-sm">
