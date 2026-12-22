@@ -38,6 +38,15 @@ export const MENU: MenuItem[] = [
     visible: true,
     group: "Overview",
   },
+  // Lead CRM (premium add-on) - shown only to people the database gives access (see Sidebar.tsx: hasCrm).
+  {
+    id: "crm",
+    title: "Lead CRM",
+    route: ROUTES.CRM,
+    icon: "users",
+    visible: true,
+    group: "Overview",
+  },
   // Performance Tracker via the existing LMS login — same shape as
   // Calling App above (uses this employee's own session, not a separate
   // credential), gated by the performance_tracker company module.

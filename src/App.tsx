@@ -102,6 +102,7 @@ const CallingAppGuard = lazyWithRetry(() => import("./components/callingApp/Call
 const CallingAppLoginPage = lazyWithRetry(() => import("./pages/callingApp/CallingAppLoginPage"));
 const CallingAppStandalonePage = lazyWithRetry(() => import("./pages/callingApp/CallingAppStandalonePage"));
 const CallingAppEmbeddedPage = lazyWithRetry(() => import("./pages/callingApp/CallingAppEmbeddedPage"));
+const CrmPage = lazyWithRetry(() => import("./modules/crm/CrmPage"));
 
 // Shown during the brief network fetch of a lazy route chunk (near-instant
 // on repeat visits once cached). On a genuinely stalled connection — the
@@ -376,6 +377,7 @@ function App() {
         <Route path={ROUTES.VIDEO_STUDIO} element={<VideoStudioPage />} />
         <Route path={ROUTES.MARKET_ANALYTICS} element={<MarketAnalyticsPage />} />
         <Route path={ROUTES.CALLING_APP} element={<CallingAppEmbeddedPage />} />
+        <Route path={ROUTES.CRM} element={<CrmPage />} />
         <Route path={ROUTES.TRAINER_STUDENTS} element={<TrainerStudentsPage />} />
         <Route path={ROUTES.TRAINER_GRADING_QUEUE} element={<TrainerGradingQueuePage />} />
         <Route path={ROUTES.TRAINER_COURSES} element={<TrainerCoursesPage />} />

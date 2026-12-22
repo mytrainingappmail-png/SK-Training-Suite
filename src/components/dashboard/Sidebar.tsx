@@ -11,6 +11,7 @@ import BrandLogo from "../shared/BrandLogo";
 import { loadCompany } from "../../services/company/companyService";
 import { loadCompanyModuleFlags } from "../../services/company/appModuleService";
 import { getMyEmployeeLinkedGrant } from "../../repositories/callingApp/callingAppAdminRepository";
+import { getCrmAccess } from "../../repositories/crm/crmRepository";
 import { getPracticeSettings } from "../../repositories/practice/practiceRepository";
 import { loadMyAssignment } from "../../services/induction/inductionService";
 import { getSettingText } from "../../services/setting/settingService";
@@ -119,6 +120,8 @@ function Sidebar() {
   // separate from moduleFlags.calling_app (company-level purchase), since
   // Calling App access is also gated per-person (Admin → Calling App).
   const [hasCallingAppGrant, setHasCallingAppGrant] = useState(false);
+  // Lead CRM: the company has the add-on and this person was given access - the database decides.
+  const [hasCrm, setHasCrm] = useState(false);
   // AI Practice is a company-level switch an admin turns on (Admin → AI Practice).
   const [practiceEnabled, setPracticeEnabled] = useState(false);
   // Whether the current employee has an active Induction assignment —
@@ -187,6 +190,10 @@ function Sidebar() {
   }, []);
 
   useEffect(() => {
+    getCrmAccess().then((a) => setHasCrm(!!a.role)).catch(() => setHasCrm(false));
+  }, []);
+
+  useEffect(() => {
     if (!user?.id) return;
     loadMyAssignment(user.id)
       .then((assignment) => setInActiveInduction(!!assignment && assignment.status === "active"))
@@ -236,6 +243,7 @@ function Sidebar() {
     // a per-person check, not a role/permission one.
     if (item.id === "calling-app" && !hasCallingAppGrant) return false;
     if (item.id === "ai-practice" && !practiceEnabled) return false;
+    if (item.id === "crm" && !hasCrm) return false;
     const requiredModule = MENU_MODULE_MAP[item.id];
     if (requiredModule && moduleFlags[requiredModule] === false) return false;
 

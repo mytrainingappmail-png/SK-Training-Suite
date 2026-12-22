@@ -153,6 +153,7 @@ export const ROUTES = {
   // ===========================
 
   CALLING_APP: "/calling-app",
+  CRM: "/crm",
   CALLING_APP_LOGIN: "/calling-app/login",
   CALLING_APP_DASHBOARD: "/calling-app/dashboard",
 
