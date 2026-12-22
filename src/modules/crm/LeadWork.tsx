@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { listActivities, listTasks } from '../../repositories/crm/crmRepository';
 import type { ActivityType, CrmAccess, CrmActivity, CrmLead, CrmOption, CrmPerson, CrmTask, TaskType } from '../../types/crm';
+import type { StepAction } from '../../utils/crmScore';
 import { ACTIVITY_LABELS, duration } from '../../utils/crmWork';
 import ActivityForm from './ActivityForm';
 import TaskCard from './TaskCard';
@@ -15,6 +16,9 @@ interface Props {
   people: CrmPerson[];
   options: CrmOption[];
   onChanged: () => void;
+  /** a form asked for from outside (the "Next action" button) */
+  quick: Extract<StepAction, { kind: 'activity' | 'task' }> | null;
+  onQuickDone: () => void;
 }
 
 const SCHEDULE: { type: TaskType; text: string }[] = [
@@ -22,7 +26,7 @@ const SCHEDULE: { type: TaskType; text: string }[] = [
   { type: 'revisit', text: 'Schedule Revisit' }, { type: 'call_back', text: 'Add Task' },
 ];
 
-export default function LeadWork({ lead, access, people, options, onChanged }: Props) {
+export default function LeadWork({ lead, access, people, options, onChanged, quick, onQuickDone }: Props) {
   const [activities, setActivities] = useState<CrmActivity[]>([]);
   const [tasks, setTasks] = useState<CrmTask[]>([]);
   const [error, setError] = useState('');
@@ -47,7 +51,10 @@ export default function LeadWork({ lead, access, people, options, onChanged }: P
   }, [load]);
 
   const nameOf = (id: string | null) => (id ? people.find((p) => p.id === id)?.name ?? (id === access.employee_id ? 'You' : 'Someone') : '');
-  const saved = () => { setActivity(null); setTask(null); void load(); onChanged(); };
+  const close = () => { setActivity(null); setTask(null); onQuickDone(); };
+  const saved = () => { close(); void load(); onChanged(); };
+  const logging = activity ?? (quick?.kind === 'activity' ? quick.type : null);
+  const planning = task ?? (quick?.kind === 'task' ? { type: quick.type, edit: null } : null);
   const locked = !!lead.archived_at;
 
   return (
@@ -93,10 +100,10 @@ export default function LeadWork({ lead, access, people, options, onChanged }: P
         )}
       </section>
 
-      {activity && <ActivityForm leadId={lead.id} type={activity} options={options} onClose={() => setActivity(null)} onSaved={saved} />}
-      {task && (
-        <TaskForm leadId={lead.id} task={task.edit} type={task.type} people={people} defaultAssignee={lead.owner_id ?? access.employee_id}
-          onClose={() => setTask(null)} onSaved={saved} />
+      {logging && <ActivityForm leadId={lead.id} type={logging} options={options} onClose={close} onSaved={saved} />}
+      {planning && (
+        <TaskForm leadId={lead.id} task={planning.edit} type={planning.type} people={people} defaultAssignee={lead.owner_id ?? access.employee_id}
+          onClose={close} onSaved={saved} />
       )}
     </>
   );

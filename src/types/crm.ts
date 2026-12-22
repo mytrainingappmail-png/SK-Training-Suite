@@ -89,6 +89,7 @@ export interface CrmLead extends Omit<LeadFields, 'budget_min' | 'budget_max'> {
   stage_changed_at: string;
   owner_id: string | null;
   assigned_at: string | null;
+  last_activity_at: string | null;
   next_follow_up_at: string | null;
   archived_at: string | null;
   created_at: string;
@@ -327,4 +328,9 @@ export interface IntakeLogRow {
   at: string;
   ok: boolean;
   message: string;
+}
+
+export interface ScoreParts {
+  weights: Partial<Record<ScoreFactor, number>>;
+  fractions: Partial<Record<ScoreFactor, number>>;
 }

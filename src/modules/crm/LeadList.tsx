@@ -6,6 +6,9 @@ import LeadDetail from './LeadDetail';
 import LeadForm from './LeadForm';
 import PeoplePicker from './PeoplePicker';
 import { budget, card, dateTime, day, errorBox, errorText, field, ghost, overdue, primary } from './ui';
+import { replyDue } from '../../utils/crmSignals';
+import ReplyBadge from './ReplyBadge';
+import { useNow, useReplyHours } from './useLive';
 
 type Scope = 'all' | 'mine' | 'team' | 'unassigned';
 const PAGE_SIZE = 25;
@@ -79,6 +82,9 @@ export default function LeadList({ access, people, stages, options, settings }: 
 
   const stageOf = (id: string) => stages.find((s) => s.id === id);
   const nameOf = (id: string | null) => (id ? people.find((p) => p.id === id)?.name ?? '-' : 'Unassigned');
+  const now = useNow();
+  const hours = useReplyHours(access.company_id);
+  const dueOf = (l: CrmLead) => replyDue(l, stageOf(l.stage_id)?.outcome, hours);
   const canAssign = isAdmin || (access.has_team && settings.team_leader_can_reassign);
   const allPicked = rows.length > 0 && picked.length === rows.length;
   const pick = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
@@ -201,7 +207,7 @@ export default function LeadList({ access, people, stages, options, settings }: 
                     <span className="min-w-0 truncate font-semibold text-slate-900">{l.name}</span>
                     <StageChip stage={stageOf(l.stage_id)} />
                   </span>
-                  <span className="mt-0.5 flex flex-wrap gap-1"><ScoreChip score={l.score} />{l.lost_pending && <PendingChip />}</span>
+                  <span className="mt-0.5 flex flex-wrap gap-1"><ScoreChip score={l.score} />{l.lost_pending && <PendingChip />}<ReplyBadge due={dueOf(l)} now={now} /></span>
                   <span className="block text-sm text-slate-600">{l.mobile}{l.project ? ` - ${l.project}` : ''}</span>
                   <span className="block text-xs text-slate-400">{l.lead_no} - {nameOf(l.owner_id)}</span>
                   {l.next_follow_up_at && <span className={`block text-xs font-semibold ${overdue(l.next_follow_up_at) ? 'text-red-600' : 'text-slate-600'}`}>Follow-up: {dateTime(l.next_follow_up_at)}</span>}
@@ -231,6 +237,7 @@ export default function LeadList({ access, people, stages, options, settings }: 
                     <td className="px-3 py-2">
                       <button type="button" className="text-left font-semibold text-slate-900">{l.name}</button>
                       <p className="text-xs text-slate-500">{l.mobile} - {l.lead_no}</p>
+                      <ReplyBadge due={dueOf(l)} now={now} />
                     </td>
                     <td className="px-3 py-2 text-slate-600">
                       {[l.project, l.configuration].filter(Boolean).join(' - ')}

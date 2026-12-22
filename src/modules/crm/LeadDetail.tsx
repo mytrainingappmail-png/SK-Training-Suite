@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
-import { addNote, archiveLead, assignLeads, getLead, listHistory, listLostRequests, listNotes, setFollowUp, setStage } from '../../repositories/crm/crmRepository';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { addNote, archiveLead, assignLeads, getLead, getScoreParts, listHistory, listLostRequests, listNotes, setFollowUp, setStage } from '../../repositories/crm/crmRepository';
 import { LEAD_COLUMNS } from '../../utils/crmImport';
 import { HISTORY_ACTIONS } from './historyActions';
-import type { CrmAccess, CrmHistory, CrmLead, CrmLostRequest, CrmNote, CrmOption, CrmPerson, CrmSettings, CrmStage, NoteKind } from '../../types/crm';
+import type { CrmAccess, CrmHistory, CrmLead, CrmLostRequest, CrmNote, CrmOption, CrmPerson, CrmSettings, CrmStage, NoteKind, ScoreParts } from '../../types/crm';
+import type { StepAction } from '../../utils/crmScore';
+import { lastActivityText, replyDue } from '../../utils/crmSignals';
+import ReplyBadge from './ReplyBadge';
+import { useNow, useReplyHours } from './useLive';
 import Documents from './Documents';
 import LeadForm from './LeadForm';
 import LostCard from './LostCard';
@@ -52,11 +56,18 @@ export default function LeadDetail({ leadId, access, people, stages, options, se
   const [archiveReason, setArchiveReason] = useState('');
   const [requests, setRequests] = useState<CrmLostRequest[]>([]);
   const [askLost, setAskLost] = useState(false);
+  const [parts, setParts] = useState<ScoreParts | null>(null);
+  const [quick, setQuick] = useState<Extract<StepAction, { kind: 'activity' | 'task' }> | null>(null);
+  const followBox = useRef<HTMLInputElement>(null);
+  const now = useNow();
+  const hours = useReplyHours(access.company_id);
 
   const load = useCallback(async () => {
     try {
       const [l, h, n, r] = await Promise.all([getLead(leadId), listHistory(leadId), listNotes(leadId), listLostRequests(access.company_id, { leadId })]);
       setRequests(r);
+      // the bars are extra: the lead must still open if they cannot be read
+      setParts(l ? await getScoreParts(leadId).catch(() => null) : null);
       setLead(l);
       setHistory(h);
       setNotes(n);
@@ -87,6 +98,14 @@ export default function LeadDetail({ leadId, access, people, stages, options, se
     } finally {
       setBusy(false);
     }
+  }
+
+  function step(action: StepAction) {
+    if (action.kind === 'edit') setEditing(true);
+    else if (action.kind === 'follow_up') {
+      followBox.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      followBox.current?.focus({ preventScroll: true });
+    } else setQuick(action);
   }
 
   const person = (id: string | null) => people.find((p) => p.id === id);
@@ -130,7 +149,13 @@ export default function LeadDetail({ leadId, access, people, stages, options, se
               ))}</ul>
             )}
 
-            <ScoreCard lead={lead} stage={currentStage} />
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <ReplyBadge due={replyDue(lead, currentStage?.outcome, hours)} now={now} />
+              <span>{lastActivityText(lead.last_activity_at, now)}</span>
+              {replyDue(lead, currentStage?.outcome, hours) !== null && <span>- the countdown stops when you log a call or activity.</span>}
+            </div>
+
+            <ScoreCard lead={lead} stage={currentStage} parts={parts} onStep={lead.archived_at ? undefined : step} />
 
             <section className={card}>
               <span className={label}>Sales stage</span>
@@ -160,7 +185,7 @@ export default function LeadDetail({ leadId, access, people, stages, options, se
                 </p>
               )}
               <div className="grid gap-2 sm:grid-cols-2">
-                <input type="datetime-local" className={field} value={followAt} onChange={(e) => setFollowAt(e.target.value)} />
+                <input ref={followBox} type="datetime-local" className={field} value={followAt} onChange={(e) => setFollowAt(e.target.value)} />
                 <input className={field} placeholder="What to do next" value={followNote} onChange={(e) => setFollowNote(e.target.value)} />
               </div>
               <div className="mt-2 flex gap-2">
@@ -172,7 +197,7 @@ export default function LeadDetail({ leadId, access, people, stages, options, se
               </div>
             </section>
 
-            <LeadWork key={lead.stage_id + String(lead.next_follow_up_at)} lead={lead} access={access} people={people} options={options} onChanged={() => { void load(); onChanged(); }} />
+            <LeadWork key={lead.stage_id + String(lead.next_follow_up_at)} lead={lead} access={access} people={people} options={options} onChanged={() => { void load(); onChanged(); }} quick={quick} onQuickDone={() => setQuick(null)} />
 
             <section className={card}>
               <span className={label}>Notes and remarks</span>

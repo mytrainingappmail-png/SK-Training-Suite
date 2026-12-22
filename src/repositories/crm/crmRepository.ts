@@ -3,7 +3,7 @@
 import { supabase } from '../../lib/supabase';
 import type {
   CrmTemplate, IntakeLogRow, WebsiteForm, ActivityLogRow, Dashboard, ExportLogRow, OwnerCompanyRow, PersonOrg, CrmAccess, CrmActivity, CrmAlert, CrmAutomationRule, CrmDocument, CrmLostRequest, LostRequestFields, CrmHistory, CrmLead, CrmNote, CrmOption, CrmPerson, CrmSettings, CrmStage, CrmTask, ImportBatch, ImportFailedRow,
-  ImportResult, LeadFields, LeadQuery, NoteKind, OptionKind, PipelineColumn,
+  ImportResult, LeadFields, LeadQuery, NoteKind, OptionKind, PipelineColumn, ScoreParts,
 } from '../../types/crm';
 
 function check<T>(result: { data: T; error: { message: string } | null }): T {
@@ -78,6 +78,10 @@ export async function getLead(id: string): Promise<CrmLead | null> {
 export async function getStageCounts(owners: string[] | null): Promise<Record<string, number>> {
   const rows = (check(await supabase.rpc('get_crm_stage_counts', { p_owners: owners })) ?? []) as { stage_id: string; leads: number }[];
   return Object.fromEntries(rows.map((r) => [r.stage_id, Number(r.leads)]));
+}
+
+export async function getScoreParts(leadId: string): Promise<ScoreParts> {
+  return check(await supabase.rpc('crm_score_parts', { p_lead: leadId })) as ScoreParts;
 }
 
 export async function listHistory(leadId: string): Promise<CrmHistory[]> {
@@ -190,8 +194,11 @@ export async function closeTask(id: string, status: 'in_progress' | 'completed' 
   check(await supabase.rpc('crm_close_task', { p_id: id, p_status: status, p_outcome: outcome || null }));
 }
 
-export async function getPipeline(owners: string[] | null): Promise<Record<string, PipelineColumn>> {
-  const rows = (check(await supabase.rpc('get_crm_pipeline', { p_owners: owners })) ?? []) as PipelineColumn[];
+export async function getPipeline(owners: string[] | null, find: Pick<LeadQuery, 'search' | 'source' | 'followUp'>): Promise<Record<string, PipelineColumn>> {
+  const [from, to] = todayRange();
+  const rows = (check(await supabase.rpc('get_crm_pipeline', {
+    p_owners: owners, p_search: find.search, p_source: find.source, p_follow_up: find.followUp, p_from: from, p_to: to,
+  })) ?? []) as PipelineColumn[];
   return Object.fromEntries(rows.map((r) => [r.stage_id, { stage_id: r.stage_id, leads: Number(r.leads), value: Number(r.value), overdue: Number(r.overdue) }]));
 }
 

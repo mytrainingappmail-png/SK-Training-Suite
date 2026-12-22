@@ -88,3 +88,9 @@ Accounts and payments are done by the owner.
 - WhatsApp / email buttons open the person's own app with a ready message. Clicks and calls are not logged automatically; add an activity.
 - Attachments are per lead (Documents), not per activity.
 - Menu items are tabs inside Lead CRM, not separate sidebar entries. No data-retention settings. The reference picture was never received.
+
+## 8. Lead insights (added after phase 5, migration 20261229100000)
+
+- Lead panel: one bar per score factor (only factors with a weight), a button for the next action, and a first-contact countdown using the company's "not contacted in time" rule.
+- Pipeline: search, source and follow-up filters (column totals follow them), "+ New Lead", and last activity, countdown, Call and WhatsApp on each card.
+- Apply the migration to the database **before** publishing the matching app: the pipeline calls the new `get_crm_pipeline` arguments.
