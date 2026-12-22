@@ -40,6 +40,7 @@ import FormulaModal from './FormulaModal';
 import RteLinksPanel from './RteLinksPanel';
 import { splitMathFromText, convertMathInHtml } from '../../utils/mathRender';
 import { flowCardsFromPaste } from './pasteCards';
+import { ProgressBar } from './progressBar';
 import ImageEditModal from './ImageEditModal';
 import ImageAnnotator, { type Annotation } from './ImageAnnotator';
 import ImageCropper from './ImageCropper';
@@ -458,6 +459,7 @@ const TABLE_STYLES = [
   { value: 'bold-header',   label: 'Bold Header' },
   { value: 'bordered-grid', label: 'Bordered Grid' },
   { value: 'flow', label: 'Flow box' },
+  { value: 'funnel', label: 'Funnel' },
 ] as const;
 
 // The resizable-table plugin this editor already relies on for
@@ -653,6 +655,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       Diagram,
       DiagramShape,
       AudioClip,
+      ProgressBar,
       AnnotatableImage.configure({ inline: false, allowBase64: true }), // shapes are small inline SVG pictures - without this they vanished when the page was reopened
       TableWithStyle.configure({ resizable: true }),
       TableRowWithHeight,

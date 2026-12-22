@@ -93,6 +93,23 @@
 .rt-table-flow td p { margin: 4px 0; }
 .rt-table-flow td p:has(strong) { margin-top: 10px; font-size: 1.1em; }
 
+/* Funnel: stages one under another, centred and narrow; a stage with a background colour becomes a rounded box */
+.prose table.rt-table-funnel, .rte-content table.rt-table-funnel, main [contenteditable="true"] table.rt-table-funnel, table.rt-table-funnel {
+  width: min(100%, 420px) !important; margin: 0.75rem auto; border-collapse: separate; border-spacing: 0 6px;
+}
+.rt-table-funnel td { border: none; border-radius: 12px; padding: 12px; text-align: center; vertical-align: top; }
+.rt-table-funnel td p { margin: 2px 0; }
+.rt-table-funnel td p:has(strong) { font-size: 1.1em; }
+
+/* Bar chart: label and value on one line, the bar under them, all inside one rounded card */
+.rt-table-bars { width: 100%; border-collapse: separate; border-spacing: 0; margin: 0.75rem 0; border: 1px solid #E2E8F0; border-radius: 16px; background: #FFFFFF; color: #111111; }
+.rt-table-bars td { border: none; padding: 0 16px; vertical-align: bottom; }
+.rt-table-bars tr:first-child td { padding-top: 14px; }
+.rt-table-bars tr:last-child td { padding-bottom: 10px; }
+.rt-table-bars td p { margin: 0; }
+.rt-bar { height: 10px; border-radius: 999px; margin: 4px 0 10px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.rt-bar.ProseMirror-selectednode { outline: 2px solid #2563EB; outline-offset: 2px; }
+
 /* Fit any screen: pictures, videos and pasted tables inside page content can never be wider than the screen
    (a wide table scrolls inside its own box instead of pushing the whole page sideways). */
 html, body { max-width: 100%; }
