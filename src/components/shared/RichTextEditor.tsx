@@ -1249,7 +1249,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   return (
     <div className="rounded-xl border border-slate-200 bg-white">
       <style>{`
-        .rte-content { padding: 1rem; font-size: 0.875rem; color: #334155; min-height: ${minHeight}px; }
+        .rte-content { padding: 1rem; font-size: 0.875rem; color: #111111; min-height: ${minHeight}px; }
         .rte-paged .rte-content { color: inherit; }
         /* headings look like headings while writing, the same sizes as on the reading screen */
         .rte-content h1 { font-size: 1.7em; font-weight: 700; line-height: 1.25; margin: 0.8rem 0 0.5rem; }

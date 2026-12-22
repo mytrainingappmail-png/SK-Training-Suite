@@ -42,11 +42,15 @@
   width: 100%;
 }
 
+/* Written content (lessons, projects, induction, help) is black like a printed page, not the blue-grey of the app's own labels.
+   Colours the writer chose, page colours and boxes keep their own. Text on a dark background (.prose-invert) is left alone. */
+.prose:not(.prose-invert) { color: #111111; }
+
 .rt-table-plain td, .rt-table-plain th,
 .rt-table-striped td, .rt-table-striped th,
 .rt-table-bold-header td, .rt-table-bold-header th,
 .rt-table-bordered-grid td, .rt-table-bordered-grid th {
-  border: 1px solid #CBD5E1;
+  border: 1px solid #6B7280;
   padding: 8px 12px;
   text-align: left;
   vertical-align: top;
@@ -54,7 +58,7 @@
 
 .rt-table-plain th,
 .rt-table-striped th {
-  background: #F1F5F9;
+  background: #F3F4F6;
   font-weight: 600;
 }
 
@@ -85,7 +89,7 @@
 
 /* Flow box: the rounded card with centred steps and arrows (made when a ChatGPT steps card is pasted) */
 .rt-table-flow { width: 100%; border-collapse: separate; border-spacing: 0; margin: 0.75rem 0; }
-.rt-table-flow td { border: 1px solid #E2E8F0; border-radius: 16px; padding: 24px 16px; text-align: center; vertical-align: top; background: #FFFFFF; color: #0F172A; }
+.rt-table-flow td { border: 1px solid #E2E8F0; border-radius: 16px; padding: 24px 16px; text-align: center; vertical-align: top; background: #FFFFFF; color: #111111; }
 .rt-table-flow td p { margin: 4px 0; }
 .rt-table-flow td p:has(strong) { margin-top: 10px; font-size: 1.1em; }
 
