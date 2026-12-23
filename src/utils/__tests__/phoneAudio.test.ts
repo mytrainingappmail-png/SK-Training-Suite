@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readPcm, toPhoneWav } from '../phoneAudio';
+import { joinSamples, readPcm, toPhoneWav } from '../phoneAudio';
 
 describe('shrinking the voice sound', () => {
   it('turns a second of 24 kHz sound into a 16 kHz wav a third of the size', () => {
@@ -9,6 +9,11 @@ describe('shrinking the voice sound', () => {
     expect(String.fromCharCode(...wav.subarray(0, 4))).toBe('RIFF');
     expect(new DataView(wav.buffer).getUint32(24, true)).toBe(16000);
     expect(new DataView(wav.buffer).getUint16(20, true)).toBe(7); // mu-law
+  });
+
+  it('leaves a short quiet between joined parts, none at the ends', () => {
+    expect(joinSamples([new Int16Array([5]), new Int16Array([7])], 10)).toEqual(new Int16Array([5, 0, 0, 0, 7]));
+    expect(joinSamples([new Int16Array([5])], 10)).toEqual(new Int16Array([5]));
   });
 
   it('reads raw sound with its rate, and a wav file without its header', () => {

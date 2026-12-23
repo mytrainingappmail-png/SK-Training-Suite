@@ -11,11 +11,11 @@ let stopOther: (() => void) | null = null; // only one sample plays at a time
 
 // plain, neutral lines: they only show how the voice sounds
 const LINES = {
-  english: { caller: "Good morning! I am calling to help you find the right home. Is this a good time to talk for two minutes?", client: "Hmm... yes, tell me. I am a little busy right now, but go ahead.", narrator: "Welcome. In this lesson, we will go through the main points one by one, calmly and clearly." },
-  hinglish: { caller: "Namaste! Main aapko sahi ghar dhoondhne mein madad karne ke liye call kar raha hoon. Kya abhi do minute baat kar sakte hain?", client: "Hmm... haan, boliye. Main thoda busy hoon, lekin aap bataiye.", narrator: "Namaste. Is lesson mein hum main points ek-ek karke aaram se samjhenge." },
+  english: { caller: "Good morning! I am calling to help you find the right home. Is this a good time to talk for two minutes?", client: "Hmm... yes, tell me. I am a little busy right now, but go ahead.", family: "Listen, ask them one thing. How far is the school from there? We have to think about the children also.", narrator: "Welcome. In this lesson, we will go through the main points one by one, calmly and clearly." },
+  hinglish: { caller: "Namaste! Main aapko sahi ghar dhoondhne mein madad karne ke liye call kar raha hoon. Kya abhi do minute baat kar sakte hain?", client: "Hmm... haan, boliye. Main thoda busy hoon, lekin aap bataiye.", family: "Suniye, inse ek baat poochiye na. Wahan se school kitni door hai? Bachchon ka bhi toh sochna hai.", narrator: "Namaste. Is lesson mein hum main points ek-ek karke aaram se samjhenge." },
 };
 
-export default function VoiceSample({ voice, role, language }: { voice: string; role: 'caller' | 'client' | 'narrator'; language: 'english' | 'hinglish' }) {
+export default function VoiceSample({ voice, role, language }: { voice: string; role: 'caller' | 'client' | 'family' | 'narrator'; language: 'english' | 'hinglish' }) {
   const [state, setState] = useState<'idle' | 'loading' | 'playing'>('idle');
   const [problem, setProblem] = useState('');
   const player = useRef<HTMLAudioElement | null>(null);
@@ -35,8 +35,8 @@ export default function VoiceSample({ voice, role, language }: { voice: string; 
         const text = LINES[language][role];
         const r = await callAudio({
           action: 'speech', language,
-          script: role === 'narrator' ? text : `${role === 'client' ? 'Client' : 'Caller'}: ${text}`,
-          callerVoice: voice, clientVoice: voice, narrator: role === 'narrator',
+          script: role === 'narrator' ? text : `${role === 'client' ? 'Client' : role === 'family' ? 'Family' : 'Caller'}: ${text}`,
+          callerVoice: voice, clientVoice: voice, familyVoice: voice, narrator: role === 'narrator',
         });
         url = URL.createObjectURL(joinedSoundFile([{ audio: r.audio, mime: r.mime }], 'voice-sample'));
         cache.set(key, url);

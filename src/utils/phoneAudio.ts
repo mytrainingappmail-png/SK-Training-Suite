@@ -48,14 +48,21 @@ export function toPhoneWav(samples: Int16Array, rate: number): Uint8Array {
   return out;
 }
 
+/** Pieces of sound one after another, with a short quiet between them so one person does not run into the next. */
+export function joinSamples(pieces: Int16Array[], rate: number, gapSeconds = 0.3): Int16Array {
+  const gap = Math.round(rate * gapSeconds);
+  const all = new Int16Array(pieces.reduce((n, p) => n + p.length, 0) + gap * Math.max(0, pieces.length - 1));
+  let at = 0;
+  for (const p of pieces) { all.set(p, at); at += p.length + gap; }
+  return all;
+}
+
 /** Several pieces of speech (one after another) as one .wav file. */
 export function joinedSoundFile(parts: { audio: string; mime: string }[], name: string): File {
   const decoded = parts.map((p) => readPcm(Uint8Array.from(atob(p.audio), (c) => c.charCodeAt(0)), p.mime));
   const rate = decoded[0].rate;
   if (decoded.some((d) => d.rate !== rate)) throw new Error('The voice parts did not match. Please try again.');
-  const all = new Int16Array(decoded.reduce((n, d) => n + d.samples.length, 0));
-  let at = 0;
-  for (const d of decoded) { all.set(d.samples, at); at += d.samples.length; }
+  const all = joinSamples(decoded.map((d) => d.samples), rate);
   return new File([toPhoneWav(all, rate) as BlobPart], `${name}.wav`, { type: 'audio/wav' });
 }
 

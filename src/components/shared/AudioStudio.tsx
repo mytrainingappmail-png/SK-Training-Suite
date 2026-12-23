@@ -1,7 +1,7 @@
 // The "Audio" window of the editor (platform owner): describe a call -> the AI writes the script -> correct it ->
 // make it into sound with Indian voices -> it is added to the page. Own recordings can be uploaded instead.
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { callAudio } from '../../services/callAudio';
 import VoiceSample from './VoiceSample';
@@ -14,6 +14,10 @@ const INPUT = 'w-full rounded-lg bg-white px-3 py-2 text-sm text-slate-800 ring-
 
 export { callAudio };
 
+/** A third person in the call: [id, name shown, voice suggested]. */
+const THIRD_PEOPLE = [['wife', 'Wife', 'Sulafat'], ['husband', 'Husband', 'Orus'], ['family', 'Family member', 'Aoede']] as const;
+type Sound = { audio: string; mime: string };
+
 export default function AudioStudio({ onAdd, onClose }: {
   onAdd: (audio: { src: string; hiSrc?: string; title: string; script: string }) => void;
   onClose: () => void;
@@ -24,6 +28,10 @@ export default function AudioStudio({ onAdd, onClose }: {
   const [title, setTitle] = useState('');
   const [callerVoice, setCallerVoice] = useState('Kore');
   const [clientVoice, setClientVoice] = useState('Charon');
+  const [third, setThird] = useState('');
+  const [familyVoice, setFamilyVoice] = useState('Sulafat');
+  // parts of an audio that did not get finished: kept, so trying again does not use the voice limit for them twice
+  const madeParts = useRef(new Map<string, Sound>());
   const [alsoHinglish, setAlsoHinglish] = useState(true);
   const [sound, setSound] = useState<{ file: File; preview: string; hi?: { file: File; preview: string } } | null>(null);
   const [showScript, setShowScript] = useState(true);
@@ -37,8 +45,13 @@ export default function AudioStudio({ onAdd, onClose }: {
     setBusy('');
   }
 
+  const clean = normalizeSpeakers(script);
+  const hasThird = !!third || /^family\s*:/im.test(clean);
+  const thirdName = THIRD_PEOPLE.find(([id]) => id === third)?.[1] ?? 'Family member';
+  const partCount = script.trim() ? splitForSpeech(clean).length : 0;
+
   const writeScript = () => work('Writing…', async () => {
-    const r = await callAudio({ action: 'script', prompt, language });
+    const r = await callAudio({ action: 'script', prompt, language, third });
     setScript(r.script);
     setSound(null);
     if (!title) setTitle(prompt.trim().slice(0, 60));
@@ -47,36 +60,55 @@ export default function AudioStudio({ onAdd, onClose }: {
   /** One sound from a script of any length: spoken in parts, joined. */
   async function speakScript(text: string, lang: 'english' | 'hinglish', name: string, label: string): Promise<File> {
     const pieces = splitForSpeech(text);
-    const sounds: { audio: string; mime: string }[] = [];
+    const sounds: Sound[] = [];
+    const keys = pieces.map((piece) => JSON.stringify([lang, callerVoice, clientVoice, familyVoice, piece]));
     for (let i = 0; i < pieces.length; i += 1) {
       setBusy(pieces.length > 1 ? `${label} - part ${i + 1} of ${pieces.length}… (about a minute each)` : `${label}… (up to a minute)`);
-      const r = await callAudio({ action: 'speech', script: pieces[i], language: lang, callerVoice, clientVoice });
-      sounds.push({ audio: r.audio, mime: r.mime });
+      let made = madeParts.current.get(keys[i]);
+      if (!made) {
+        try {
+          const r = await callAudio({ action: 'speech', script: pieces[i], language: lang, callerVoice, clientVoice, familyVoice });
+          made = { audio: r.audio, mime: r.mime };
+        } catch (e) {
+          const why = e instanceof Error ? e.message : 'Something went wrong.';
+          throw new Error(i > 0 ? `${why} Parts 1 to ${i} are kept - press the button again to carry on from part ${i + 1}.` : why);
+        }
+        madeParts.current.set(keys[i], made);
+      }
+      sounds.push(made);
     }
+    // all made: the next press gives a fresh take
+    keys.forEach((k) => madeParts.current.delete(k));
     return joinedSoundFile(sounds, name);
   }
 
   const makeAudio = () => work('Making audio… (up to a minute)', async () => {
-    // "Customer:", "Agent:" ... become Caller / Client, so the name is never read out loud
-    const clean = normalizeSpeakers(script);
+    // "Customer:", "Agent:", "Wife:" ... become Caller / Client / Family, so the name is never read out loud
     const file = await speakScript(clean, language, `call-${Date.now()}`, 'Making audio');
     const english = { file, preview: URL.createObjectURL(file) };
     setSound(english);
     if (alsoHinglish && language === 'english') await addHinglish(english, clean);
   });
 
+  /** Man or woman, from the voice chosen for that person - Hindi verbs differ ("sochta hoon" / "sochti hoon"). */
+  function genderOf(who: string): string {
+    const voice = who === 'Caller' ? callerVoice : who === 'Client' ? clientVoice : who === 'Family' ? familyVoice : '';
+    const name = VOICES.find(([v]) => v === voice)?.[1] ?? '';
+    return name.startsWith('Woman') ? 'woman' : name.startsWith('Man') ? 'man' : '';
+  }
+
   /** The same call again in Hinglish, made from this script - nothing to record or write twice. */
   async function addHinglish(english: { file: File; preview: string }, clean: string) {
     setBusy('Making the Hinglish words…');
     const lines = clean.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
-      const m = l.match(/^(caller|client)\s*:\s*(.*)$/i);
-      return m ? { who: m[1].toLowerCase() === 'client' ? 'Client' : 'Caller', text: m[2] } : { who: '', text: l };
+      const m = l.match(/^(caller|client|family)\s*:\s*(.*)$/i);
+      return m ? { who: m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(), text: m[2] } : { who: '', text: l };
     });
     const converted: string[] = lines.map((l) => l.text);
     const groups = batchesOf(lines.map((l) => l.text), HINGLISH_BATCH);
     for (const [n, group] of groups.entries()) {
       if (groups.length > 1) setBusy(`Making the Hinglish words - part ${n + 1} of ${groups.length}…`);
-      const h = await callAudio({ action: 'hinglish', texts: group.map((i) => lines[i].text) });
+      const h = await callAudio({ action: 'hinglish', texts: group.map((i) => lines[i].text), who: group.map((i) => genderOf(lines[i].who)) });
       (h.texts as unknown as string[]).forEach((t, k) => { converted[group[k]] = t; });
     }
     const spoken = converted.map((t, i) => (lines[i].who ? `${lines[i].who}: ${t}` : t)).join('\n');
@@ -114,12 +146,19 @@ export default function AudioStudio({ onAdd, onClose }: {
           ))}
         </div>
 
+        <label className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">Third person in the call
+          <select value={third} onChange={(e) => { setThird(e.target.value); const v = THIRD_PEOPLE.find(([id]) => id === e.target.value)?.[2]; if (v) setFamilyVoice(v); setSound(null); }} className={`${INPUT} !w-auto`}>
+            <option value="">No third person</option>
+            {THIRD_PEOPLE.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+
         <label className="block text-xs font-semibold text-slate-500">1. What is the call about?
           <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} maxLength={1500} className={`${INPUT} mt-1`} placeholder="e.g. First call to a new enquiry for a 2 BHK, fix a site visit" />
         </label>
         <button type="button" onClick={() => void writeScript()} disabled={!!busy || !prompt.trim()} className={main}>✨ Write script</button>
 
-        <label className="block text-xs font-semibold text-slate-500">2. Script <span className="font-normal">(correct it, or type your own - lines starting “Caller:” and “Client:”; “Agent:” and “Customer:” also work)</span>
+        <label className="block text-xs font-semibold text-slate-500">2. Script <span className="font-normal">(correct it, or type your own - lines starting “Caller:” and “Client:”; “Agent:” and “Customer:” also work, and “Wife:”, “Husband:” or “Family:” for a third person)</span>
           <textarea value={script} onChange={(e) => { setScript(e.target.value); setSound(null); }} rows={8} maxLength={MAX_SCRIPT_CHARS} className={`${INPUT} mt-1`} placeholder={'Caller: Good morning…\nClient: Yes, speaking.'} />
           <span className="mt-0.5 block text-[11px] font-normal text-slate-400">{script.length} / {MAX_SCRIPT_CHARS} letters - a long script is spoken in parts and joined into one audio (about a minute of waiting per part).</span>
         </label>
@@ -132,15 +171,18 @@ export default function AudioStudio({ onAdd, onClose }: {
         )}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {([['Caller voice', callerVoice, setCallerVoice], ['Client voice', clientVoice, setClientVoice]] as const).map(([label, value, set]) => (
-            <label key={label} className="text-xs font-semibold text-slate-500">{label}
+          {([['Caller voice', callerVoice, setCallerVoice, 'caller'], ['Client voice', clientVoice, setClientVoice, 'client'], ...(hasThird ? [[`${thirdName} voice`, familyVoice, setFamilyVoice, 'family'] as const] : [])] as const).map(([label, value, set, role]) => (
+            <label key={role} className="text-xs font-semibold text-slate-500">{label}
               <select value={value} onChange={(e) => { set(e.target.value); setSound(null); }} className={`${INPUT} mt-1`}>
                 {VOICES.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
               </select>
-              <VoiceSample key={`${value}|${language}`} voice={value} role={label === 'Caller voice' ? 'caller' : 'client'} language={language} />
+              <VoiceSample key={`${value}|${language}`} voice={value} role={role} language={language} />
             </label>
           ))}
         </div>
+        {hasThird && partCount > 1 && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">With three people this audio is made in {partCount} parts{alsoHinglish && language === 'english' ? `, and ${partCount} more for Hinglish` : ''}. Each part uses the voice limit once.</p>
+        )}
         <button type="button" onClick={() => void makeAudio()} disabled={!!busy || !script.trim()} className={main}>🎙 Make audio</button>
 
         <label className="block text-xs font-semibold text-slate-500">Name shown on the player

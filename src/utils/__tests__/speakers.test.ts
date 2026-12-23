@@ -14,6 +14,14 @@ describe('normalizeSpeakers', () => {
   it('treats two made-up names as the two people, first one is the caller', () => {
     expect(normalizeSpeakers('Rahul: Hello\nPriya: Hi\nRahul: Bye')).toBe('Caller: Hello\nClient: Hi\nCaller: Bye');
   });
+  it('makes the wife a third person when the client is there too', () => {
+    expect(normalizeSpeakers('Agent: Hello\nCustomer: Yes\nWife: Ask them\nCustomer\'s Husband: Hm')).toBe('Caller: Hello\nClient: Yes\nFamily: Ask them\nFamily: Hm');
+    expect(normalizeSpeakers('Client: Listen\nWife: What')).toBe('Client: Listen\nFamily: What');
+    expect(normalizeSpeakers('Rahul: Hi\nAmit: Yes\nWife: Who is it')).toBe('Caller: Hi\nClient: Yes\nFamily: Who is it');
+  });
+  it('treats a wife talking to the caller alone as the client', () => {
+    expect(normalizeSpeakers('Caller: Hello madam\nWife: Yes')).toBe('Caller: Hello madam\nClient: Yes');
+  });
   it('leaves a lesson with Note: / Tip: lines and plain text alone', () => {
     const t = 'Note: read this first.\nTip: smile while you speak.\nThe rest is plain.';
     expect(normalizeSpeakers(t)).toBe(t);

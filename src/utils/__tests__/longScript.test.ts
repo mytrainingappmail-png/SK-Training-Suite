@@ -21,6 +21,12 @@ describe('long script helpers', () => {
     expect(parts.every((p) => p.length <= 500 && p.startsWith('Caller:'))).toBe(true);
   });
 
+  it('never puts three people in one piece, and loses nothing', () => {
+    const lines = ['Caller: a', 'Client: b', 'Family: c', 'Client: d', 'Family: e', 'Caller: f', 'Family: g'];
+    const parts = splitForSpeech(lines.join('\n'));
+    expect(parts).toEqual(['Caller: a\nClient: b', 'Family: c\nClient: d\nFamily: e', 'Caller: f\nFamily: g']);
+  });
+
   it('groups texts by size and count', () => {
     expect(batchesOf(['a', 'b', 'c'], 5000, 2)).toEqual([[0, 1], [2]]);
     expect(batchesOf(['xxxx', 'yyyy', 'z'], 6)).toEqual([[0], [1, 2]]);
