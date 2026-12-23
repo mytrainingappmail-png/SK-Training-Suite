@@ -33,6 +33,7 @@ import { attachMoveGrip, nudgePicture, stretchableShape } from './imageDrag';
 import { ColorPanel, PagePanel } from './StyleMenus';
 import { CALLOUTS, Callout, GOLD, GOLD_SHINE, GlitterHighlight, GlitterText, hasPageLook, joinPage, pageStyle, splitPage, type PageLook } from './textStyling';
 import { canJoinNextLine, joinNextLine, shapeIntoText, shapeOutOfText, textEndBefore } from './shapeInline';
+import { removeTableKeepContent } from './tableRemove';
 import { InlinePicture, INLINE_PICTURE_SIZES, INLINE_PICTURE_LINES, cleanInlineEm, cleanInlineLine, cleanInlineWidth, cleanInlineFit } from './inlinePicture';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { MathNode } from './mathExtension';
@@ -1213,6 +1214,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     [
       { label: 'Delete row', icon: '✕', run: () => tableChain().deleteRow().run(), enabled: editor.can().deleteRow(), danger: true },
       { label: 'Delete column', icon: '✕', run: () => tableChain().deleteColumn().run(), enabled: editor.can().deleteColumn(), danger: true },
+      { label: 'No table (keep text and pictures)', icon: '▢', run: () => { removeTableKeepContent(editor); editor.view.focus(); }, enabled: inTable },
       { label: 'Delete whole table', icon: '🗑', run: () => tableChain().deleteTable().run(), enabled: inTable, danger: true },
     ],
     [
@@ -1824,6 +1826,16 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           </div>
         );
       })()}
+
+      {/* shown as soon as the cursor is in a table, so taking the table away is never hidden inside a menu */}
+      {inTable && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700">
+          <span className="font-semibold">▦ Table</span>
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { removeTableKeepContent(editor); editor.view.focus(); }} className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100" title="The table goes; the writing and pictures in it stay">No table (keep text and pictures)</button>
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => tableChain().deleteTable().run()} className="rounded-md border border-red-300 bg-white px-2.5 py-1.5 font-semibold text-red-700 hover:bg-red-50" title="The table and everything in it is removed">Delete table</button>
+          <span className="text-slate-500">Changed your mind? Press Undo.</span>
+        </div>
+      )}
 
       {editor.isActive('inlinePicture') && (() => {
         const p = editor.getAttributes('inlinePicture') as Record<string, unknown>;
