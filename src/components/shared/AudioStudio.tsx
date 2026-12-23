@@ -8,7 +8,7 @@ import VoiceSample from './VoiceSample';
 import { uploadAudio } from '../../services/contentEditor/contentEditorService';
 import { joinedSoundFile } from '../../utils/phoneAudio';
 import { VOICES } from '../../utils/voices';
-import { HINGLISH_BATCH, MAX_SCRIPT_CHARS, batchesOf, normalizeSpeakers, splitForSpeech } from '../../utils/longScript';
+import { HINGLISH_BATCH, MAX_SCRIPT_CHARS, batchesOf, genderOfName, readScript, splitForSpeech } from '../../utils/longScript';
 
 const INPUT = 'w-full rounded-lg bg-white px-3 py-2 text-sm text-slate-800 ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-400/40';
 
@@ -45,9 +45,23 @@ export default function AudioStudio({ onAdd, onClose }: {
     setBusy('');
   }
 
-  const clean = normalizeSpeakers(script);
+  // names become Caller / Client / Family; headings, notes and "(smiling)" from a pasted chat answer are left out
+  const read = readScript(script);
+  const clean = read.spoken;
   const hasThird = !!third || /^family\s*:/im.test(clean);
-  const thirdName = THIRD_PEOPLE.find(([id]) => id === third)?.[1] ?? 'Family member';
+  // the people as the script names them: "Husband" must get a man's voice and "Wife" a woman's
+  const people = { Caller: read.people.Caller?.[0], Client: read.people.Client?.[0], Family: read.people.Family?.[0] };
+  const clientGender = genderOfName(people.Client ?? '');
+  const familyGender = genderOfName(people.Family ?? '') || genderOfName(third);
+  const shared = Object.values(read.people).filter((names) => names.length > 1);
+  const voicesOf = (gender: string) => VOICES.filter(([, name]) => !gender || name.startsWith(gender));
+  const fit = (voice: string, gender: string, man: string, woman: string) =>
+    voicesOf(gender).some(([v]) => v === voice) ? voice : gender === 'Man' ? man : woman;
+  const clientSpeaks = fit(clientVoice, clientGender, 'Charon', 'Gacrux');
+  const familySpeaks = fit(familyVoice, familyGender, 'Orus', 'Sulafat');
+  const callerName = people.Caller ?? 'Caller';
+  const clientName = people.Client ?? 'Client';
+  const familyName = people.Family && people.Family !== 'Family' ? people.Family : THIRD_PEOPLE.find(([id]) => id === third)?.[1] ?? 'Family member';
   const partCount = script.trim() ? splitForSpeech(clean).length : 0;
 
   const writeScript = () => work('Writing…', async () => {
@@ -61,13 +75,13 @@ export default function AudioStudio({ onAdd, onClose }: {
   async function speakScript(text: string, lang: 'english' | 'hinglish', name: string, label: string): Promise<File> {
     const pieces = splitForSpeech(text);
     const sounds: Sound[] = [];
-    const keys = pieces.map((piece) => JSON.stringify([lang, callerVoice, clientVoice, familyVoice, piece]));
+    const keys = pieces.map((piece) => JSON.stringify([lang, callerVoice, clientSpeaks, familySpeaks, piece]));
     for (let i = 0; i < pieces.length; i += 1) {
       setBusy(pieces.length > 1 ? `${label} - part ${i + 1} of ${pieces.length}… (about a minute each)` : `${label}… (up to a minute)`);
       let made = madeParts.current.get(keys[i]);
       if (!made) {
         try {
-          const r = await callAudio({ action: 'speech', script: pieces[i], language: lang, callerVoice, clientVoice, familyVoice });
+          const r = await callAudio({ action: 'speech', script: pieces[i], language: lang, callerVoice, clientVoice: clientSpeaks, familyVoice: familySpeaks });
           made = { audio: r.audio, mime: r.mime };
         } catch (e) {
           const why = e instanceof Error ? e.message : 'Something went wrong.';
@@ -83,7 +97,6 @@ export default function AudioStudio({ onAdd, onClose }: {
   }
 
   const makeAudio = () => work('Making audio… (up to a minute)', async () => {
-    // "Customer:", "Agent:", "Wife:" ... become Caller / Client / Family, so the name is never read out loud
     const file = await speakScript(clean, language, `call-${Date.now()}`, 'Making audio');
     const english = { file, preview: URL.createObjectURL(file) };
     setSound(english);
@@ -92,7 +105,7 @@ export default function AudioStudio({ onAdd, onClose }: {
 
   /** Man or woman, from the voice chosen for that person - Hindi verbs differ ("sochta hoon" / "sochti hoon"). */
   function genderOf(who: string): string {
-    const voice = who === 'Caller' ? callerVoice : who === 'Client' ? clientVoice : who === 'Family' ? familyVoice : '';
+    const voice = who === 'Caller' ? callerVoice : who === 'Client' ? clientSpeaks : who === 'Family' ? familySpeaks : '';
     const name = VOICES.find(([v]) => v === voice)?.[1] ?? '';
     return name.startsWith('Woman') ? 'woman' : name.startsWith('Man') ? 'man' : '';
   }
@@ -118,13 +131,13 @@ export default function AudioStudio({ onAdd, onClose }: {
 
   // after a failed Hinglish step the English audio is kept: only the Hinglish one is made again
   const retryHinglish = () => work('Making the Hinglish words…', async () => {
-    if (sound) await addHinglish(sound, normalizeSpeakers(script));
+    if (sound) await addHinglish(sound, clean);
   });
 
   const add = (file: File, withScript: boolean, hiFile?: File) => work('Saving…', async () => {
     const up = await uploadAudio(file);
     const hiUp = hiFile ? await uploadAudio(hiFile) : null;
-    onAdd({ src: up.url, hiSrc: hiUp?.url, title: title.trim() || 'Call practice', script: withScript ? script : '' });
+    onAdd({ src: up.url, hiSrc: hiUp?.url, title: title.trim() || 'Call practice', script: withScript ? read.shown : '' });
   });
 
   const chip = (on: boolean) => `rounded-lg border px-3 py-1.5 text-xs font-semibold ${on ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-white text-slate-700'}`;
@@ -158,10 +171,18 @@ export default function AudioStudio({ onAdd, onClose }: {
         </label>
         <button type="button" onClick={() => void writeScript()} disabled={!!busy || !prompt.trim()} className={main}>✨ Write script</button>
 
-        <label className="block text-xs font-semibold text-slate-500">2. Script <span className="font-normal">(correct it, or type your own - lines starting “Caller:” and “Client:”; “Agent:” and “Customer:” also work, and “Wife:”, “Husband:” or “Family:” for a third person)</span>
-          <textarea value={script} onChange={(e) => { setScript(e.target.value); setSound(null); }} rows={8} maxLength={MAX_SCRIPT_CHARS} className={`${INPUT} mt-1`} placeholder={'Caller: Good morning…\nClient: Yes, speaking.'} />
+        <label className="block text-xs font-semibold text-slate-500">2. Script <span className="font-normal">(paste your own from ChatGPT or anywhere, or correct the one written above - each line starts with who is speaking, like “Salesperson:”, “Husband:”, “Wife:”)</span>
+          <textarea value={script} onChange={(e) => { setScript(e.target.value); setSound(null); }} rows={8} maxLength={MAX_SCRIPT_CHARS} className={`${INPUT} mt-1`} placeholder={'Salesperson: Good morning…\nClient: Yes, speaking.'} />
           <span className="mt-0.5 block text-[11px] font-normal text-slate-400">{script.length} / {MAX_SCRIPT_CHARS} letters - a long script is spoken in parts and joined into one audio (about a minute of waiting per part).</span>
         </label>
+
+        {(Object.keys(read.people).length > 0 || read.skipped.length > 0) && (
+          <div className="space-y-1 rounded-xl bg-white px-3 py-2 text-xs text-slate-600 ring-1 ring-slate-200">
+            <p><b>Speaking in this script:</b> {Object.values(read.people).flat().join(', ')}</p>
+            {shared.map((names) => <p key={names[0]} className="text-amber-700">Only three voices are possible: {names.join(' and ')} will sound the same.</p>)}
+            {read.skipped.length > 0 && <p className="break-words text-slate-500"><b>Not spoken (headings and notes):</b> {read.skipped.join(' · ')}</p>}
+          </div>
+        )}
 
         {language === 'english' && (
           <label className="flex items-start gap-2 rounded-xl bg-indigo-50 px-3 py-2 text-sm text-indigo-900">
@@ -171,10 +192,10 @@ export default function AudioStudio({ onAdd, onClose }: {
         )}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {([['Caller voice', callerVoice, setCallerVoice, 'caller'], ['Client voice', clientVoice, setClientVoice, 'client'], ...(hasThird ? [[`${thirdName} voice`, familyVoice, setFamilyVoice, 'family'] as const] : [])] as const).map(([label, value, set, role]) => (
+          {([[`${callerName} voice`, callerVoice, setCallerVoice, 'caller', ''], [`${clientName} voice`, clientSpeaks, setClientVoice, 'client', clientGender], ...(hasThird ? [[`${familyName} voice`, familySpeaks, setFamilyVoice, 'family', familyGender] as const] : [])] as const).map(([label, value, set, role, gender]) => (
             <label key={role} className="text-xs font-semibold text-slate-500">{label}
               <select value={value} onChange={(e) => { set(e.target.value); setSound(null); }} className={`${INPUT} mt-1`}>
-                {VOICES.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+                {voicesOf(gender).map(([v, name]) => <option key={v} value={v}>{name}</option>)}
               </select>
               <VoiceSample key={`${value}|${language}`} voice={value} role={role} language={language} />
             </label>

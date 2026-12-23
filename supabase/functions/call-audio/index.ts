@@ -89,12 +89,15 @@ function turnsOf(script: string): Turn[] {
 
 // What each person sounds like. The pace line matters: without it the voice reads the lines quickly and flatly.
 const REAL = " Speak like a real person on a live call, not like someone reading: an unhurried, relaxed pace with a short natural pause between sentences, pitch and energy that rise and fall with the meaning, stress on the important words, small natural hesitations, reacting to what was just said.";
+// said first for every voice, with man or woman: a bare "Indian accent" was not enough, some voices drifted to British
+const WOMEN_VOICES = new Set(["Kore", "Aoede", "Gacrux", "Sulafat"]);
+const indian = (voice: string) => `An Indian ${WOMEN_VOICES.has(voice) ? "woman" : "man"} speaking everyday Indian English, the way people in Delhi or Mumbai speak it: a clear Indian accent, never British and never American. `;
 const STYLE = {
-  Caller: "Indian accent. A warm, confident sales executive on a phone call, smiling as he or she speaks, friendly lively pitch, a little slower on key points." + REAL,
-  Client: "Indian accent. A busy customer on a phone call: a lower, heavier and slower voice than the caller, a bit guarded and thoughtful, pauses before answering, flatter at first and warming up when the caller is helpful." + REAL,
-  Family: "Indian accent. A family member of the customer, sitting beside them at home and joining the call: casual and familiar with their own family, curious, sometimes a little worried or doubtful, speaking the way people talk at home." + REAL,
+  Caller: "A warm, confident sales executive on a phone call, smiling as he or she speaks, friendly lively pitch, a little slower on key points." + REAL,
+  Client: "A busy customer on a phone call: a lower, heavier and slower voice than the caller, a bit guarded and thoughtful, pauses before answering, flatter at first and warming up when the caller is helpful." + REAL,
+  Family: "A family member of the customer, sitting beside them at home and joining the call: casual and familiar with their own family, curious, sometimes a little worried or doubtful, speaking the way people talk at home." + REAL,
 };
-const NARRATOR = "Indian accent. A clear, friendly trainer explaining a topic in a training video: steady and unhurried, natural pauses between sentences, varied pitch, stress on the key words." ;
+const NARRATOR = "A clear, friendly trainer explaining a topic in a training video: steady and unhurried, natural pauses between sentences, varied pitch, stress on the key words." ;
 // for the older voice model, which has no per-line style: one note for the whole call
 const CALL_NOTE = "This is a real phone conversation between two clearly different people (the second one has a lower, heavier, slower voice). Do not read it out: talk it. Unhurried pace, a short pause between lines, feeling that follows the words, natural hesitations.";
 // the same note when one of the two is the family member
@@ -118,7 +121,7 @@ function findAudio(node: unknown): Sound | null {
 
 async function speak(turns: Turn[], voices: Voices, hinglish: boolean, apiKey: string, narrator = false): Promise<Sound> {
   const speakers = [...new Set(turns.map((t) => t.speaker))];
-  const style = (s: Turn["speaker"]) => (narrator ? NARRATOR : STYLE[s]) + (hinglish ? HINDI_NOTE : "");
+  const style = (s: Turn["speaker"]) => indian(voices[s]) + (narrator ? NARRATOR : STYLE[s]) + (hinglish ? HINDI_NOTE : "");
   const two = speakers.length > 1;
 
   const interaction = (model: string) => ({
@@ -136,7 +139,7 @@ async function speak(turns: Turn[], voices: Voices, hinglish: boolean, apiKey: s
   const older = (model: string) => ({
     url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
     body: {
-      contents: [{ parts: [{ text: `Read this aloud with a natural Indian accent. ${narrator ? NARRATOR : speakers.includes("Family") ? HOME_NOTE : CALL_NOTE}${hinglish ? HINDI_NOTE : ""}\n${turns.map((t) => (two ? `${t.speaker}: ${t.text}` : t.text)).join("\n")}` }] }],
+      contents: [{ parts: [{ text: `Read this aloud. Every speaker is Indian and speaks with a clear Indian accent, never British and never American. ${narrator ? NARRATOR : speakers.includes("Family") ? HOME_NOTE : CALL_NOTE}${hinglish ? HINDI_NOTE : ""}\n${turns.map((t) => (two ? `${t.speaker}: ${t.text}` : t.text)).join("\n")}` }] }],
       generationConfig: {
         responseModalities: ["AUDIO"],
         speechConfig: two
