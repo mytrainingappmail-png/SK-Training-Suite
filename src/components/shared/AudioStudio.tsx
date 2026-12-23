@@ -8,7 +8,7 @@ import VoiceSample from './VoiceSample';
 import { uploadAudio } from '../../services/contentEditor/contentEditorService';
 import { joinedSoundFile } from '../../utils/phoneAudio';
 import { VOICES } from '../../utils/voices';
-import { MAX_SCRIPT_CHARS, batchesOf, normalizeSpeakers, splitForSpeech } from '../../utils/longScript';
+import { HINGLISH_BATCH, MAX_SCRIPT_CHARS, batchesOf, normalizeSpeakers, splitForSpeech } from '../../utils/longScript';
 
 const INPUT = 'w-full rounded-lg bg-white px-3 py-2 text-sm text-slate-800 ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-400/40';
 
@@ -62,21 +62,31 @@ export default function AudioStudio({ onAdd, onClose }: {
     const file = await speakScript(clean, language, `call-${Date.now()}`, 'Making audio');
     const english = { file, preview: URL.createObjectURL(file) };
     setSound(english);
-    if (!alsoHinglish || language !== 'english') return;
-    // the same call again in Hinglish, made from this script - nothing to record or write twice
+    if (alsoHinglish && language === 'english') await addHinglish(english, clean);
+  });
+
+  /** The same call again in Hinglish, made from this script - nothing to record or write twice. */
+  async function addHinglish(english: { file: File; preview: string }, clean: string) {
     setBusy('Making the Hinglish words…');
     const lines = clean.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
       const m = l.match(/^(caller|client)\s*:\s*(.*)$/i);
       return m ? { who: m[1].toLowerCase() === 'client' ? 'Client' : 'Caller', text: m[2] } : { who: '', text: l };
     });
     const converted: string[] = lines.map((l) => l.text);
-    for (const group of batchesOf(lines.map((l) => l.text))) {
+    const groups = batchesOf(lines.map((l) => l.text), HINGLISH_BATCH);
+    for (const [n, group] of groups.entries()) {
+      if (groups.length > 1) setBusy(`Making the Hinglish words - part ${n + 1} of ${groups.length}…`);
       const h = await callAudio({ action: 'hinglish', texts: group.map((i) => lines[i].text) });
       (h.texts as unknown as string[]).forEach((t, k) => { converted[group[k]] = t; });
     }
     const spoken = converted.map((t, i) => (lines[i].who ? `${lines[i].who}: ${t}` : t)).join('\n');
     const hiFile = await speakScript(spoken, 'hinglish', `call-hinglish-${Date.now()}`, 'Making the Hinglish version');
     setSound({ ...english, hi: { file: hiFile, preview: URL.createObjectURL(hiFile) } });
+  }
+
+  // after a failed Hinglish step the English audio is kept: only the Hinglish one is made again
+  const retryHinglish = () => work('Making the Hinglish words…', async () => {
+    if (sound) await addHinglish(sound, normalizeSpeakers(script));
   });
 
   const add = (file: File, withScript: boolean, hiFile?: File) => work('Saving…', async () => {
@@ -142,6 +152,9 @@ export default function AudioStudio({ onAdd, onClose }: {
             <p className="text-xs font-semibold text-slate-500">English</p>
             <audio controls src={sound.preview} className="w-full" />
             {sound.hi && <><p className="text-xs font-semibold text-slate-500">Hinglish</p><audio controls src={sound.hi.preview} className="w-full" /></>}
+            {!sound.hi && !busy && alsoHinglish && language === 'english' && (
+              <button type="button" onClick={() => void retryHinglish()} className="block rounded-xl border border-indigo-300 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-100">↻ Make the Hinglish version</button>
+            )}
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <input type="checkbox" checked={showScript} onChange={(e) => setShowScript(e.target.checked)} /> Also show the script below the audio
             </label>

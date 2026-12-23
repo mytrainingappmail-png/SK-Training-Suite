@@ -210,9 +210,10 @@ serve(async (req) => {
       const raw = Array.isArray(body.texts) ? body.texts : [];
       const texts = raw.map((t: unknown) => String(t ?? "").trim().slice(0, 3500));
       if (!texts.length || texts.length > 80 || texts.every((t: string) => !t)) throw new HttpError(400, "There is nothing to convert to Hinglish.");
-      await rateLimit(admin, `audio-hinglish:${caller.employeeId}`, 60, 3600, "You have used this many times just now. Please try again in a little while.");
+      await rateLimit(admin, `audio-hinglish:${caller.employeeId}`, 150, 3600, "You have used this many times just now. Please try again in a little while.");
       if (useMock) return jsonResponse({ texts: texts.map((t: string) => (t ? `(hinglish) ${t}` : t)) });
-      const out = await callGemini(hinglishPrompt(texts), apiKey!, { json: true, temperature: 0.3, maxOutputTokens: 8192 });
+      // rewriting a stretch of a call takes longer than the usual answer, so each model gets more time
+      const out = await callGemini(hinglishPrompt(texts), apiKey!, { json: true, temperature: 0.3, maxOutputTokens: 8192, perModelMs: 55_000 });
       let parsed: unknown;
       try { parsed = JSON.parse(out.replace(/^```(?:json)?|```$/g, "").trim()).texts; } catch { parsed = null; }
       if (!Array.isArray(parsed) || parsed.length !== texts.length) throw new HttpError(502, "The AI could not make the Hinglish version. Please try again.");

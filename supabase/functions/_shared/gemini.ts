@@ -14,7 +14,7 @@ const TOTAL_MS = 110_000;
 export async function callGemini(
   prompt: string,
   apiKey: string,
-  opts: { json?: boolean; temperature?: number; maxOutputTokens?: number; image?: { mime: string; data: string } } = {}
+  opts: { json?: boolean; temperature?: number; maxOutputTokens?: number; image?: { mime: string; data: string }; perModelMs?: number } = {}
 ): Promise<string> {
   const pinned = Deno.env.get("GEMINI_MODEL");
   const models = pinned ? [pinned, ...MODELS.filter((m) => m !== pinned)] : MODELS;
@@ -37,8 +37,9 @@ export async function callGemini(
             ...(opts.json ? { responseMimeType: "application/json" } : {}),
           },
         }),
-        signal: AbortSignal.timeout(Math.min(PER_MODEL_MS, left)),
+        signal: AbortSignal.timeout(Math.min(opts.perModelMs ?? PER_MODEL_MS, left)),
       });
+      if (!res.ok) console.error("[gemini]", model, res.status);
       if (res.status === 429) { rateLimited = true; continue; }
       if (res.status === 404 || res.status === 500 || res.status === 503) continue;
       if (!res.ok) throw new HttpError(502, "The AI service did not answer. Please try again shortly.");
@@ -48,6 +49,7 @@ export async function callGemini(
       return text.replace(/^```(?:json|html)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
     } catch (e) {
       if (e instanceof HttpError) throw e;
+      console.error("[gemini]", model, e instanceof Error ? e.message : e);
       timedOut = true; // aborted (too slow) or a network hiccup — try the next model
     }
   }

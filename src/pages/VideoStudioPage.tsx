@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import SectionHeroBanner from '../components/learning/SectionHeroBanner';
 import { callAudio } from '../services/callAudio';
+import { HINGLISH_BATCH, batchesOf } from '../utils/longScript';
 import VoiceSample from '../components/shared/VoiceSample';
 import { narrationFromRecording, startRecording } from '../utils/ownVoice';
 import { VOICES } from '../utils/voices';
@@ -126,9 +127,9 @@ export default function VideoStudioPage() {
     const flat: string[] = [];
     scenes.forEach((s) => { flat.push(s.title, ...pointsOf(s), s.narration); });
     const done: string[] = [];
-    for (let at = 0; at < flat.length; at += 60) {
+    for (const group of batchesOf(flat, HINGLISH_BATCH)) {
       setBusy('Making the Hinglish version of the words…');
-      const part = flat.slice(at, at + 60);
+      const part = group.map((i) => flat[i]);
       if (part.every((t) => !t.trim())) { done.push(...part); continue; }
       const r = await callAudio({ action: 'hinglish', texts: part });
       done.push(...(r.texts as unknown as string[]));

@@ -3,6 +3,8 @@
 
 export const MAX_SCRIPT_CHARS = 12000;
 const PART = 3500;
+/** Letters sent in one Hinglish rewrite: small enough for the AI to answer well inside its time limit. */
+export const HINGLISH_BATCH = 1500;
 
 /** The script cut into pieces of at most `max` letters. A cut falls between lines (turns of the call); a single very long line
  * is cut after a full stop, and the speaker's name is kept on each piece. */
