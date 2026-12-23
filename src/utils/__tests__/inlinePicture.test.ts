@@ -45,9 +45,10 @@ describe('small picture inside a line of text', () => {
     expect(cleanInlineWidth(999)).toBe(60);
   });
 
-  it('knows the two ways of fitting a box', () => {
+  it('knows the two ways of fitting a box, and shows old cut pictures whole', () => {
     expect(cleanInlineFit('width')).toBe('width');
-    expect(cleanInlineFit('box')).toBe('box');
+    expect(cleanInlineFit('stretch')).toBe('stretch');
+    expect(cleanInlineFit('box')).toBe('width');
     expect(cleanInlineFit('huge')).toBeNull();
   });
 

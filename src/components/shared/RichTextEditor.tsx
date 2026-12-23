@@ -1300,7 +1300,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         .rte-content .inline-pic { display: inline-block; position: relative; max-width: 100%; margin: 0 0.25em; }
         .rte-content .inline-pic.ProseMirror-selectednode img { outline: 2px solid #4F46E5; outline-offset: 2px; }
         .rte-content .inline-pic:has(> img[data-fit]) { display: block; margin: 0; }
-        .rte-content :is(td, th) .inline-pic:has(> img[data-fit="box"]) { position: absolute; inset: 0; }
+        .rte-content :is(td, th) .inline-pic:has(> img[data-fit="stretch"]) { position: absolute; inset: 0; }
         .rte-content .inline-pic [data-pull] { position: absolute; z-index: 7; width: 13px; height: 13px; background: #fff; border: 3px solid #4F46E5; border-radius: 50%; touch-action: none; user-select: none; opacity: 0; pointer-events: none; }
         .rte-content .inline-pic:hover [data-pull], .rte-content .inline-pic.ProseMirror-selectednode [data-pull] { opacity: 1; pointer-events: auto; }
         .rte-content .inline-pic [data-pull="width"] { right: -9px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
@@ -1897,8 +1897,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-semibold">Box</span>
-                <button type="button" onClick={() => set({ fit: 'width', w: null })} className={fit === 'width' ? on : btn} title="As wide as the box, the whole picture stays visible">Fit to box</button>
-                {inBox && <button type="button" onClick={() => set({ fit: 'box', w: null })} className={fit === 'box' ? on : btn} title="No empty space left in the table box; the edges of the picture may be cut">Fill whole box</button>}
+                <button type="button" onClick={() => set({ fit: 'width', w: null })} className={fit === 'width' ? on : btn} title="The whole picture in its own shape, as wide as the box">Fit to box</button>
+                {inBox && <button type="button" onClick={() => set({ fit: 'stretch', w: null })} className={fit === 'stretch' ? on : btn} title="No empty space left in the table box. Nothing is cut, but the picture is pulled taller or wider">Stretch to fill box</button>}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-semibold">Position</span>

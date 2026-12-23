@@ -34,9 +34,11 @@ export function cleanInlineWidth(value: unknown): number | null {
   return Math.min(MAX_WIDTH_EM, Math.max(MIN_EM, Math.round(n * 10) / 10));
 }
 
-/** 'width' = as wide as the box it is in, the whole picture visible. 'box' = covers a whole table box, edges may be cut. */
-export function cleanInlineFit(value: unknown): 'width' | 'box' | null {
-  return value === 'width' || value === 'box' ? value : null;
+/** 'width' = as wide as the box it is in, in its own shape. 'stretch' = covers a whole table box by pulling the picture. No way of
+ * fitting ever cuts it. 'box' is the old "fill" that cut the sides: those pictures are shown whole again. */
+export function cleanInlineFit(value: unknown): 'width' | 'stretch' | null {
+  if (value === 'box') return 'width';
+  return value === 'width' || value === 'stretch' ? value : null;
 }
 
 export type ResizeSide = 'width' | 'height' | 'both';
@@ -86,7 +88,7 @@ function imgAttributes(attrs: Record<string, unknown>): Record<string, string> {
   const line = cleanInlineLine(attrs.line);
   const fit = cleanInlineFit(attrs.fit);
   // a width set by hand stretches the picture; on a narrow screen both sides shrink together
-  // ("fill the whole box" is finished by the style sheet, which knows the height of the box)
+  // ("stretch to fill" is finished by the style sheet, which knows the height of the box)
   const size = fit ? 'width:100%;height:auto'
     : w ? `width:${w}em;height:auto;aspect-ratio:${w}/${em};object-fit:fill` : `height:${em}em;width:auto;object-fit:contain`;
   return {
