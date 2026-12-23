@@ -7,15 +7,9 @@ import type { Editor } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { isShapeSrc, shapeIntoText, textSpotAt } from './shapeInline';
+import { stretchableShape } from './stretchableShape';
 
-/** A drawn shape is a small inline SVG. Without this attribute it would only grow evenly; with it, it can be made thin, long or fat. */
-export function stretchableShape(src: string): string {
-  const prefix = 'data:image/svg+xml,';
-  if (!src.startsWith(prefix)) return src;
-  const svg = decodeURIComponent(src.slice(prefix.length));
-  if (/preserveAspectRatio=/.test(svg)) return src;
-  return prefix + encodeURIComponent(svg.replace('<svg ', '<svg preserveAspectRatio="none" '));
-}
+export { stretchableShape };
 
 const MAX_GAP = 1200;
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));

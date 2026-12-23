@@ -1,9 +1,11 @@
 // A small picture that sits INSIDE a line of text - in front of a word, a sentence or a bullet (an icon, a tick, a logo...).
 // It is a separate kind of picture from the big block picture: it flows with the words like a letter, so it is placed wherever the
-// cursor is, copies and pastes like text, and its height is measured in "text heights" (em) so it stays in proportion to the words
-// around it on every screen. The big block picture keeps its own tools (drag, resize, text beside it).
+// cursor is, copies and pastes like text, and its size is measured in "text heights" (em) so it stays in proportion to the words
+// around it on every screen. With the mouse its width and height can be changed separately (the three round points on it).
+// The big block picture keeps its own tools (drag, resize, text beside it).
 
 import { Node, mergeAttributes } from '@tiptap/core';
+import { stretchableShape } from './stretchableShape';
 
 /** The sizes the admin can pick, as a multiple of the height of the text next to the picture. */
 export const INLINE_PICTURE_SIZES = [
@@ -15,13 +17,47 @@ export const INLINE_PICTURE_SIZES = [
 
 export const DEFAULT_INLINE_EM = 1.6;
 const MIN_EM = 0.6;
-const MAX_EM = 10;
+const MAX_EM = 30;
+const MAX_WIDTH_EM = 60;
 
 /** Keeps a size sensible whatever was saved. */
 export function cleanInlineEm(value: unknown): number {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) return DEFAULT_INLINE_EM;
   return Math.min(MAX_EM, Math.max(MIN_EM, Math.round(n * 10) / 10));
+}
+
+/** A width set by hand. null = not set: the picture keeps its own shape. */
+export function cleanInlineWidth(value: unknown): number | null {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.min(MAX_WIDTH_EM, Math.max(MIN_EM, Math.round(n * 10) / 10));
+}
+
+/** 'width' = as wide as the box it is in, the whole picture visible. 'box' = covers a whole table box, edges may be cut. */
+export function cleanInlineFit(value: unknown): 'width' | 'box' | null {
+  return value === 'width' || value === 'box' ? value : null;
+}
+
+export type ResizeSide = 'width' | 'height' | 'both';
+
+/** The size (in text heights) after a point on the picture was pulled. Pixels in, what to save out. */
+export function inlineResize(side: ResizeSide, start: { width: number; height: number }, dx: number, dy: number, fontPx: number, hadWidth: boolean) {
+  const font = fontPx || 14;
+  let width = start.width + (side === 'height' ? 0 : dx);
+  let height = start.height + (side === 'width' ? 0 : dy);
+  if (side === 'both') {
+    // the corner keeps the shape: follow whichever direction was pulled more
+    const across = dx / (start.width || 1);
+    const down = dy / (start.height || 1);
+    const scale = Math.max(0.05, 1 + (Math.abs(across) > Math.abs(down) ? across : down));
+    width = start.width * scale;
+    height = start.height * scale;
+  }
+  const em = cleanInlineEm(Math.max(1, height) / font);
+  // a picture that was never stretched needs no width after a corner pull - the browser keeps its shape
+  const w = side === 'both' && !hadWidth ? null : cleanInlineWidth(Math.max(1, width) / font);
+  return { em, w };
 }
 
 export type InlinePictureLine = 'middle' | 'bottom' | 'top';
@@ -43,6 +79,28 @@ declare module '@tiptap/core' {
   }
 }
 
+/** What is written on the saved picture. Inline styles so it looks the same in every reader, e-mail and print view. */
+function imgAttributes(attrs: Record<string, unknown>): Record<string, string> {
+  const em = cleanInlineEm(attrs.em);
+  const w = cleanInlineWidth(attrs.w);
+  const line = cleanInlineLine(attrs.line);
+  const fit = cleanInlineFit(attrs.fit);
+  // a width set by hand stretches the picture; on a narrow screen both sides shrink together
+  // ("fill the whole box" is finished by the style sheet, which knows the height of the box)
+  const size = fit ? 'width:100%;height:auto'
+    : w ? `width:${w}em;height:auto;aspect-ratio:${w}/${em};object-fit:fill` : `height:${em}em;width:auto;object-fit:contain`;
+  return {
+    src: String(attrs.src ?? ''),
+    alt: String(attrs.alt ?? ''),
+    'data-inline': '1',
+    'data-em': String(em),
+    ...(w ? { 'data-w': String(w) } : {}),
+    ...(fit ? { 'data-fit': fit } : {}),
+    'data-line': line,
+    style: `display:${fit ? 'block' : 'inline-block'};${size};max-width:100%;vertical-align:${line};margin:${fit ? '0' : '0 0.25em'};border-radius:4px${attrs.opacity ? `;opacity:${Number(attrs.opacity)}` : ''}`,
+  };
+}
+
 export const InlinePicture = Node.create({
   name: 'inlinePicture',
   group: 'inline',
@@ -59,6 +117,14 @@ export const InlinePicture = Node.create({
       em: {
         default: DEFAULT_INLINE_EM,
         parseHTML: (el: HTMLElement) => cleanInlineEm(el.getAttribute('data-em')),
+      },
+      w: {
+        default: null,
+        parseHTML: (el: HTMLElement) => cleanInlineWidth(el.getAttribute('data-w')),
+      },
+      fit: {
+        default: null,
+        parseHTML: (el: HTMLElement) => cleanInlineFit(el.getAttribute('data-fit')),
       },
       line: {
         default: 'middle',
@@ -79,29 +145,95 @@ export const InlinePicture = Node.create({
   },
 
   renderHTML({ node, HTMLAttributes }) {
-    const em = cleanInlineEm(node.attrs.em);
-    const line = cleanInlineLine(node.attrs.line);
-    return [
-      'img',
-      mergeAttributes(
-        { src: HTMLAttributes.src, alt: HTMLAttributes.alt ?? '' },
-        {
-          'data-inline': '1',
-          'data-em': String(em),
-          'data-line': line,
-          // inline styles so it looks the same in every reader, e-mail and print view
-          style: `display:inline-block;height:${em}em;width:auto;max-width:100%;object-fit:contain;vertical-align:${line};margin:0 0.25em;border-radius:4px${node.attrs.opacity ? `;opacity:${Number(node.attrs.opacity)}` : ''}`,
+    return ['img', mergeAttributes(imgAttributes({ ...node.attrs, src: HTMLAttributes.src, alt: HTMLAttributes.alt }))];
+  },
+
+  // in the editor only: the picture with three round points to pull - width, height, or both
+  addNodeView() {
+    return ({ node, editor, getPos }) => {
+      let current = node;
+      const box = document.createElement('span');
+      box.className = 'inline-pic';
+      const img = document.createElement('img');
+      box.appendChild(img);
+      const draw = (attrs: Record<string, unknown>) => {
+        const next = imgAttributes(attrs);
+        ['data-w', 'data-fit'].forEach((key) => { if (!(key in next)) img.removeAttribute(key); });
+        Object.entries(next).forEach(([key, value]) => { if (img.getAttribute(key) !== value) img.setAttribute(key, value); });
+        // the box stands in the line of text, the picture just fills it
+        box.style.verticalAlign = cleanInlineLine(attrs.line);
+        img.style.margin = '0';
+        img.style.display = 'block';
+      };
+      const show = () => draw(current.attrs);
+      show();
+
+      (['width', 'height', 'both'] as ResizeSide[]).forEach((side) => {
+        const point = document.createElement('span');
+        point.dataset.pull = side;
+        point.contentEditable = 'false';
+        point.title = side === 'width' ? 'Pull to change the width' : side === 'height' ? 'Pull to change the height' : 'Pull to make it bigger or smaller';
+        point.addEventListener('pointerdown', (down) => {
+          if (!editor.isEditable) return;
+          down.preventDefault();
+          down.stopPropagation();
+          const rect = img.getBoundingClientRect();
+          const start = { width: rect.width, height: rect.height };
+          const fontPx = parseFloat(getComputedStyle(img).fontSize);
+          let size: ReturnType<typeof inlineResize> | null = null;
+          const move = (e: PointerEvent) => {
+            const dx = e.clientX - down.clientX;
+            const dy = e.clientY - down.clientY;
+            if (!size && Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+            size = inlineResize(side, start, dx, dy, fontPx, !!cleanInlineWidth(current.attrs.w));
+            draw({ ...current.attrs, ...size, fit: null });
+          };
+          const up = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+            window.removeEventListener('pointercancel', up);
+            const pos = getPos();
+            if (!size || pos === undefined) { show(); return; }
+            // a drawn shape only stretches when it is told it may
+            const src = String(current.attrs.src);
+            editor.chain().setNodeSelection(pos).updateAttributes('inlinePicture', { ...size, fit: null, ...(size.w ? { src: stretchableShape(src) } : {}) }).setNodeSelection(pos).run();
+          };
+          window.addEventListener('pointermove', move);
+          window.addEventListener('pointerup', up);
+          window.addEventListener('pointercancel', up);
+        });
+        box.appendChild(point);
+      });
+
+      return {
+        dom: box,
+        update: (updated) => {
+          if (updated.type !== current.type) return false;
+          current = updated;
+          show();
+          return true;
         },
-      ),
-    ];
+        // pulling a point must not start dragging the picture to another place in the text
+        stopEvent: (event) => !!(event.target as HTMLElement | null)?.dataset?.pull,
+        ignoreMutation: () => true,
+      };
+    };
   },
 
   addCommands() {
     return {
       insertInlinePicture:
         (src: string) =>
-        ({ commands }) =>
-          commands.insertContent({ type: this.name, attrs: { src, em: DEFAULT_INLINE_EM, line: 'middle' } }),
+        ({ commands, state }) => {
+          // put into an empty table box, the picture is what the box is for: it fits the box by itself
+          const { $from } = state.selection;
+          let emptyBox = false;
+          for (let d = $from.depth; d > 0; d -= 1) {
+            const node = $from.node(d);
+            if (node.type.name === 'tableCell' || node.type.name === 'tableHeader') { emptyBox = node.childCount === 1 && node.firstChild?.content.size === 0; break; }
+          }
+          return commands.insertContent({ type: this.name, attrs: { src, em: DEFAULT_INLINE_EM, line: 'middle', fit: emptyBox ? 'width' : null } });
+        },
     };
   },
 });

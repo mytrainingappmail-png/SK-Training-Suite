@@ -78,7 +78,10 @@ export function shapeOutOfText(editor: Editor, pos: number): boolean {
   const node = editor.state.doc.nodeAt(pos);
   const type = editor.schema.nodes.image;
   if (!node || !type) return false;
-  const block = type.create({ src: node.attrs.src, alt: node.attrs.alt, opacity: node.attrs.opacity });
+  // a shape that was stretched in the line keeps that size on its own line
+  const shown = node.attrs.w ? (editor.view.nodeDOM(pos) as HTMLElement | null)?.querySelector('img') : null;
+  const size = shown?.offsetWidth ? { width: shown.offsetWidth, height: shown.offsetHeight } : {};
+  const block = type.create({ src: node.attrs.src, alt: node.attrs.alt, opacity: node.attrs.opacity, ...size });
   const after = editor.state.doc.resolve(pos).after();
   const tr = editor.state.tr.insert(after, block).delete(pos, pos + 1);
   tr.setSelection(NodeSelection.create(tr.doc, after - 1));

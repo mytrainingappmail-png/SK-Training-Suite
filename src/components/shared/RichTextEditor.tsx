@@ -33,7 +33,7 @@ import { attachMoveGrip, nudgePicture, stretchableShape } from './imageDrag';
 import { ColorPanel, PagePanel } from './StyleMenus';
 import { CALLOUTS, Callout, GOLD, GOLD_SHINE, GlitterHighlight, GlitterText, hasPageLook, joinPage, pageStyle, splitPage, type PageLook } from './textStyling';
 import { canJoinNextLine, joinNextLine, shapeIntoText, shapeOutOfText, textEndBefore } from './shapeInline';
-import { InlinePicture, INLINE_PICTURE_SIZES, INLINE_PICTURE_LINES, cleanInlineEm, cleanInlineLine } from './inlinePicture';
+import { InlinePicture, INLINE_PICTURE_SIZES, INLINE_PICTURE_LINES, cleanInlineEm, cleanInlineLine, cleanInlineWidth, cleanInlineFit } from './inlinePicture';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { MathNode } from './mathExtension';
 import FormulaModal from './FormulaModal';
@@ -1295,7 +1295,15 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         .rte-content > [data-resize-container]:first-child { margin-top: 1.75rem; }
         .rte-content img { max-width: 100%; border-radius: 8px; margin: 0.5rem 0; }
         .rte-content img[data-inline] { border-radius: 4px; }
-        .rte-content img[data-inline].ProseMirror-selectednode { outline: 2px solid #4F46E5; outline-offset: 2px; }
+        .rte-content .inline-pic { display: inline-block; position: relative; max-width: 100%; margin: 0 0.25em; }
+        .rte-content .inline-pic.ProseMirror-selectednode img { outline: 2px solid #4F46E5; outline-offset: 2px; }
+        .rte-content .inline-pic:has(> img[data-fit]) { display: block; margin: 0; }
+        .rte-content :is(td, th) .inline-pic:has(> img[data-fit="box"]) { position: absolute; inset: 0; }
+        .rte-content .inline-pic [data-pull] { position: absolute; z-index: 7; width: 13px; height: 13px; background: #fff; border: 3px solid #4F46E5; border-radius: 50%; touch-action: none; user-select: none; opacity: 0; pointer-events: none; }
+        .rte-content .inline-pic:hover [data-pull], .rte-content .inline-pic.ProseMirror-selectednode [data-pull] { opacity: 1; pointer-events: auto; }
+        .rte-content .inline-pic [data-pull="width"] { right: -9px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+        .rte-content .inline-pic [data-pull="height"] { bottom: -9px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+        .rte-content .inline-pic [data-pull="both"] { right: -9px; bottom: -9px; cursor: nwse-resize; }
         /* text running beside a picture: the picture floats, the lines after it flow along its side */
         .rte-content [data-resize-container][data-wrap="left"] { float: left; margin: 0.25rem 1rem 0.5rem 0; max-width: 50%; }
         .rte-content [data-resize-container][data-wrap="right"] { float: right; margin: 0.25rem 0 0.5rem 1rem; max-width: 50%; }
@@ -1820,6 +1828,9 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       {editor.isActive('inlinePicture') && (() => {
         const p = editor.getAttributes('inlinePicture') as Record<string, unknown>;
         const em = cleanInlineEm(p.em);
+        const w = cleanInlineWidth(p.w);
+        const fit = cleanInlineFit(p.fit);
+        const inBox = editor.isActive('tableCell') || editor.isActive('tableHeader');
         const line = cleanInlineLine(p.line);
         const btn = 'rounded-md border border-indigo-300 bg-white px-2.5 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100';
         const on = 'rounded-md border border-indigo-600 bg-indigo-600 px-2.5 py-1.5 font-semibold text-white';
@@ -1827,11 +1838,29 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         const set = (attrs: Record<string, unknown>) => { const at = editor.state.selection.from; editor.chain().focus().updateAttributes('inlinePicture', attrs).setNodeSelection(at).run(); };
         const shape = isShapeSrc(p.src);
         const at = editor.state.selection.from;
+        // one side at a time: the other side stays as it looks now
+        // the size as it looks now, in text heights (a fitted picture has no saved size of its own)
+        const shown = () => {
+          const el = selectedImageElement();
+          if (!el) return { w: w ?? em, em };
+          const font = parseFloat(getComputedStyle(el).fontSize) || 14;
+          const rect = el.getBoundingClientRect();
+          return { w: fit ? rect.width / font : w ?? rect.width / font, em: fit ? rect.height / font : em };
+        };
+        const stretch = (dw: number, dh: number) => {
+          const now = shown();
+          set({ fit: null, w: cleanInlineWidth(Math.max(0.6, now.w + dw)), em: cleanInlineEm(Math.max(0.6, now.em + dh)), ...(shape ? { src: stretchableShape(String(p.src)) } : {}) });
+        };
+        const bigger = (by: number) => {
+          const now = shown();
+          const next = cleanInlineEm(Math.max(0.6, now.em + by));
+          set({ fit: null, em: next, w: w || fit ? cleanInlineWidth(now.w * (next / now.em)) : null });
+        };
         return (
           <div className="space-y-2 border-b border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold">{shape ? '🔷 Shape in the text line' : '🖼 Small picture in the text'}</span>
-              <span className="text-indigo-600">— it moves with the words. Drag it with the mouse to another spot in the text. Click just before or after it and type; press Delete to remove it.</span>
+              <span className="text-indigo-600">— pull the round points on it: right = width, bottom = height, corner = both. Drag the picture itself to move it in the text; press Delete to remove it.</span>
               {canJoinNextLine(editor, at) && (
                 <button type="button" onClick={() => { joinNextLine(editor, at); editor.view.focus(); }} className="rounded-md bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700">⤴ Bring the next line beside it</button>
               )}
@@ -1840,10 +1869,24 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-semibold">Size</span>
                 {INLINE_PICTURE_SIZES.map((z) => (
-                  <button key={z.label} type="button" onClick={() => set({ em: z.em })} className={em === z.em ? on : btn}>{z.label}</button>
+                  <button key={z.label} type="button" onClick={() => set({ em: z.em, w: null, fit: null })} className={em === z.em && !w && !fit ? on : btn}>{z.label}</button>
                 ))}
-                <button type="button" onClick={() => set({ em: cleanInlineEm(em - 0.2) })} className={btn} title="A little smaller">−</button>
-                <button type="button" onClick={() => set({ em: cleanInlineEm(em + 0.2) })} className={btn} title="A little bigger">+</button>
+                <button type="button" onClick={() => bigger(-0.2)} className={btn} title="A little smaller">−</button>
+                <button type="button" onClick={() => bigger(0.2)} className={btn} title="A little bigger">+</button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold">Width</span>
+                <button type="button" onClick={() => stretch(-0.4, 0)} className={btn} title="Narrower">−</button>
+                <button type="button" onClick={() => stretch(0.4, 0)} className={btn} title="Wider">+</button>
+                <span className="ml-2 font-semibold">Height</span>
+                <button type="button" onClick={() => stretch(0, -0.4)} className={btn} title="Shorter">−</button>
+                <button type="button" onClick={() => stretch(0, 0.4)} className={btn} title="Taller">+</button>
+                {w && !fit && <button type="button" onClick={() => set({ w: null })} className={btn}>Original shape</button>}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold">Box</span>
+                <button type="button" onClick={() => set({ fit: 'width', w: null })} className={fit === 'width' ? on : btn} title="As wide as the box, the whole picture stays visible">Fit to box</button>
+                {inBox && <button type="button" onClick={() => set({ fit: 'box', w: null })} className={fit === 'box' ? on : btn} title="No empty space left in the table box; the edges of the picture may be cut">Fill whole box</button>}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-semibold">Position</span>
