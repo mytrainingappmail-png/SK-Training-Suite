@@ -6,8 +6,9 @@ import { Node, type Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { TextSelection, type Transaction } from '@tiptap/pm/state';
 import type { ResolvedPos } from '@tiptap/pm/model';
-import { inkFor, newShape, type ShapeSpec } from './diagramData';
-import { fitShape } from './shapeFit';
+import { inkFor, newShape, outlineArt, type ShapeSpec } from './diagramData';
+import { SHAPE_TEXT_LONG, fitShape, hugDrawing, hugHeight, keepInside, isLongWriting, isWritingBox } from './shapeFit';
+import { Plugin } from '@tiptap/pm/state';
 
 const num = (v: unknown, fallback: number) => {
   const n = parseFloat(String(v));
@@ -16,19 +17,28 @@ const num = (v: unknown, fallback: number) => {
 const round = (n: number) => Math.round(n * 10) / 10;
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
 export function shapeStyle(a: Record<string, unknown>): string {
-  const fill = /^#[0-9a-fA-F]{6}$/.test(String(a.fill)) ? String(a.fill) : '#1E3A8A';
+  const fill = a.fill === 'none' || HEX.test(String(a.fill)) ? String(a.fill) : '#1E3A8A';
+  const edge = HEX.test(String(a.edge)) ? String(a.edge) : '';
+  const art = edge ? outlineArt(String(a.kind), edge) : null;
+  const outline = edge ? `;--ln:${edge}${art ? `;--art:${art}` : ''}` : '';
   const turn = num(a.turn, 0);
-  // letters follow the drawing's width, so what fits while writing fits on every screen
+  // letters follow the drawing's width, so what fits while writing fits on every screen (no upper limit: a limit made
+  // the letters smaller than the box was measured for, leaving empty space inside it)
   const fs = num(a.fs, 0);
   // (order: how the boxes follow one another where a phone stacks them - top to bottom, then left to right)
-  const letters = fs > 0 ? `;font-size:clamp(5px,${fs}cqw,${Math.round(fs * 7)}px);order:${Math.round(num(a.y, 0)) * 1000 + Math.round(num(a.x, 0))}` : '';
-  return `left:${num(a.x, 0)}cqw;top:${num(a.y, 0)}cqw;width:${num(a.w, 20)}cqw;height:${num(a.h, 12)}cqw;--sh:${fill};color:${inkFor(String(a.kind), fill)}${letters}${turn ? `;transform:rotate(${turn}deg)` : ''}`;
+  const letters = fs > 0 ? `;font-size:max(5px,${fs}cqw);order:${Math.round(num(a.y, 0)) * 1000 + Math.round(num(a.x, 0))}` : '';
+  return `left:${num(a.x, 0)}cqw;top:${num(a.y, 0)}cqw;width:${num(a.w, 20)}cqw;height:${num(a.h, 12)}cqw;--sh:${fill === 'none' ? 'transparent' : fill}${outline};color:${inkFor(String(a.kind), fill)}${letters}${turn ? `;transform:rotate(${turn}deg)` : ''}`;
 }
 
 const shapeDom = (a: Record<string, unknown>): Record<string, string> => ({
   'data-shape': String(a.kind), 'data-x': String(a.x), 'data-y': String(a.y), 'data-w': String(a.w), 'data-h': String(a.h),
   'data-fill': String(a.fill), 'data-turn': String(a.turn ?? 0), ...(Number(a.shadow) ? { 'data-shadow': '1' } : {}),
+  ...(a.fill === 'none' ? { 'data-nofill': '1' } : {}), ...(HEX.test(String(a.edge)) ? { 'data-edge': String(a.edge), ...(outlineArt(String(a.kind), String(a.edge)) ? { 'data-art': '1' } : {}) } : {}),
+  ...(Number(a.pin) ? { 'data-pin': '1' } : {}), ...(Number(a.depth) ? { 'data-depth': '1' } : {}),
+  ...(a.box ? { 'data-box': String(a.box) } : {}), ...(a.va ? { 'data-va': String(a.va) } : {}),
   ...(num(a.fs, 0) > 0 ? { 'data-fs': String(a.fs) } : {}), ...(num(a.size, 0) > 0 ? { 'data-size': String(a.size) } : {}), ...(num(a.min, 0) > 0 ? { 'data-min': String(a.min) } : {}), style: shapeStyle(a),
 });
 
@@ -41,6 +51,38 @@ const attr = (name: string, fallback: string | number) => ({
   renderHTML: () => ({}),
 });
 
+/** Every drawing area exactly as tall as what is drawn in it (no band of empty space above or below). null = already so. */
+function tidyDiagrams(tr: Transaction): Transaction | null {
+  let changed = false;
+  tr.doc.descendants((node, pos) => {
+    if (node.type.name !== 'diagram') return true;
+    const shapes: { at: number; node: PMNode }[] = [];
+    node.forEach((shape, offset) => shapes.push({ at: pos + 1 + offset, node: shape }));
+    if (!shapes.length) return false;
+    const placed = shapes.map(({ node: n }) => ({ y: num(n.attrs.y, 0), w: num(n.attrs.w, 20), h: num(n.attrs.h, 12), turn: num(n.attrs.turn, 0), pin: !!Number(n.attrs.pin) }));
+    const { lift, height } = hugDrawing(placed);
+    const lifted = Math.abs(lift) >= 0.25;
+    // only attributes change, so every position stays where it is
+    shapes.forEach(({ at, node: n }, i) => {
+      const x = keepInside(num(n.attrs.x, 0), placed[i]);
+      const aside = Math.abs(x - num(n.attrs.x, 0)) >= 0.25;
+      if (!lifted && !aside) return;
+      tr.setNodeMarkup(at, undefined, { ...n.attrs, x: aside ? x : n.attrs.x, y: lifted ? round(num(n.attrs.y, 0) - lift) : n.attrs.y });
+      changed = true;
+    });
+    if (Math.abs(height - num(node.attrs.height, 50)) >= 0.25) { tr.setNodeMarkup(pos, undefined, { ...node.attrs, height }); changed = true; }
+    return false;
+  });
+  return changed ? tr : null;
+}
+
+/** Lines and points in a shape (a list counts each of its points). */
+function blockCount(shape: PMNode): number {
+  let n = 0;
+  shape.descendants((node) => { if (node.isTextblock) n += 1; return true; });
+  return n;
+}
+
 export const Diagram = Node.create({
   name: 'diagram',
   group: 'block',
@@ -52,6 +94,16 @@ export const Diagram = Node.create({
   },
   parseHTML() {
     return [{ tag: 'div[data-diagram]', priority: 100 }];
+  },
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      appendTransaction: (transactions, _before, state) => (transactions.some((t) => t.docChanged) ? tidyDiagrams(state.tr) : null),
+      // and once when a page is opened, so an old empty band goes too
+      view: (view) => {
+        const timer = setTimeout(() => { const tr = view.editable ? tidyDiagrams(view.state.tr) : null; if (tr) view.dispatch(tr.setMeta('addToHistory', false)); }, 400);
+        return { destroy: () => clearTimeout(timer) };
+      },
+    })];
   },
   renderHTML({ node }) {
     return ['div', { 'data-diagram': String(node.attrs.height), style: `aspect-ratio:100/${node.attrs.height}` }, 0];
@@ -69,6 +121,9 @@ export const DiagramShape = Node.create({
     return {
       kind: { default: 'rect', parseHTML: (el: HTMLElement) => el.getAttribute('data-shape') || 'rect', renderHTML: () => ({}) },
       x: attr('x', 0), y: attr('y', 0), w: attr('w', 26), h: attr('h', 14), fill: attr('fill', '#1E3A8A'), turn: attr('turn', 0), shadow: attr('shadow', 0),
+      // edge = outline colour, pin / depth = a pin on it / a 3D look, va = 'top' keeps the writing at the top
+      // box: '' = hugs a lot of writing, 'hug' = always hugs, 'own' = the height the writer pulled it to
+      edge: attr('edge', ''), pin: attr('pin', 0), depth: attr('depth', 0), box: attr('box', ''), va: attr('va', ''),
       // fs = letter size in use; size = the size the writer chose (0 = fit the writing by itself)
       // min = the writer's own height, kept while the shape is grown to hold the writing
       fs: attr('fs', 0), size: attr('size', 0), min: attr('min', 0),
@@ -118,7 +173,8 @@ export const DiagramShape = Node.create({
       paint();
       editor.on('selectionUpdate', paint);
 
-      // after the writing (or the shape's size) changes: smaller letters, then a taller shape, so nothing spills out
+      // after the writing (or the shape's size) changes: a written box takes exactly the height of its writing; other
+      // shapes take smaller letters, then grow, so nothing spills out
       let waiting = 0;
       const fit = () => {
         waiting = 0;
@@ -132,28 +188,33 @@ export const DiagramShape = Node.create({
           dom.style.fontSize = `${size * unit}px`;
           return text.offsetHeight / unit;
         };
+        const kind = String(current.attrs.kind);
         const height = num(current.attrs.h, 12);
-        const own = num(current.attrs.min, 0) || height;
-        const got = fitShape(String(current.attrs.kind), own, num(current.attrs.size, 0), need);
-        dom.style.fontSize = before;
-        const min = got.height > own ? own : 0;
-        // a shape that was written in carries its letter size (an empty one keeps none)
-        const fs = current.textContent ? got.size : num(current.attrs.fs, 0);
-        if (fs === num(current.attrs.fs, 0) && got.height === height && min === num(current.attrs.min, 0)) return;
-        const tr = editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, fs, min, h: got.height });
-        const $pos = editor.state.doc.resolve(pos);
-        const y = num(current.attrs.y, 0);
-        const area = num($pos.parent.attrs.height, 50);
-        let next = Math.max(area, y + got.height + 2);
-        // the drawing area that grew for this shape comes back with it
-        if (got.height < height && Math.abs(area - (y + height + 2)) < 0.2) {
-          next = y + got.height + 2;
-          $pos.parent.forEach((other) => { if (other !== $pos.nodeAfter) next = Math.max(next, num(other.attrs.y, 0) + num(other.attrs.h, 0) + 2); });
+        const chosen = num(current.attrs.size, 0);
+        const long = isLongWriting(current.textContent, blockCount(current));
+        const hugs = isWritingBox(kind) && !!current.textContent.trim() && (current.attrs.box === 'hug' || (!current.attrs.box && long));
+        let size: number;
+        let tall: number;
+        let min = 0;
+        if (hugs) {
+          size = chosen || (long ? SHAPE_TEXT_LONG : 2.6);
+          tall = hugHeight(kind, need(size), !!Number(current.attrs.pin));
+        } else {
+          const own = num(current.attrs.min, 0) || height;
+          const got = fitShape(kind, own, chosen || (long ? SHAPE_TEXT_LONG : 0), need);
+          size = got.size;
+          tall = got.height;
+          min = got.height > own ? own : 0;
         }
-        if (round(next) !== area) tr.setNodeMarkup($pos.before(), undefined, { ...$pos.parent.attrs, height: round(next) });
-        editor.view.dispatch(tr.setMeta('addToHistory', false));
+        dom.style.fontSize = before;
+        // a shape that was written in carries its letter size (an empty one keeps none)
+        const fs = current.textContent ? size : num(current.attrs.fs, 0);
+        if (fs === num(current.attrs.fs, 0) && Math.abs(tall - height) < 0.2 && min === num(current.attrs.min, 0)) return;
+        editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, fs, min, h: tall }).setMeta('addToHistory', false));
       };
       const fitSoon = () => { if (!waiting) waiting = requestAnimationFrame(fit); };
+      // a box with a lot of writing saved earlier takes its right height as soon as the page is opened
+      if (node.textContent.trim().length > 60) fitSoon();
 
       dom.addEventListener('pointerdown', (down: PointerEvent) => {
         if (!editor.isEditable || down.button !== 0) return;
@@ -166,7 +227,6 @@ export const DiagramShape = Node.create({
         if (!canvas) return;
         const unit = canvas.getBoundingClientRect().width / 100;
         const start = { ...current.attrs } as Record<string, unknown>;
-        const height = canvas.getBoundingClientRect().height / unit;
         let next = start;
         let moved = false;
         const onMove = (e: PointerEvent) => {
@@ -174,8 +234,9 @@ export const DiagramShape = Node.create({
           moved = true;
           const dx = (e.clientX - down.clientX) / unit, dy = (e.clientY - down.clientY) / unit;
           next = grabbed === 'size'
-            ? { ...start, min: 0, w: round(clamp(num(start.w, 20) + dx, 4, 100 - num(start.x, 0))), h: round(clamp(num(start.h, 12) + dy, 0.8, height - num(start.y, 0))) }
-            : { ...start, x: round(clamp(num(start.x, 0) + dx, 0, 100 - num(start.w, 20))), y: round(clamp(num(start.y, 0) + dy, 0, Math.max(0, height - num(start.h, 12)))) };
+            // pulled clearly down = the writer wants it taller than its writing; pushed up = back to hugging
+            ? { ...start, min: 0, box: dy > 2 ? 'own' : dy < -2 && start.box === 'own' ? '' : start.box, w: round(clamp(num(start.w, 20) + dx, 4, 100 - num(start.x, 0))), h: round(clamp(num(start.h, 12) + dy, 0.8, 300)) }
+            : { ...start, x: round(clamp(num(start.x, 0) + dx, 0, 100 - num(start.w, 20))), y: round(clamp(num(start.y, 0) + dy, 0, 400)) };
           dom.setAttribute('style', shapeStyle(next));
         };
         const onUp = () => {
@@ -201,7 +262,7 @@ export const DiagramShape = Node.create({
         contentDOM: text,
         update: (updated: PMNode) => {
           if (updated.type !== current.type) return false;
-          const changed = !updated.content.eq(current.content) || ['w', 'h', 'size', 'fs', 'kind'].some((k) => updated.attrs[k] !== current.attrs[k]);
+          const changed = !updated.content.eq(current.content) || ['w', 'h', 'size', 'fs', 'kind', 'box', 'pin', 'edge'].some((k) => updated.attrs[k] !== current.attrs[k]);
           current = updated;
           paint();
           if (changed) fitSoon();
@@ -336,16 +397,4 @@ export function orderShape(editor: Editor, where: 'front' | 'back') {
   cursorNear(tr, target + at.node.nodeSize - 1);
   editor.view.dispatch(tr);
   editor.view.focus();
-}
-
-/** Makes the drawing area taller or shorter (never shorter than what is in it). */
-export function resizeDiagram(editor: Editor, by: number) {
-  const at = currentShape(editor);
-  if (!at) return;
-  let lowest = 10;
-  at.diagram.forEach((shape) => { lowest = Math.max(lowest, num(shape.attrs.y, 0) + num(shape.attrs.h, 0)); });
-  const { from, to } = editor.state.selection;
-  const tr = editor.state.tr.setNodeMarkup(at.diagramPos, undefined, { height: round(clamp(num(at.diagram.attrs.height, 50) + by, Math.min(lowest, 200), 200)) });
-  tr.setSelection(TextSelection.create(tr.doc, from, to));
-  editor.view.dispatch(tr);
 }

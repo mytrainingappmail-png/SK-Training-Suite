@@ -33,6 +33,53 @@ export function fitShape(kind: string, height: number, chosen: number, need: (si
   return { size, height: Math.ceil((need(size) / room) * 10) / 10 };
 }
 
+// ── a written box is exactly as tall as its writing ─────────────────────────
+
+/** The box-like shapes: their height can follow the writing. */
+const BOXES = new Set(['rect', 'round', 'textbox', 'speech', 'banner', 'hexagon', 'chevron', 'note', 'pinned']);
+export const isWritingBox = (kind: string) => BOXES.has(kind);
+/** Letter size of a box with a lot of writing in it. */
+export const SHAPE_TEXT_LONG = 2.2;
+const PAD = 1.4;
+
+/** A sentence or more (not a label like "Step 1"). */
+export const isLongWriting = (text: string, blocks: number) => text.trim().length > 60 || blocks >= 3;
+
+/** Height that holds writing `need` tall: the same small space above and below (more above for a pin, the tail of a bubble). */
+export function hugHeight(kind: string, need: number, pin: boolean): number {
+  const space = PAD * 2 + (pin || kind === 'pinned' ? 2.4 : 0);
+  return Math.ceil(((need + space) / (kind === 'speech' ? 0.76 : 1)) * 10) / 10;
+}
+
+// ── the drawing area is exactly as tall as what is drawn in it ───────────────
+
+export interface Placed { y: number; w: number; h: number; turn: number; pin: boolean }
+const EDGE = 1;
+
+/** Top and bottom a shape really covers, tilted or not. */
+export function shapeBounds(s: Placed): { top: number; bottom: number } {
+  const t = (s.turn * Math.PI) / 180;
+  const half = (Math.abs(s.w * Math.sin(t)) + Math.abs(s.h * Math.cos(t))) / 2;
+  const middle = s.y + s.h / 2;
+  return { top: middle - half - (s.pin ? 2 : 0), bottom: middle + half };
+}
+
+/** Where a shape has to start (from the left) so that no tilted corner is cut off at either side. */
+export function keepInside(x: number, s: Placed): number {
+  const t = (s.turn * Math.PI) / 180;
+  const half = (Math.abs(s.w * Math.cos(t)) + Math.abs(s.h * Math.sin(t))) / 2;
+  if (!s.turn || half > 50) return x;
+  const middle = x + s.w / 2;
+  return round(Math.min(100 - half, Math.max(half, middle)) - s.w / 2);
+}
+
+/** How far to lift the shapes and how tall the area then is - no empty band above or below. */
+export function hugDrawing(shapes: Placed[]): { lift: number; height: number } {
+  const all = shapes.map(shapeBounds);
+  const lift = round(Math.min(...all.map((b) => b.top)) - EDGE);
+  return { lift, height: round(Math.max(...all.map((b) => b.bottom)) - lift + EDGE) };
+}
+
 // a line that starts with a bullet sign or a number is a point of a list
 const BULLET = /^\s*[•●▪◦‣*–-]\s+(.*)$/;
 const NUMBER = /^\s*(\d{1,2})[.)]\s+(.*)$/;
@@ -86,5 +133,8 @@ export function cleanShapeHtml(html: string): string {
     if (kept.length) el.setAttribute('style', kept.map(([k, v]) => `${k}:${v}`).join(';'));
   });
   body.querySelectorAll('font, mark').forEach((el) => el.replaceWith(...Array.from(el.childNodes)));
+  const blank = (n: ChildNode | null) => !!n && !n.textContent?.trim();
+  while (blank(body.firstChild)) body.firstChild!.remove();
+  while (blank(body.lastChild)) body.lastChild!.remove();
   return body.innerHTML;
 }

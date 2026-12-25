@@ -50,7 +50,7 @@ import ImageEditModal from './ImageEditModal';
 import ImageAnnotator, { type Annotation } from './ImageAnnotator';
 import ImageCropper from './ImageCropper';
 import BackgroundRemover from './BackgroundRemover';
-import { Diagram, DiagramShape, addShape, currentShape, duplicateShape, insertDiagram, orderShape, removeDiagram, removeShape, resizeDiagram, setShape, swapShape } from './diagramExtension';
+import { Diagram, DiagramShape, addShape, currentShape, duplicateShape, insertDiagram, orderShape, removeDiagram, removeShape, setShape, swapShape } from './diagramExtension';
 import { cleanShapeHtml, textToShapeHtml } from './shapeFit';
 import { TextSizeKeys, stepTextSize } from './textSizeKeys';
 import { DIAGRAM_COLORS, READY_DIAGRAMS, SHAPE_KINDS, kindFromLabel, newShape } from './diagramData';
@@ -467,6 +467,8 @@ const TableHeaderWithColor = TableHeader.extend({
 // saved HTML is displayed later (Projects.tsx, course pages, etc.),
 // not just inside this editor. The actual CSS for each class lives
 // globally in src/index.css for exactly that reason.
+const OUTLINE_COLORS = ['#0F172A', '#1E3A8A', '#DC2626', '#059669', '#D97706', '#FFFFFF'];
+
 const TABLE_STYLES = [
   { value: 'plain',         label: 'Plain' },
   { value: 'striped',       label: 'Striped Rows' },
@@ -1834,27 +1836,36 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         const at = currentShape(editor);
         if (!at) return null;
         const btn = 'rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-indigo-50';
+        const btnOn = 'rounded-md border border-indigo-600 bg-indigo-600 px-2.5 py-1.5 font-semibold text-white';
         return (
           <div data-shape-bar className="flex flex-wrap items-center gap-1.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[&>*]:shrink-0 border-b border-indigo-100 bg-indigo-50/60 px-3 py-2 text-xs">
             <span className="font-bold text-indigo-900">Shape</span>
             {DIAGRAM_COLORS.map((c) => (
               <button key={c} type="button" aria-label={`Shape colour ${c}`} onClick={() => setShape(editor, { fill: c })} style={{ backgroundColor: c }} className={`h-6 w-6 rounded-full border-2 ${at.node.attrs.fill === c ? 'border-indigo-600 ring-2 ring-indigo-300' : 'border-slate-300'}`} />
             ))}
-            <input type="color" aria-label="Any shape colour" value={String(at.node.attrs.fill)} onChange={(e) => setShape(editor, { fill: e.target.value })} className="h-7 w-8 cursor-pointer rounded border border-slate-300 bg-white" />
+            <input type="color" aria-label="Any shape colour" value={String(at.node.attrs.fill) === 'none' ? '#ffffff' : String(at.node.attrs.fill)} onChange={(e) => setShape(editor, { fill: e.target.value })} className="h-7 w-8 cursor-pointer rounded border border-slate-300 bg-white" />
+            <button type="button" aria-pressed={at.node.attrs.fill === 'none'} className={at.node.attrs.fill === 'none' ? btnOn : btn} onClick={() => setShape(editor, { fill: 'none', edge: at.node.attrs.edge || '#1E3A8A' })} title="No colour inside the box, only its outline">⊘ No colour</button>
+            <span className="mx-1 font-bold text-indigo-900">Outline</span>
+            {OUTLINE_COLORS.map((c) => (
+              <button key={c} type="button" aria-label={`Outline colour ${c}`} onClick={() => setShape(editor, { edge: c })} style={{ borderColor: c }} className={`h-6 w-6 rounded-md border-[3px] bg-white ${at.node.attrs.edge === c ? 'ring-2 ring-indigo-400' : ''}`} />
+            ))}
+            <input type="color" aria-label="Any outline colour" value={String(at.node.attrs.edge || '#1e3a8a')} onChange={(e) => setShape(editor, { edge: e.target.value })} className="h-7 w-8 cursor-pointer rounded border border-slate-300 bg-white" />
+            <button type="button" className={btn} onClick={() => setShape(editor, { edge: '' })}>No outline</button>
             <button type="button" className={btn} onMouseDown={(e) => e.preventDefault()} onClick={() => stepTextSize(editor, -1)} title="Smaller letters (Ctrl+[)">A−</button>
             <button type="button" className={btn} onMouseDown={(e) => e.preventDefault()} onClick={() => stepTextSize(editor, 1)} title="Bigger letters (Ctrl+])">A+</button>
-            <button type="button" className={btn} onClick={() => setShape(editor, { size: 0, fs: 2.6 })} title="The letters shrink and the shape grows by itself to hold the writing">Auto fit</button>
+            <button type="button" className={btn} onClick={() => setShape(editor, { size: 0, fs: 2.6, box: 'hug', min: 0 })} title="The box takes exactly the height of its writing">Fit box to text</button>
+            <button type="button" aria-pressed={at.node.attrs.va === 'top'} className={at.node.attrs.va === 'top' ? btnOn : btn} onClick={() => setShape(editor, { va: at.node.attrs.va === 'top' ? '' : 'top' })} title="Keep the writing at the top of the box">Text at top</button>
             <button type="button" className={btn} onClick={() => setShape(editor, { turn: (Number(at.node.attrs.turn) - 15) % 360 })}>⟲ Tilt</button>
             <button type="button" className={btn} onClick={() => setShape(editor, { turn: (Number(at.node.attrs.turn) + 15) % 360 })}>⟳ Tilt</button>
             <button type="button" className={btn} onClick={() => swapShape(editor)}>⇄ Horizontal / Vertical</button>
             <button type="button" aria-pressed={!!Number(at.node.attrs.shadow)} className={btn} onClick={() => setShape(editor, { shadow: Number(at.node.attrs.shadow) ? 0 : 1 })}>Shadow</button>
+            <button type="button" aria-pressed={!!Number(at.node.attrs.depth)} className={Number(at.node.attrs.depth) ? btnOn : btn} onClick={() => setShape(editor, { depth: Number(at.node.attrs.depth) ? 0 : 1 })}>3D</button>
+            <button type="button" aria-pressed={!!Number(at.node.attrs.pin)} className={Number(at.node.attrs.pin) ? btnOn : btn} onClick={() => setShape(editor, { pin: Number(at.node.attrs.pin) ? 0 : 1 })}>📌 Pin</button>
             <button type="button" className={btn} onClick={() => orderShape(editor, 'front')}>To front</button>
             <button type="button" className={btn} onClick={() => orderShape(editor, 'back')}>To back</button>
             <button type="button" className={btn} onClick={() => duplicateShape(editor)}>Copy shape</button>
             <button type="button" className={`${btn} text-red-600`} onClick={() => removeShape(editor)}>Delete shape</button>
             <span className="mx-1 font-bold text-indigo-900">Diagram</span>
-            <button type="button" className={btn} onClick={() => resizeDiagram(editor, 8)}>Taller</button>
-            <button type="button" className={btn} onClick={() => resizeDiagram(editor, -8)}>Shorter</button>
             <button type="button" className={`${btn} text-red-600`} onClick={() => { if (window.confirm('Delete the whole diagram?')) removeDiagram(editor); }}>Delete diagram</button>
           </div>
         );

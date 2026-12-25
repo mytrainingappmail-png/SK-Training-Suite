@@ -42,8 +42,29 @@ export function kindFromLabel(label: string): string {
   return names[l] ?? SHAPE_KINDS.find((k) => k.label.toLowerCase() === l)?.kind ?? 'rect';
 }
 
+// the corners of the pointed shapes, as in the style sheet - their outline is drawn along these
+const CORNERS: Record<string, string> = {
+  diamond: '50 0 100 50 50 100 0 50', triangle: '50 0 100 100 0 100', pentagon: '50 0 100 38 82 100 18 100 0 38',
+  hexagon: '22 0 78 0 100 50 78 100 22 100 0 50', star: '50 0 62 35 100 36 70 58 81 95 50 73 19 95 30 58 0 36 38 35',
+  plus: '34 0 66 0 66 34 100 34 100 66 66 66 66 100 34 100 34 66 0 66 0 34 34 34',
+  'arrow-right': '0 28 58 28 58 0 100 50 58 100 58 72 0 72', 'arrow-left': '100 28 42 28 42 0 0 50 42 100 42 72 100 72',
+  'arrow-up': '28 100 28 42 0 42 50 0 100 42 72 42 72 100', 'arrow-down': '28 0 28 58 0 58 50 100 100 58 72 58 72 0',
+  'arrow-both': '0 50 22 0 22 30 78 30 78 0 100 50 78 100 78 70 22 70 22 100', chevron: '0 0 82 0 100 50 82 100 0 100 14 50',
+  speech: '0 0 100 0 100 76 42 76 22 100 24 76 0 76', banner: '0 0 100 0 92 50 100 100 0 100 8 50',
+  tape: '0 0 100 0 96 17 100 33 96 50 100 67 96 83 100 100 0 100 4 83 0 67 4 50 0 33 4 17',
+};
+
+/** The outline of a pointed shape as a picture laid on it (the half outside the shape is clipped away, leaving 3px). */
+export function outlineArt(kind: string, colour: string): string | null {
+  const points = CORNERS[kind];
+  if (!points) return null;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" viewBox="0 0 100 100"><polygon points="${points}" fill="none" stroke="${colour}" stroke-width="6" vector-effect="non-scaling-stroke"/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
 /** Writing colour that can be read on a shape of this colour. */
 export function inkFor(kind: string, fill: string): string {
+  if (fill === 'none') return '#0F172A';
   if (kind === 'textbox' || kind === 'tape' || kind === 'line') return '#0F172A';
   if (kind === 'text') return fill;
   const n = parseInt(fill.slice(1), 16);

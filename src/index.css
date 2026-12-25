@@ -262,9 +262,17 @@ ul[data-type="taskList"] > li[data-checked="true"] > div { text-decoration: line
     [data-diagram]:not(.ProseMirror [data-diagram]):not(:has(> [data-shape]:not([data-fs]))) { display: flex; flex-direction: column; gap: 0.6rem; aspect-ratio: auto !important; }
     [data-diagram]:not(.ProseMirror [data-diagram]):not(:has(> [data-shape]:not([data-fs]))) > [data-shape] { position: relative !important; left: auto !important; top: auto !important; width: 100% !important; height: auto !important; min-height: 4rem; padding: 0.9rem 0.6rem; font-size: 15px !important; transform: none !important; }
   }
+  /* written boxes keep the same small space at the sides; the drawing stays a sensible size on a wide screen, so the
+     words in it are never huge and it looks the same everywhere */
+  [data-diagram] { max-width: 760px; margin-left: auto; margin-right: auto; }
+  :is([data-shape="rect"], [data-shape="round"], [data-shape="textbox"], [data-shape="speech"], [data-shape="note"], [data-shape="pinned"])[data-fs] [data-shape-text] { padding: 0 1.6cqw; }
+  :is([data-shape="banner"], [data-shape="hexagon"], [data-shape="chevron"])[data-fs] [data-shape-text] { padding: 0 15%; }
+  [data-shape] [data-shape-text] li, [data-shape] [data-shape-text] p { margin: 0 !important; }
   [data-shape="circle"][data-fs] [data-shape-text] { max-width: 82%; }
   [data-shape="diamond"][data-fs] [data-shape-text] { max-width: 66%; }
   [data-shape][data-shadow] { filter: drop-shadow(0 4px 6px rgb(15 23 42 / 0.35)); }
+  [data-shape][data-va="top"] { align-items: flex-start; }
+  [data-shape][data-va="top"] [data-shape-text] { align-self: flex-start; margin-top: 1.4cqw; }
   [data-shape="round"]::before { border-radius: 2cqw; }
   [data-shape="circle"]::before { border-radius: 50%; }
   [data-shape="diamond"]::before { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
@@ -293,6 +301,18 @@ ul[data-type="taskList"] > li[data-checked="true"] > div { text-decoration: line
   [data-shape="tape"]::before { opacity: 0.55; clip-path: polygon(0 0, 100% 0, 96% 17%, 100% 33%, 96% 50%, 100% 67%, 96% 83%, 100% 100%, 0 100%, 4% 83%, 0 67%, 4% 50%, 0 33%, 4% 17%); }
 
   /* editing handles */
+  /* outline, no colour, 3D and pin - after the shape designs above, so they win */
+  [data-shape][data-nofill]::before { background-color: transparent; }
+  [data-shape][data-edge]::before { box-shadow: inset 0 0 0 3px var(--ln); }
+  [data-shape="textbox"][data-edge]::before { border-color: var(--ln); box-shadow: inset 0 0 0 1px var(--ln); }
+  [data-shape][data-edge][data-art]::before { box-shadow: none; background-image: var(--art); background-size: 100% 100%; background-repeat: no-repeat; }
+  [data-shape][data-depth] { --side: color-mix(in srgb, var(--sh) 55%, #000); filter: drop-shadow(0.25cqw 0.25cqw 0 var(--side)) drop-shadow(0.25cqw 0.25cqw 0 var(--side)) drop-shadow(0.25cqw 0.25cqw 0 var(--side)) drop-shadow(0.5cqw 0.9cqw 0.9cqw rgb(15 23 42 / 0.35)); }
+  /* a box with no colour: only its frame stands out - the writing must not get a shadow of its own */
+  [data-shape][data-depth][data-nofill] { filter: none; }
+  [data-shape][data-depth][data-nofill]:not([data-art])::before { box-shadow: inset 0 0 0 3px var(--ln, #475569), 0.3cqw 0.3cqw 0 var(--ln, #475569), 0.6cqw 0.6cqw 0 var(--ln, #475569), 0.9cqw 1.2cqw 1.2cqw rgb(15 23 42 / 0.3); }
+  [data-shape][data-depth]:not([data-nofill], [data-shape="note"], [data-shape="pinned"])::before { background-image: linear-gradient(180deg, rgb(255 255 255 / 0.3), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / 0.22)); }
+  [data-shape][data-depth][data-art]:not([data-nofill])::before { background-image: var(--art), linear-gradient(180deg, rgb(255 255 255 / 0.3), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / 0.22)); background-size: 100% 100%; }
+  [data-shape][data-pin]::after { content: '📌'; position: absolute; left: 50%; top: 0; right: auto; bottom: auto; width: auto; height: auto; transform: translate(-50%, -55%); font-size: max(14px, 3.2cqw); line-height: 1; background: none; border-radius: 0; box-shadow: none; z-index: 3; }
   .ProseMirror [data-diagram] { outline: 1px dashed #c7d2fe; outline-offset: 2px; isolation: isolate; }
   .ProseMirror [data-shape] { cursor: move; }
   .ProseMirror [data-shape][data-active] { cursor: text; outline: 2px solid #4f46e5; z-index: 2; }
