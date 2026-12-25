@@ -102,7 +102,18 @@ const beforeAfterHtml = () => table(
 const bigNumbersHtml = () => table(`<tr>${[['#FEF3C7', '50 L'], ['#DCFCE7', '3 BHK'], ['#DBEAFE', '2026']]
   .map(([bg, n]) => cellOf('td', `<p style="text-align: center"><span style="font-size: 36px"><strong>${n}</strong></span></p><p style="text-align: center">What this number means</p>`, bg)).join('')}</tr>`);
 
+// designed pieces a page can open and close with: a title banner, a takeaway card, a quote and customer profile cards
+const bannerHtml = () => '<div data-callout="banner" data-look="solid" data-color="#1E3A8A"><h2 style="text-align: center"><span style="color: #FCD34D">Your title here</span></h2><p style="text-align: center">One line about what this lesson gives the reader</p></div><p></p>';
+const takeawayHtml = () => '<div data-callout="takeaway" data-look="band" data-color="#0F766E" data-title="✅ Key takeaways"><ul><li><p>First thing to remember</p></li><li><p>Second thing to remember</p></li><li><p>Third thing to remember</p></li></ul></div><p></p>';
+const quoteHtml = () => '<div data-callout="bigquote" data-look="card" data-color="#B8860B"><p style="text-align: center"><span style="font-size: 22px"><em>“Write a line worth remembering”</em></span></p><p style="text-align: center">— Who said it</p></div><p></p>';
+const profilesHtml = () => table(`<tr>${[['#DBEAFE', '👫', 'Young couple', 'First home'], ['#DCFCE7', '👨‍👩‍👧', 'Growing family', 'Upgrade to a bigger home'], ['#FEF3C7', '💼', 'Investor', 'Rental and growth']]
+  .map(([bg, icon, name, need]) => cellOf('td', `<p style="text-align: center"><span style="font-size: 32px">${icon}</span></p><p style="text-align: center"><strong>${name}</strong></p><p style="text-align: center">${need}</p>`, bg)).join('')}</tr>`);
+
 export const BLOCK_CHOICES: { id: string; label: string; html: () => string }[] = [
+  { id: 'banner', label: '🏅 Title banner', html: bannerHtml },
+  { id: 'takeaway', label: '✅ Key takeaways card', html: takeawayHtml },
+  { id: 'quote', label: '💬 Big quote card', html: quoteHtml },
+  { id: 'profiles', label: '👥 Customer profile cards', html: profilesHtml },
   { id: 'steps', label: '🪜 Steps (1-2-3-4)', html: stepsHtml },
   { id: 'proscons', label: '👍👎 Good side / Watch out', html: prosConsHtml },
   { id: 'beforeafter', label: '⏮⏭ Before / After', html: beforeAfterHtml },

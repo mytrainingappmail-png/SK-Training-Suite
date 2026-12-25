@@ -1,11 +1,13 @@
 // A diagram that lives on the page itself: shapes are dragged and resized like in PowerPoint and you type straight into
-// them, so every button of the word toolbar (bold, colour, size…) works on that writing. Saved as plain HTML boxes
+// them, so every button of the word toolbar (bold, colour, size, bullets, alignment…) works on that writing. Saved as plain HTML boxes
 // placed in "container width" units, so readers see the same picture, scaled to their screen.
 
 import { Node, type Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { TextSelection } from '@tiptap/pm/state';
+import { TextSelection, type Transaction } from '@tiptap/pm/state';
+import type { ResolvedPos } from '@tiptap/pm/model';
 import { inkFor, newShape, type ShapeSpec } from './diagramData';
+import { fitShape } from './shapeFit';
 
 const num = (v: unknown, fallback: number) => {
   const n = parseFloat(String(v));
@@ -17,12 +19,17 @@ const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(mi
 export function shapeStyle(a: Record<string, unknown>): string {
   const fill = /^#[0-9a-fA-F]{6}$/.test(String(a.fill)) ? String(a.fill) : '#1E3A8A';
   const turn = num(a.turn, 0);
-  return `left:${num(a.x, 0)}cqw;top:${num(a.y, 0)}cqw;width:${num(a.w, 20)}cqw;height:${num(a.h, 12)}cqw;--sh:${fill};color:${inkFor(String(a.kind), fill)}${turn ? `;transform:rotate(${turn}deg)` : ''}`;
+  // letters follow the drawing's width, so what fits while writing fits on every screen
+  const fs = num(a.fs, 0);
+  // (order: how the boxes follow one another where a phone stacks them - top to bottom, then left to right)
+  const letters = fs > 0 ? `;font-size:clamp(5px,${fs}cqw,${Math.round(fs * 7)}px);order:${Math.round(num(a.y, 0)) * 1000 + Math.round(num(a.x, 0))}` : '';
+  return `left:${num(a.x, 0)}cqw;top:${num(a.y, 0)}cqw;width:${num(a.w, 20)}cqw;height:${num(a.h, 12)}cqw;--sh:${fill};color:${inkFor(String(a.kind), fill)}${letters}${turn ? `;transform:rotate(${turn}deg)` : ''}`;
 }
 
 const shapeDom = (a: Record<string, unknown>): Record<string, string> => ({
   'data-shape': String(a.kind), 'data-x': String(a.x), 'data-y': String(a.y), 'data-w': String(a.w), 'data-h': String(a.h),
-  'data-fill': String(a.fill), 'data-turn': String(a.turn ?? 0), ...(Number(a.shadow) ? { 'data-shadow': '1' } : {}), style: shapeStyle(a),
+  'data-fill': String(a.fill), 'data-turn': String(a.turn ?? 0), ...(Number(a.shadow) ? { 'data-shadow': '1' } : {}),
+  ...(num(a.fs, 0) > 0 ? { 'data-fs': String(a.fs) } : {}), ...(num(a.size, 0) > 0 ? { 'data-size': String(a.size) } : {}), ...(num(a.min, 0) > 0 ? { 'data-min': String(a.min) } : {}), style: shapeStyle(a),
 });
 
 const attr = (name: string, fallback: string | number) => ({
@@ -53,7 +60,8 @@ export const Diagram = Node.create({
 
 export const DiagramShape = Node.create({
   name: 'diagramShape',
-  content: 'inline*',
+  // lines, bullet points and numbered points (a saved shape with plain words is read as one line)
+  content: '(paragraph | bulletList | orderedList)+',
   isolating: true,
   defining: true,
   priority: 200,
@@ -61,6 +69,9 @@ export const DiagramShape = Node.create({
     return {
       kind: { default: 'rect', parseHTML: (el: HTMLElement) => el.getAttribute('data-shape') || 'rect', renderHTML: () => ({}) },
       x: attr('x', 0), y: attr('y', 0), w: attr('w', 26), h: attr('h', 14), fill: attr('fill', '#1E3A8A'), turn: attr('turn', 0), shadow: attr('shadow', 0),
+      // fs = letter size in use; size = the size the writer chose (0 = fit the writing by itself)
+      // min = the writer's own height, kept while the shape is grown to hold the writing
+      fs: attr('fs', 0), size: attr('size', 0), min: attr('min', 0),
     };
   },
   parseHTML() {
@@ -70,22 +81,15 @@ export const DiagramShape = Node.create({
     return ['div', shapeDom(node.attrs), ['div', { 'data-shape-text': '' }, 0]];
   },
   addKeyboardShortcuts() {
-    // Enter starts a new line inside the shape instead of breaking the shape in two
-    // and Ctrl+A selects the writing of that shape only, not the whole page
-    const inside = () => this.editor.state.selection.$from.parent.type.name === this.name;
-    // (the editor's own "line break" command refuses inside an isolated box, so the break is put in directly)
-    const lineBreak = () => {
-      if (!inside()) return false;
-      const { state, view } = this.editor;
-      view.dispatch(state.tr.replaceSelectionWith(state.schema.nodes.hardBreak.create()).scrollIntoView());
-      return true;
-    };
+    // Ctrl+A selects the writing of this shape only, not the whole page
     return {
-      Enter: lineBreak,
-      'Shift-Enter': lineBreak,
       'Mod-a': () => {
-        const { $from } = this.editor.state.selection;
-        return inside() ? this.editor.commands.setTextSelection({ from: $from.start(), to: $from.end() }) : false;
+        const { state } = this.editor;
+        const { $from } = state.selection;
+        const depth = shapeDepth($from);
+        if (!depth) return false;
+        this.editor.view.dispatch(state.tr.setSelection(TextSelection.between(state.doc.resolve($from.start(depth)), state.doc.resolve($from.end(depth)))));
+        return true;
       },
     };
   },
@@ -114,6 +118,43 @@ export const DiagramShape = Node.create({
       paint();
       editor.on('selectionUpdate', paint);
 
+      // after the writing (or the shape's size) changes: smaller letters, then a taller shape, so nothing spills out
+      let waiting = 0;
+      const fit = () => {
+        waiting = 0;
+        const pos = getPos();
+        const canvas = dom.closest('[data-diagram]') as HTMLElement | null;
+        if (!editor.isEditable || pos === undefined || !canvas || current.attrs.kind === 'line') return;
+        const unit = canvas.getBoundingClientRect().width / 100;
+        if (!unit) return;
+        const before = dom.style.fontSize;
+        const need = (size: number) => {
+          dom.style.fontSize = `${size * unit}px`;
+          return text.offsetHeight / unit;
+        };
+        const height = num(current.attrs.h, 12);
+        const own = num(current.attrs.min, 0) || height;
+        const got = fitShape(String(current.attrs.kind), own, num(current.attrs.size, 0), need);
+        dom.style.fontSize = before;
+        const min = got.height > own ? own : 0;
+        // a shape that was written in carries its letter size (an empty one keeps none)
+        const fs = current.textContent ? got.size : num(current.attrs.fs, 0);
+        if (fs === num(current.attrs.fs, 0) && got.height === height && min === num(current.attrs.min, 0)) return;
+        const tr = editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, fs, min, h: got.height });
+        const $pos = editor.state.doc.resolve(pos);
+        const y = num(current.attrs.y, 0);
+        const area = num($pos.parent.attrs.height, 50);
+        let next = Math.max(area, y + got.height + 2);
+        // the drawing area that grew for this shape comes back with it
+        if (got.height < height && Math.abs(area - (y + height + 2)) < 0.2) {
+          next = y + got.height + 2;
+          $pos.parent.forEach((other) => { if (other !== $pos.nodeAfter) next = Math.max(next, num(other.attrs.y, 0) + num(other.attrs.h, 0) + 2); });
+        }
+        if (round(next) !== area) tr.setNodeMarkup($pos.before(), undefined, { ...$pos.parent.attrs, height: round(next) });
+        editor.view.dispatch(tr.setMeta('addToHistory', false));
+      };
+      const fitSoon = () => { if (!waiting) waiting = requestAnimationFrame(fit); };
+
       dom.addEventListener('pointerdown', (down: PointerEvent) => {
         if (!editor.isEditable || down.button !== 0) return;
         const grabbed = (down.target as HTMLElement).getAttribute?.('data-shape-handle');
@@ -133,7 +174,7 @@ export const DiagramShape = Node.create({
           moved = true;
           const dx = (e.clientX - down.clientX) / unit, dy = (e.clientY - down.clientY) / unit;
           next = grabbed === 'size'
-            ? { ...start, w: round(clamp(num(start.w, 20) + dx, 4, 100 - num(start.x, 0))), h: round(clamp(num(start.h, 12) + dy, 0.8, height - num(start.y, 0))) }
+            ? { ...start, min: 0, w: round(clamp(num(start.w, 20) + dx, 4, 100 - num(start.x, 0))), h: round(clamp(num(start.h, 12) + dy, 0.8, height - num(start.y, 0))) }
             : { ...start, x: round(clamp(num(start.x, 0) + dx, 0, 100 - num(start.w, 20))), y: round(clamp(num(start.y, 0) + dy, 0, Math.max(0, height - num(start.h, 12)))) };
           dom.setAttribute('style', shapeStyle(next));
         };
@@ -146,7 +187,7 @@ export const DiagramShape = Node.create({
           const tr = editor.state.tr;
           if (moved) tr.setNodeMarkup(pos, undefined, next);
           // put the cursor in the shape, so the toolbar acts on it
-          tr.setSelection(TextSelection.create(tr.doc, pos + current.nodeSize - 1));
+          cursorNear(tr, pos + current.nodeSize - 1);
           editor.view.dispatch(tr);
           editor.view.focus();
         };
@@ -160,13 +201,15 @@ export const DiagramShape = Node.create({
         contentDOM: text,
         update: (updated: PMNode) => {
           if (updated.type !== current.type) return false;
+          const changed = !updated.content.eq(current.content) || ['w', 'h', 'size', 'fs', 'kind'].some((k) => updated.attrs[k] !== current.attrs[k]);
           current = updated;
           paint();
+          if (changed) fitSoon();
           return true;
         },
         ignoreMutation: (m) => m.target === dom || !text.contains(m.target),
         stopEvent: (e: Event) => !!(e.target as HTMLElement).getAttribute?.('data-shape-handle'),
-        destroy: () => { editor.off('selectionUpdate', paint); },
+        destroy: () => { editor.off('selectionUpdate', paint); if (waiting) cancelAnimationFrame(waiting); },
       };
     };
   },
@@ -176,16 +219,28 @@ export const DiagramShape = Node.create({
 
 export interface ShapeAt { pos: number; node: PMNode; diagramPos: number; diagram: PMNode }
 
+/** How deep the cursor's shape is (0 = not inside a shape). */
+function shapeDepth($pos: ResolvedPos): number {
+  for (let d = $pos.depth; d > 1; d -= 1) if ($pos.node(d).type.name === 'diagramShape') return d;
+  return 0;
+}
+
+/** Puts the cursor in the writing nearest to `pos` (before it, unless told to look after). */
+function cursorNear(tr: Transaction, pos: number, bias: 1 | -1 = -1) {
+  return tr.setSelection(TextSelection.near(tr.doc.resolve(pos), bias));
+}
+
 /** The shape the cursor is in, if any. */
 export function currentShape(editor: Editor): ShapeAt | null {
   const { $from } = editor.state.selection;
-  if ($from.depth < 2 || $from.parent.type.name !== 'diagramShape') return null;
-  return { pos: $from.before(), node: $from.parent, diagramPos: $from.before($from.depth - 1), diagram: $from.node($from.depth - 1) };
+  const d = shapeDepth($from);
+  if (!d) return null;
+  return { pos: $from.before(d), node: $from.node(d), diagramPos: $from.before(d - 1), diagram: $from.node(d - 1) };
 }
 
 const content = (spec: ShapeSpec) => {
   const { text, ...attrs } = spec;
-  return { type: 'diagramShape', attrs, content: text ? [{ type: 'text', text }] : [] };
+  return { type: 'diagramShape', attrs, content: [{ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }] };
 };
 
 /** A new diagram at the cursor (or in place of `range`), with an empty line after it to carry on writing. */
@@ -203,7 +258,7 @@ export function insertDiagram(editor: Editor, height: number, shapes: ShapeSpec[
   }
   const tr = editor.state.tr.replaceWith(from, to, [node, editor.schema.nodes.paragraph.create()]);
   // cursor at the end of the first shape
-  tr.setSelection(TextSelection.create(tr.doc, from + 1 + node.firstChild!.nodeSize - 1));
+  cursorNear(tr, from + 1 + node.firstChild!.nodeSize - 1);
   editor.view.dispatch(tr.scrollIntoView());
   editor.view.focus();
 }
@@ -219,7 +274,7 @@ export function addShape(editor: Editor, kind: string, fill?: string) {
   const tr = editor.state.tr;
   tr.setNodeMarkup(at.diagramPos, undefined, { height: Math.max(num(at.diagram.attrs.height, 50), spec.y + spec.h + 2) });
   tr.insert(end, node);
-  tr.setSelection(TextSelection.create(tr.doc, end + node.nodeSize - 1));
+  cursorNear(tr, end + node.nodeSize - 1);
   editor.view.dispatch(tr);
   editor.view.focus();
 }
@@ -247,7 +302,7 @@ export function duplicateShape(editor: Editor) {
   const copy = at.node.type.create({ ...at.node.attrs, x: round(clamp(num(at.node.attrs.x, 0) + 4, 0, 96)), y: round(num(at.node.attrs.y, 0) + 4) }, at.node.content);
   const end = at.pos + at.node.nodeSize;
   const tr = editor.state.tr.insert(end, copy);
-  tr.setSelection(TextSelection.create(tr.doc, end + copy.nodeSize - 1));
+  cursorNear(tr, end + copy.nodeSize - 1);
   editor.view.dispatch(tr);
   editor.view.focus();
 }
@@ -265,8 +320,8 @@ export function removeShape(editor: Editor) {
   if (at.diagram.childCount === 1) { removeDiagram(editor); return; }
   const tr = editor.state.tr.delete(at.pos, at.pos + at.node.nodeSize);
   // stay in the same diagram: the shape before, or the one that moved up
-  const next = at.pos > at.diagramPos + 1 ? at.pos - 1 : at.pos + 1;
-  tr.setSelection(TextSelection.create(tr.doc, next));
+  if (at.pos > at.diagramPos + 1) cursorNear(tr, at.pos - 1);
+  else cursorNear(tr, at.pos + 1, 1);
   editor.view.dispatch(tr);
   editor.view.focus();
 }
@@ -278,7 +333,7 @@ export function orderShape(editor: Editor, where: 'front' | 'back') {
   const tr = editor.state.tr.delete(at.pos, at.pos + at.node.nodeSize);
   const target = where === 'back' ? at.diagramPos + 1 : tr.mapping.map(at.diagramPos + at.diagram.nodeSize - 1);
   tr.insert(target, at.node);
-  tr.setSelection(TextSelection.create(tr.doc, target + at.node.nodeSize - 1));
+  cursorNear(tr, target + at.node.nodeSize - 1);
   editor.view.dispatch(tr);
   editor.view.focus();
 }

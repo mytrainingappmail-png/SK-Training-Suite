@@ -199,6 +199,11 @@ main [contenteditable="true"] td, main [contenteditable="true"] th, .prose td, .
 [data-callout="goal"]::before { content: "🎯 Goal"; }
 [data-callout="fact"]::before { content: "✨ Did you know?"; }
 [data-callout="quote"]::before { content: "💬 Quote"; }
+/* boxes the owner added or changed carry their own name and design */
+[data-callout][data-title]::before { content: attr(data-title); }
+[data-callout][data-look="card"]::before { color: var(--bx); }
+[data-callout][data-look="band"][data-title]::before { margin: -10px -16px 10px; padding: 7px 16px; background: var(--bx); color: var(--bx-ink); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+[data-callout][data-look="solid"] :is(h1, h2, h3, h4, p, li, strong) { color: inherit; }
 
 /* Checklists (editor and reader): a tick box beside each line */
 ul[data-type="taskList"] { list-style: none !important; padding-left: 0 !important; margin: 8px 0; }
@@ -228,6 +233,22 @@ ul[data-type="taskList"] > li[data-checked="true"] > div { text-decoration: line
   [data-shape]::before { content: ''; position: absolute; inset: 0; background: var(--sh); }
   [data-shape], [data-shape]::before { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   [data-shape-text] { position: relative; min-width: 1ch; max-width: 100%; padding: 0 0.3em; overflow-wrap: anywhere; }
+  /* a list sits as one block in the middle of the shape (left or right when its lines are aligned so) */
+  [data-shape] [data-shape-text] { width: 100%; }
+  [data-shape] [data-shape-text] p { margin: 0; }
+  [data-shape] [data-shape-text] ul, [data-shape] [data-shape-text] ol { display: table; margin: 0 auto; padding-left: 1.3em; text-align: left; }
+  [data-shape] [data-shape-text] ul { list-style: disc outside; }
+  [data-shape] [data-shape-text] ol { list-style: decimal outside; }
+  [data-shape] [data-shape-text] li { margin: 0; }
+  [data-shape] [data-shape-text] :is(ul, ol):has(p[style*="text-align: left"]) { margin-left: 0; }
+  [data-shape] [data-shape-text] :is(ul, ol):has(p[style*="text-align: right"]) { margin-right: 0; }
+  /* on a phone, a drawing made only of written boxes is read one box under the other, in letters of a readable size */
+  @media (max-width: 520px) {
+    [data-diagram]:not(.ProseMirror [data-diagram]):not(:has(> [data-shape]:not([data-fs]))) { display: flex; flex-direction: column; gap: 0.6rem; aspect-ratio: auto !important; }
+    [data-diagram]:not(.ProseMirror [data-diagram]):not(:has(> [data-shape]:not([data-fs]))) > [data-shape] { position: relative !important; left: auto !important; top: auto !important; width: 100% !important; height: auto !important; min-height: 4rem; padding: 0.9rem 0.6rem; font-size: 15px !important; transform: none !important; }
+  }
+  [data-shape="circle"][data-fs] [data-shape-text] { max-width: 82%; }
+  [data-shape="diamond"][data-fs] [data-shape-text] { max-width: 66%; }
   [data-shape][data-shadow] { filter: drop-shadow(0 4px 6px rgb(15 23 42 / 0.35)); }
   [data-shape="round"]::before { border-radius: 2cqw; }
   [data-shape="circle"]::before { border-radius: 50%; }

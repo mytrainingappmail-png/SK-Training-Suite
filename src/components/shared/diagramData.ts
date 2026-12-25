@@ -3,7 +3,7 @@
 
 export interface ShapeSpec { kind: string; x: number; y: number; w: number; h: number; fill: string; text?: string; turn?: number }
 
-export const DIAGRAM_COLORS = ['#1E3A8A', '#2563EB', '#0F766E', '#059669', '#D97706', '#DC2626', '#DB2777', '#7C3AED', '#1E293B', '#FDE047', '#FBCFE8', '#BAE6FD', '#BBF7D0', '#E7D9A8', '#FFFFFF'];
+export const DIAGRAM_COLORS = ['#1E3A8A', '#2563EB', '#0F766E', '#059669', '#D97706', '#DC2626', '#DB2777', '#7C3AED', '#1E293B', '#FDE047', '#FBCFE8', '#BAE6FD', '#BBF7D0', '#E7D9A8', '#FEF3C7', '#DBEAFE', '#F3E8FF', '#F8FAFC', '#FFFFFF'];
 
 /** kind, name, usual width, height, colour */
 const KINDS: [string, string, number, number, string][] = [

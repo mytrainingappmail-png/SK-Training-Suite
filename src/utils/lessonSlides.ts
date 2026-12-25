@@ -58,7 +58,7 @@ export function htmlToSlides(html: string, fallbackTitle: string): Slide[] {
         });
       } else if (node.hasAttribute('data-callout')) {
         const kind = node.getAttribute('data-callout') as PointKind;
-        add({ text: clean(node.textContent), kind: BOX_KINDS.includes(kind) ? kind : 'tip' });
+        add({ text: clean(node.textContent), kind: BOX_KINDS.includes(kind) ? kind : node.hasAttribute('data-look') ? 'text' : 'tip' });
       } else if (tag === 'img') {
         image(node);
       } else if (!['script', 'style', 'svg', 'audio', 'video', 'iframe'].includes(tag)) {

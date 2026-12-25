@@ -75,19 +75,44 @@ export const calloutStyle = (id: unknown) => {
   return `border-left:5px solid ${c.border};background-color:${c.fill};color:#1E293B;border-radius:10px;padding:8px 14px;margin:10px 0`;
 };
 
+/** The designs a box can have. 'side' is how the app's own boxes look. */
+export type BoxLook = 'side' | 'card' | 'solid' | 'band';
+export const BOX_LOOKS: [BoxLook, string][] = [['side', 'Line on the side'], ['card', 'Card with a border'], ['solid', 'Full colour'], ['band', 'Colour heading']];
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+/** The colour mixed with white, for the soft inside of a box. */
+export const tint = (hex: string, white = 0.91) => `#${channels(hex).map((c) => Math.round(c + (255 - c) * white).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+const inkOn = (hex: string) => { const [r, g, b] = channels(hex); return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#0F172A' : '#FFFFFF'; };
+
+export function customBoxStyle(look: unknown, color: unknown): string {
+  const c = HEX.test(String(color)) ? String(color) : '#1E3A8A';
+  const vars = `--bx:${c};--bx-ink:${inkOn(c)};`;
+  if (look === 'card') return `${vars}border:2px solid ${c};background-color:#FFFFFF;color:#1E293B;border-radius:14px;padding:12px 16px;margin:12px 0;box-shadow:0 6px 16px rgba(15,23,42,0.10)`;
+  if (look === 'solid') return `${vars}background-color:${c};color:${inkOn(c)};border-radius:14px;padding:14px 18px;margin:12px 0`;
+  if (look === 'band') return `${vars}border:1px solid ${c};background-color:${tint(c)};color:#1E293B;border-radius:12px;padding:10px 16px;margin:12px 0;overflow:hidden`;
+  return `${vars}border-left:5px solid ${c};background-color:${tint(c)};color:#1E293B;border-radius:10px;padding:8px 14px;margin:10px 0`;
+}
+
 export const Callout = Node.create({
   name: 'callout',
   group: 'block',
   content: 'block+',
   defining: true,
   addAttributes() {
-    return { kind: { default: 'tip', parseHTML: (el: HTMLElement) => el.getAttribute('data-callout'), renderHTML: () => ({}) } };
+    const own = (name: string) => ({ default: null, parseHTML: (el: HTMLElement) => el.getAttribute(name), renderHTML: () => ({}) });
+    // title, look and color are set only for boxes the owner added or changed, and for the ready blocks
+    return { kind: { default: 'tip', parseHTML: (el: HTMLElement) => el.getAttribute('data-callout'), renderHTML: () => ({}) }, title: own('data-title'), look: own('data-look'), color: own('data-color') };
   },
   parseHTML() {
     return [{ tag: 'div[data-callout]' }];
   },
   renderHTML({ node, HTMLAttributes }) {
-    return ['div', mergeAttributes(HTMLAttributes, { 'data-callout': node.attrs.kind, style: calloutStyle(node.attrs.kind) }), 0];
+    const { kind, title, look, color } = node.attrs;
+    const extra = look
+      ? { 'data-look': look, 'data-color': color, ...(title ? { 'data-title': title } : {}), style: customBoxStyle(look, color) }
+      : { style: calloutStyle(kind) };
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-callout': kind, ...extra }), 0];
   },
 });
 

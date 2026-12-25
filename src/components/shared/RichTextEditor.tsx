@@ -31,7 +31,9 @@ import { TextSelection } from '@tiptap/pm/state';
 import { ResizableNodeView } from '@tiptap/core';
 import { attachMoveGrip, nudgePicture, stretchableShape } from './imageDrag';
 import { ColorPanel, PagePanel } from './StyleMenus';
-import { CALLOUTS, Callout, GOLD, GOLD_SHINE, GlitterHighlight, GlitterText, hasPageLook, joinPage, pageStyle, splitPage, type PageLook } from './textStyling';
+import BoxMenu from './BoxMenu';
+import type { BoxStyle } from '../../services/platformTexts/boxStyleService';
+import { Callout, GOLD, GOLD_SHINE, GlitterHighlight, GlitterText, hasPageLook, joinPage, pageStyle, splitPage, type PageLook } from './textStyling';
 import { canJoinNextLine, joinNextLine, shapeIntoText, shapeOutOfText, textEndBefore } from './shapeInline';
 import { removeTableKeepContent } from './tableRemove';
 import { InlinePicture, INLINE_PICTURE_SIZES, INLINE_PICTURE_LINES, cleanInlineEm, cleanInlineLine, cleanInlineWidth, cleanInlineFit } from './inlinePicture';
@@ -47,6 +49,8 @@ import ImageAnnotator, { type Annotation } from './ImageAnnotator';
 import ImageCropper from './ImageCropper';
 import BackgroundRemover from './BackgroundRemover';
 import { Diagram, DiagramShape, addShape, currentShape, duplicateShape, insertDiagram, orderShape, removeDiagram, removeShape, resizeDiagram, setShape, swapShape } from './diagramExtension';
+import { cleanShapeHtml, textToShapeHtml } from './shapeFit';
+import { TextSizeKeys, stepTextSize } from './textSizeKeys';
 import { DIAGRAM_COLORS, READY_DIAGRAMS, SHAPE_KINDS, kindFromLabel, newShape } from './diagramData';
 import { PICTURE_EFFECTS, toggleEffect } from './pictureEffects';
 import { AudioClip } from './audioExtension';
@@ -290,6 +294,11 @@ function clearDraft(key: string) {
 
 const FONT_FAMILIES = ['Arial', 'Georgia', 'Times New Roman', 'Verdana', 'Helvetica', 'Courier New', 'Trebuchet MS'];
 
+const inShape = ($from: { depth: number; node: (d: number) => { type: { name: string } } }) => {
+  for (let d = $from.depth; d > 1; d -= 1) if ($from.node(d).type.name === 'diagramShape') return true;
+  return false;
+};
+
 const FONT_SIZES = [
   { label: 'Small',   value: '14px' },
   { label: 'Normal',  value: '16px' },
@@ -300,9 +309,9 @@ const FONT_SIZES = [
 ];
 
 // The little popup over selected words offers a short list; "Use my colour" gives any other.
-const POPUP_TEXT_COLORS = ['#000000', '#475569', '#DC2626', '#C2410C', '#15803D', '#0F766E', '#1D4ED8', '#5B21B6', '#BE185D', '#7C2D12', '#FFFFFF'];
+const POPUP_TEXT_COLORS = ['#000000', '#475569', '#DC2626', '#C2410C', '#15803D', '#0F766E', '#1D4ED8', '#5B21B6', '#BE185D', '#7C2D12', '#FFFFFF', '#FDE68A', '#BAE6FD', '#BBF7D0'];
 // Full text-colour menu: greys, then every hue from dark to light.
-// Every shade here is deep enough to read clearly on a white page (no pastel / washed-out colours).
+// Deep shades read clearly on a white page; white and the light shades at the end are for dark boxes and shapes.
 const TEXT_PALETTE = [
   '#000000', '#0F172A', '#1E293B', '#334155', '#475569', '#64748B',
   '#450A0A', '#7F1D1D', '#991B1B', '#B91C1C', '#C81E1E', '#DC2626',
@@ -313,10 +322,12 @@ const TEXT_PALETTE = [
   '#172554', '#1E3A8A', '#1E40AF', '#1D4ED8', '#0369A1', '#2563EB',
   '#1E1B4B', '#312E81', '#3730A3', '#4338CA', '#5B21B6', '#7C3AED',
   '#500724', '#831843', '#9D174D', '#BE185D', '#A21CAF', '#DB2777',
+  '#FFFFFF', '#F1F5F9', '#E2E8F0', '#FEF3C7', '#FDE68A', '#FCD34D',
+  '#DCFCE7', '#86EFAC', '#BAE6FD', '#BFDBFE', '#E9D5FF', '#FBCFE8',
 ];
 // Highlighter colours: strong, saturated marker shades (dark text stays readable on all of them).
 const HIGHLIGHT_COLORS = ['#FACC15', '#4ADE80', '#38BDF8', '#F472B6', '#FB923C', '#A78BFA'];
-const CELL_COLORS = ['#FDE68A', '#BBF7D0', '#BFDBFE', '#FBCFE8', '#FED7AA', '#FFFFFF'];
+const CELL_COLORS = ['#FDE68A', '#BBF7D0', '#BFDBFE', '#FBCFE8', '#FED7AA', '#FFFFFF', '#F1F5F9', '#FEF9C3', '#1E3A8A'];
 const SHAPE_COLORS = ['#1E293B', '#DC2626', '#D97706', '#059669', '#2563EB', '#7C3AED', '#DB2777', '#0F766E'];
 
 // Word's "Insert > Shapes" gallery, reduced to the set actually useful in
@@ -650,7 +661,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       Callout,
       TaskList,
       TaskItem,
-      TextAlign.configure({ types: ['heading', 'paragraph', 'diagramShape'] }),
+      TextAlign.configure({ types: ['heading', 'paragraph'] }),
+      TextSizeKeys,
       Placeholder.configure({ placeholder: 'Start writing…' }),
       InlinePicture,
       Diagram,
@@ -691,7 +703,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       // arrives - "\( ... \)", "$$ ... $$", or a bare LaTeX line - turn those parts into real formulas here.
       // formatted paste (bold text + formulas as plain [ ] text): make the formulas real, keep the rest
       // (a ChatGPT "steps" card arrives as words only: its box and arrows are drawn again here)
-      transformPastedHTML: (html) => flowCardsFromPaste(convertMathInHtml(html)),
+      // inside a shape only the words and their lists come in: not the other page's colours, sizes or boxes
+      transformPastedHTML: (html, view) => (inShape(view.state.selection.$from) ? cleanShapeHtml(html) : flowCardsFromPaste(convertMathInHtml(html))),
       // arrow keys move a selected picture / shape a little at a time
       handleKeyDown: (view, event) => nudgePicture(view, event),
       handlePaste: (view, event) => {
@@ -702,6 +715,13 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         const pictures = Array.from(cd.files).filter((f) => f.type.startsWith('image/'));
         const words = html ? (new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '').trim() : cd.getData('text/plain').trim();
         if (pictures.length && !words) { addPicturesRef.current(pictures); return true; }
+        // plain words copied into a shape keep their lines, bullets and numbers
+        if (!html && inShape(view.state.selection.$from)) {
+          const plain = cd.getData('text/plain');
+          if (!plain.trim()) return false;
+          view.pasteHTML(textToShapeHtml(plain));
+          return true;
+        }
         if (html && /class="[^"]*katex/.test(html)) return false;
         if (html && /<(table|ul|ol|li|h[1-6]|strong|b|em|img)\b/i.test(html)) return false; // real formatted content: leave it alone
         const pieces = splitMathFromText(cd.getData('text/plain'));
@@ -1165,10 +1185,12 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     writeDraft(effectiveDraftKey, html);
     setDraftSavedAt(Date.now());
   }
-  function toggleCallout(kind: string) {
+  function toggleCallout(box: BoxStyle) {
     if (!editor) return;
-    if (editor.isActive('callout')) editor.chain().focus().updateAttributes('callout', { kind }).run();
-    else editor.chain().focus().wrapIn('callout', { kind }).run();
+    // the app's own untouched boxes are saved by name only, as before; others take their name, design and colour along
+    const attrs = box.custom ? { kind: box.id, title: box.label, look: box.look, color: box.color } : { kind: box.id, title: null, look: null, color: null };
+    if (editor.isActive('callout')) editor.chain().focus().updateAttributes('callout', attrs).run();
+    else editor.chain().focus().wrapIn('callout', attrs).run();
     setShowCalloutMenu(false);
   }
 
@@ -1394,6 +1416,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           <option value="" disabled>Size</option>
           {FONT_SIZES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
         </select>
+        <ToolbarButton onClick={() => stepTextSize(editor, -1)} title="Smaller letters (Ctrl+[)"><span className="text-[11px] font-bold">A−</span></ToolbarButton>
+        <ToolbarButton onClick={() => stepTextSize(editor, 1)} title="Bigger letters (Ctrl+])"><span className="text-sm font-bold">A+</span></ToolbarButton>
 
         <div className="mx-1 h-5 w-px bg-slate-200" />
 
@@ -1546,12 +1570,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
             <span className="text-[11px] font-bold">💡 Box</span>
           </ToolbarButton>
           {showCalloutMenu && (
-            <div className="absolute left-0 top-full z-20 mt-1 w-48 rounded-lg border border-slate-200 bg-white p-1.5 shadow-xl">
-              {CALLOUTS.map((c) => (
-                <button key={c.id} type="button" onClick={() => toggleCallout(c.id)} style={{ borderLeft: `5px solid ${c.border}`, background: c.fill }} className="mb-1 block w-full rounded px-2 py-1.5 text-left text-xs font-semibold text-slate-700">{c.label}</button>
-              ))}
-              {editor.isActive('callout') && <button type="button" onClick={() => { editor.chain().focus().lift('callout').run(); setShowCalloutMenu(false); }} className="block w-full rounded px-2 py-1.5 text-left text-xs font-semibold text-slate-500 hover:bg-slate-100">Remove box</button>}
-            </div>
+            <BoxMenu isOwner={isOwner} inBox={editor.isActive('callout')} onPick={toggleCallout} onRemove={() => { editor.chain().focus().lift('callout').run(); setShowCalloutMenu(false); }} />
           )}
         </div>
         <ToolbarButton onClick={() => editor.chain().focus().insertContent(wrongRightHtml()).run()} title="Wrong vs Right box: what NOT to say and what to say instead">
@@ -1811,6 +1830,9 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
               <button key={c} type="button" aria-label={`Shape colour ${c}`} onClick={() => setShape(editor, { fill: c })} style={{ backgroundColor: c }} className={`h-6 w-6 rounded-full border-2 ${at.node.attrs.fill === c ? 'border-indigo-600 ring-2 ring-indigo-300' : 'border-slate-300'}`} />
             ))}
             <input type="color" aria-label="Any shape colour" value={String(at.node.attrs.fill)} onChange={(e) => setShape(editor, { fill: e.target.value })} className="h-7 w-8 cursor-pointer rounded border border-slate-300 bg-white" />
+            <button type="button" className={btn} onMouseDown={(e) => e.preventDefault()} onClick={() => stepTextSize(editor, -1)} title="Smaller letters (Ctrl+[)">A−</button>
+            <button type="button" className={btn} onMouseDown={(e) => e.preventDefault()} onClick={() => stepTextSize(editor, 1)} title="Bigger letters (Ctrl+])">A+</button>
+            <button type="button" className={btn} onClick={() => setShape(editor, { size: 0, fs: 2.6 })} title="The letters shrink and the shape grows by itself to hold the writing">Auto fit</button>
             <button type="button" className={btn} onClick={() => setShape(editor, { turn: (Number(at.node.attrs.turn) - 15) % 360 })}>⟲ Tilt</button>
             <button type="button" className={btn} onClick={() => setShape(editor, { turn: (Number(at.node.attrs.turn) + 15) % 360 })}>⟳ Tilt</button>
             <button type="button" className={btn} onClick={() => swapShape(editor)}>⇄ Horizontal / Vertical</button>
