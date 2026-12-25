@@ -7,6 +7,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { TextSelection, type Transaction } from '@tiptap/pm/state';
 import type { ResolvedPos } from '@tiptap/pm/model';
 import { inkFor, newShape, outlineArt, type ShapeSpec } from './diagramData';
+import { cleanFrame } from './frames';
 import { SHAPE_TEXT_LONG, fitShape, hugDrawing, hugHeight, keepInside, isLongWriting, isWritingBox } from './shapeFit';
 import { Plugin } from '@tiptap/pm/state';
 
@@ -39,8 +40,12 @@ const shapeDom = (a: Record<string, unknown>): Record<string, string> => ({
   ...(a.fill === 'none' ? { 'data-nofill': '1' } : {}), ...(HEX.test(String(a.edge)) ? { 'data-edge': String(a.edge), ...(outlineArt(String(a.kind), String(a.edge)) ? { 'data-art': '1' } : {}) } : {}),
   ...(Number(a.pin) ? { 'data-pin': '1' } : {}), ...(Number(a.depth) ? { 'data-depth': '1' } : {}),
   ...(a.box ? { 'data-box': String(a.box) } : {}), ...(a.va ? { 'data-va': String(a.va) } : {}),
+  ...(cleanFrame('shape', a.frame) ? { 'data-frame': String(a.frame) } : {}),
   ...(num(a.fs, 0) > 0 ? { 'data-fs': String(a.fs) } : {}), ...(num(a.size, 0) > 0 ? { 'data-size': String(a.size) } : {}), ...(num(a.min, 0) > 0 ? { 'data-min': String(a.min) } : {}), style: shapeStyle(a),
 });
+
+// the looks that can be taken off again - removed before painting, or they would stay on the shape in the editor
+const SWITCHED = ['shadow', 'nofill', 'edge', 'art', 'pin', 'depth', 'box', 'va', 'frame'];
 
 const attr = (name: string, fallback: string | number) => ({
   default: fallback,
@@ -90,7 +95,10 @@ export const Diagram = Node.create({
   isolating: true,
   defining: true,
   addAttributes() {
-    return { height: { default: 50, parseHTML: (el: HTMLElement) => num(el.getAttribute('data-diagram'), 50), renderHTML: () => ({}) } };
+    return {
+      height: { default: 50, parseHTML: (el: HTMLElement) => num(el.getAttribute('data-diagram'), 50), renderHTML: () => ({}) },
+      frame: { default: null, parseHTML: (el: HTMLElement) => cleanFrame('drawing', el.getAttribute('data-frame')), renderHTML: () => ({}) },
+    };
   },
   parseHTML() {
     return [{ tag: 'div[data-diagram]', priority: 100 }];
@@ -106,7 +114,8 @@ export const Diagram = Node.create({
     })];
   },
   renderHTML({ node }) {
-    return ['div', { 'data-diagram': String(node.attrs.height), style: `aspect-ratio:100/${node.attrs.height}` }, 0];
+    const frame = cleanFrame('drawing', node.attrs.frame);
+    return ['div', { 'data-diagram': String(node.attrs.height), ...(frame ? { 'data-frame': frame } : {}), style: `aspect-ratio:100/${node.attrs.height}` }, 0];
   },
 });
 
@@ -123,7 +132,7 @@ export const DiagramShape = Node.create({
       x: attr('x', 0), y: attr('y', 0), w: attr('w', 26), h: attr('h', 14), fill: attr('fill', '#1E3A8A'), turn: attr('turn', 0), shadow: attr('shadow', 0),
       // edge = outline colour, pin / depth = a pin on it / a 3D look, va = 'top' keeps the writing at the top
       // box: '' = hugs a lot of writing, 'hug' = always hugs, 'own' = the height the writer pulled it to
-      edge: attr('edge', ''), pin: attr('pin', 0), depth: attr('depth', 0), box: attr('box', ''), va: attr('va', ''),
+      edge: attr('edge', ''), pin: attr('pin', 0), depth: attr('depth', 0), box: attr('box', ''), va: attr('va', ''), frame: attr('frame', ''),
       // fs = letter size in use; size = the size the writer chose (0 = fit the writing by itself)
       // min = the writer's own height, kept while the shape is grown to hold the writing
       fs: attr('fs', 0), size: attr('size', 0), min: attr('min', 0),
@@ -164,7 +173,7 @@ export const DiagramShape = Node.create({
       };
       dom.append(text, handle('move', '✥', 'Hold and drag to move'), handle('size', '⤡', 'Hold and drag to resize'));
       const paint = () => {
-        dom.removeAttribute('data-shadow');
+        SWITCHED.forEach((name) => dom.removeAttribute(`data-${name}`));
         Object.entries(shapeDom(current.attrs)).forEach(([k, v]) => dom.setAttribute(k, v));
         const pos = getPos();
         const { from, to } = editor.state.selection;
@@ -333,7 +342,7 @@ export function addShape(editor: Editor, kind: string, fill?: string) {
   const end = at.diagramPos + at.diagram.nodeSize - 1;
   const node = editor.schema.nodeFromJSON(content(spec));
   const tr = editor.state.tr;
-  tr.setNodeMarkup(at.diagramPos, undefined, { height: Math.max(num(at.diagram.attrs.height, 50), spec.y + spec.h + 2) });
+  tr.setNodeMarkup(at.diagramPos, undefined, { ...at.diagram.attrs, height: Math.max(num(at.diagram.attrs.height, 50), spec.y + spec.h + 2) });
   tr.insert(end, node);
   cursorNear(tr, end + node.nodeSize - 1);
   editor.view.dispatch(tr);
@@ -385,6 +394,16 @@ export function removeShape(editor: Editor) {
   else cursorNear(tr, at.pos + 1, 1);
   editor.view.dispatch(tr);
   editor.view.focus();
+}
+
+/** A ready frame round the whole drawing the cursor is in (null = none). */
+export function setDrawingFrame(editor: Editor, frame: string | null) {
+  const at = currentShape(editor);
+  if (!at) return;
+  const { from, to } = editor.state.selection;
+  const tr = editor.state.tr.setNodeMarkup(at.diagramPos, undefined, { ...at.diagram.attrs, frame });
+  tr.setSelection(TextSelection.create(tr.doc, from, to));
+  editor.view.dispatch(tr);
 }
 
 /** Shapes drawn later lie on top. */

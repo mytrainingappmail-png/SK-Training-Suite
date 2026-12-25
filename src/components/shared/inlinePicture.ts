@@ -6,6 +6,7 @@
 
 import { Node, mergeAttributes } from '@tiptap/core';
 import { stretchableShape } from './stretchableShape';
+import { cleanFrame } from './frames';
 import { NodeSelection } from '@tiptap/pm/state';
 import { cellNear, cellPosOf, formatOver, overCss, overFromRect, overResize, parseOver, putOver } from './overTable';
 
@@ -90,6 +91,7 @@ function imgAttributes(attrs: Record<string, unknown>): Record<string, string> {
   const line = cleanInlineLine(attrs.line);
   const fit = cleanInlineFit(attrs.fit);
   const over = parseOver(attrs.over);
+  const frame = cleanFrame('picture', attrs.frame);
   if (over) {
     // lying over a table: it has its own place and takes no room in the text
     return {
@@ -98,6 +100,7 @@ function imgAttributes(attrs: Record<string, unknown>): Record<string, string> {
       'data-inline': '1',
       'data-em': String(em),
       'data-over': formatOver(over),
+      ...(frame ? { 'data-frame': frame } : {}),
       'data-line': line,
       style: `${overCss(over)}${attrs.opacity ? `;opacity:${Number(attrs.opacity)}` : ''}`,
     };
@@ -113,6 +116,7 @@ function imgAttributes(attrs: Record<string, unknown>): Record<string, string> {
     'data-em': String(em),
     ...(w ? { 'data-w': String(w) } : {}),
     ...(fit ? { 'data-fit': fit } : {}),
+    ...(frame ? { 'data-frame': frame } : {}),
     'data-line': line,
     style: `display:${fit ? 'block' : 'inline-block'};${size};max-width:100%;vertical-align:${line};margin:${fit ? '0' : '0 0.25em'};border-radius:4px${attrs.opacity ? `;opacity:${Number(attrs.opacity)}` : ''}`,
   };
@@ -148,6 +152,10 @@ export const InlinePicture = Node.create({
         default: null,
         parseHTML: (el: HTMLElement) => { const o = parseOver(el.getAttribute('data-over')); return o ? formatOver(o) : null; },
       },
+      frame: {
+        default: null,
+        parseHTML: (el: HTMLElement) => cleanFrame('picture', el.getAttribute('data-frame')),
+      },
       line: {
         default: 'middle',
         parseHTML: (el: HTMLElement) => cleanInlineLine(el.getAttribute('data-line')),
@@ -180,7 +188,7 @@ export const InlinePicture = Node.create({
       box.appendChild(img);
       const draw = (attrs: Record<string, unknown>) => {
         const next = imgAttributes(attrs);
-        ['data-w', 'data-fit', 'data-over'].forEach((key) => { if (!(key in next)) img.removeAttribute(key); });
+        ['data-w', 'data-fit', 'data-over', 'data-frame'].forEach((key) => { if (!(key in next)) img.removeAttribute(key); });
         Object.entries(next).forEach(([key, value]) => { if (img.getAttribute(key) !== value) img.setAttribute(key, value); });
         // the box stands in the line of text, the picture just fills it
         const over = parseOver(attrs.over);

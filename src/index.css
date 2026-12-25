@@ -335,6 +335,73 @@ ul[data-type="taskList"] > li[data-checked="true"] > div { text-decoration: line
   img[data-fx~="soft"] { -webkit-mask-image: radial-gradient(closest-side, #000 75%, transparent 100%); mask-image: radial-gradient(closest-side, #000 75%, transparent 100%); }
   img[data-fx~="tilt"] { transform: rotate(-3deg); }
   img[data-fx~="tilt"], img[data-fx~="frame"] { margin-top: 14px !important; margin-bottom: 14px !important; }
+
+  /* ── ready frames (pictures) ── drawn with a border inside the picture's own size, so nothing spills off a phone and
+     no picture is cut. --thin keeps the border slim on small pictures and on the button samples */
+  :is(img, .thumb-picture)[data-frame] { box-sizing: border-box; border: 0 solid #fff; background-color: #fff; object-fit: contain; border-radius: 0 !important; }
+  :is(img, .thumb-picture)[data-frame="white"] { border-width: var(--thin, 8px); box-shadow: 0 0 0 1px #cbd5e1, 0 4px 12px rgb(15 23 42 / 0.2); }
+  :is(img, .thumb-picture)[data-frame="matte"] { border-width: var(--thin, 16px); box-shadow: 0 0 0 1px #e2e8f0, 0 14px 24px -8px rgb(15 23 42 / 0.45); }
+  :is(img, .thumb-picture)[data-frame="black"] { border-width: var(--thin, 8px); border-color: #0f172a; background-color: #0f172a; box-shadow: 0 6px 14px rgb(15 23 42 / 0.35); }
+  :is(img, .thumb-picture)[data-frame="gold"] { border: var(--thin, 10px) ridge #d4af37; box-shadow: 0 6px 14px rgb(15 23 42 / 0.3); }
+  :is(img, .thumb-picture)[data-frame="wood"] { border: var(--thin, 12px) ridge #8b5a2b; box-shadow: 0 6px 14px rgb(15 23 42 / 0.3); }
+  :is(img, .thumb-picture)[data-frame="navy"] { border-width: var(--thin, 6px); border-color: #1e3a8a; box-shadow: 0 4px 10px rgb(30 58 138 / 0.3); }
+  :is(img, .thumb-picture)[data-frame="double"] { border: var(--thin, 10px) double #334155; }
+  :is(img, .thumb-picture)[data-frame="shadow"] { box-shadow: 0 var(--drop, 16px) var(--blur, 24px) -6px rgb(15 23 42 / 0.55); }
+  :is(img, .thumb-picture)[data-frame="corner"] { border: 1px solid #cbd5e1; box-shadow: var(--off, 10px) var(--off, 10px) 0 rgb(30 58 138 / 0.4); }
+  :is(img, .thumb-picture)[data-frame="rounded"] { border-radius: var(--round, 20px) !important; box-shadow: 0 6px 14px rgb(15 23 42 / 0.28); }
+  :is(img, .thumb-picture)[data-frame="oval"] { border-radius: 50% !important; border-width: var(--thin, 6px); box-shadow: 0 0 0 1px #cbd5e1, 0 6px 14px rgb(15 23 42 / 0.3); }
+  :is(img, .thumb-picture)[data-frame="soft"] { -webkit-mask-image: radial-gradient(closest-side, #000 74%, transparent 100%); mask-image: radial-gradient(closest-side, #000 74%, transparent 100%); }
+  :is(img, .thumb-picture)[data-frame="tilted"] { border-width: var(--thin, 8px); transform: rotate(-3deg); box-shadow: 0 0 0 1px #cbd5e1, 0 8px 16px rgb(15 23 42 / 0.3); }
+  :is(img, .thumb-picture)[data-frame="polaroid"] { border-width: var(--thin, 10px); border-bottom-width: var(--foot, 38px); box-shadow: 0 0 0 1px #e2e8f0, 0 8px 16px rgb(15 23 42 / 0.28); }
+  :is(img, .thumb-picture)[data-frame="reflect"] { border-radius: var(--round, 8px) !important; -webkit-box-reflect: below 2px linear-gradient(transparent calc(100% - var(--mirror, 44px)), rgb(0 0 0 / 0.35)); }
+  :is(img, .thumb-picture)[data-frame="snip"] { --c: var(--cut, 26px); clip-path: polygon(0 0, calc(100% - var(--c)) 0, 100% var(--c), 100% 100%, var(--c) 100%, 0 calc(100% - var(--c))); }
+  /* (beats the 'no margin' written on a fitted picture, only where the look needs the room) */
+  /* a big picture keeps its own proportions inside the frame (a saved height would leave white bands at the sides) */
+  img[data-frame]:not([data-inline]) { height: auto !important; aspect-ratio: auto !important; }
+  img[data-frame="tilted"] { margin-top: 14px !important; margin-bottom: 14px !important; }
+  img[data-frame="reflect"] { margin-bottom: 50px !important; }
+  img[data-frame="corner"] { margin-bottom: 14px !important; }
+  img[data-inline][data-frame] { --thin: 3px; --foot: 12px; --drop: 8px; --blur: 12px; --off: 5px; --round: 10px; --mirror: 14px; --cut: 10px; }
+  img[data-inline][data-frame="reflect"] { margin-bottom: 18px !important; }
+  /* a picture filling a table box is big enough to carry a proper frame */
+  img[data-inline][data-fit][data-frame] { --thin: 6px; --foot: 22px; --off: 7px; --mirror: 22px; --cut: 16px; --round: 14px; }
+
+  /* ── ready frames (shapes) ── a filter, so the frame follows the outline of any shape, pointed ones too */
+  :is([data-shape], .thumb-shape)[data-frame="white"] { filter: drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff) drop-shadow(0 3px 0 #fff) drop-shadow(0 -3px 0 #fff) drop-shadow(0 4px 7px rgb(15 23 42 / 0.35)); }
+  :is([data-shape], .thumb-shape)[data-frame="black"] { filter: drop-shadow(2px 0 0 #0f172a) drop-shadow(-2px 0 0 #0f172a) drop-shadow(0 2px 0 #0f172a) drop-shadow(0 -2px 0 #0f172a) drop-shadow(0 4px 7px rgb(15 23 42 / 0.35)); }
+  :is([data-shape], .thumb-shape)[data-frame="gold"] { filter: drop-shadow(2px 0 0 #d4af37) drop-shadow(-2px 0 0 #d4af37) drop-shadow(0 2px 0 #d4af37) drop-shadow(0 -2px 0 #d4af37) drop-shadow(0 4px 7px rgb(15 23 42 / 0.35)); }
+  :is([data-shape], .thumb-shape)[data-frame="navy"] { filter: drop-shadow(2px 0 0 #1e3a8a) drop-shadow(-2px 0 0 #1e3a8a) drop-shadow(0 2px 0 #1e3a8a) drop-shadow(0 -2px 0 #1e3a8a) drop-shadow(0 4px 7px rgb(15 23 42 / 0.35)); }
+  :is([data-shape], .thumb-shape)[data-frame="double"] { filter: drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff) drop-shadow(2px 0 0 #334155) drop-shadow(-2px 0 0 #334155) drop-shadow(0 2px 0 #334155) drop-shadow(0 -2px 0 #334155); }
+  :is([data-shape], .thumb-shape)[data-frame="shadow"] { filter: drop-shadow(0 var(--drop, 12px) var(--blur, 10px) rgb(15 23 42 / 0.45)); }
+  :is([data-shape], .thumb-shape)[data-frame="corner"] { filter: drop-shadow(var(--off, 8px) var(--off, 8px) 0 rgb(15 23 42 / 0.3)); }
+  :is([data-shape], .thumb-shape)[data-frame="glow"] { filter: drop-shadow(0 0 3px rgb(245 158 11)) drop-shadow(0 0 var(--blur, 10px) rgb(245 158 11 / 0.9)); }
+  :is([data-shape], .thumb-shape)[data-frame="reflect"] { -webkit-box-reflect: below 2px linear-gradient(transparent calc(100% - var(--mirror, 36px)), rgb(0 0 0 / 0.35)); }
+  [data-diagram]:has(> [data-shape][data-frame="reflect"]) { margin-bottom: 46px; }
+  [data-diagram][data-frame] [data-shape][data-frame="reflect"] { --mirror: 16px; } /* stays inside the drawing's own frame */
+  /* a box with no colour gets a white face inside a frame, or the frame would draw round every letter */
+  [data-shape][data-frame][data-nofill]::before { background-color: #fff; }
+
+  /* ── ready frames (a whole drawing) ── rings round the outside, so no shape moves */
+  [data-diagram][data-frame] { width: calc(100% - 36px); max-width: 724px; margin: 26px auto; }
+  :is([data-diagram], .thumb-drawing)[data-frame] { --mat: #fff; background-color: var(--mat); border-radius: 4px; }
+  :is([data-diagram], .thumb-drawing)[data-frame="white"] { box-shadow: 0 0 0 var(--mp, 10px) var(--mat), 0 0 0 calc(var(--mp, 10px) + 1px) #cbd5e1, 0 var(--drop, 10px) var(--blur, 24px) var(--mp, 10px) rgb(15 23 42 / 0.2); }
+  :is([data-diagram], .thumb-drawing)[data-frame="black"] { box-shadow: 0 0 0 var(--mp, 10px) var(--mat), 0 0 0 calc(var(--mp, 10px) + var(--line, 6px)) #0f172a; }
+  :is([data-diagram], .thumb-drawing)[data-frame="gold"] { box-shadow: 0 0 0 var(--mp, 10px) var(--mat), 0 0 0 calc(var(--mp, 10px) + 2px) #8a6d1d, 0 0 0 calc(var(--mp, 10px) + var(--line, 6px)) #d4af37, 0 0 0 calc(var(--mp, 10px) + var(--line, 6px) + 1px) #8a6d1d; }
+  :is([data-diagram], .thumb-drawing)[data-frame="navy"] { box-shadow: 0 0 0 var(--mp, 10px) var(--mat), 0 0 0 calc(var(--mp, 10px) + var(--line, 5px)) #1e3a8a; }
+  :is([data-diagram], .thumb-drawing)[data-frame="double"] { box-shadow: 0 0 0 var(--mp, 10px) var(--mat), 0 0 0 calc(var(--mp, 10px) + 2px) #334155, 0 0 0 calc(var(--mp, 10px) + 5px) var(--mat), 0 0 0 calc(var(--mp, 10px) + 6px) #334155; }
+  :is([data-diagram], .thumb-drawing)[data-frame="shadow"] { box-shadow: 0 0 0 var(--mp, 10px) var(--mat), 0 var(--drop, 18px) var(--blur, 30px) var(--mp, 10px) rgb(15 23 42 / 0.3); }
+  :is([data-diagram], .thumb-drawing)[data-frame="corner"] { box-shadow: 0 0 0 var(--mp, 10px) var(--mat), 0 0 0 calc(var(--mp, 10px) + 1px) #cbd5e1, var(--off, 12px) var(--off, 12px) 0 calc(var(--mp, 10px) + 1px) rgb(30 58 138 / 0.35); }
+  :is([data-diagram], .thumb-drawing)[data-frame="rounded"] { --mat: #f1f5f9; border-radius: var(--round, 14px); box-shadow: 0 0 0 var(--mp, 10px) var(--mat), 0 0 0 calc(var(--mp, 10px) + 1px) #cbd5e1; }
+  :is([data-diagram], .thumb-drawing)[data-frame="sky"] { --mat: #e0f2fe; border-radius: var(--round, 14px); box-shadow: 0 0 0 var(--mp, 10px) var(--mat), 0 0 0 calc(var(--mp, 10px) + 2px) #38bdf8; }
+  :is([data-diagram], .thumb-drawing)[data-frame="cream"] { --mat: #fdf6e3; border-radius: var(--round, 14px); box-shadow: 0 0 0 var(--mp, 10px) var(--mat), 0 0 0 calc(var(--mp, 10px) + 2px) #d4af37; }
+  .ProseMirror [data-diagram][data-frame] { outline-offset: 16px; }
+
+  /* the little samples on the frame buttons */
+  .frame-thumb { --thin: 3px; --foot: 7px; --drop: 4px; --blur: 5px; --off: 3px; --round: 7px; --mirror: 9px; --cut: 7px; --mp: 2px; --line: 2px; }
+  .thumb-picture { background-image: radial-gradient(circle at 72% 30%, #fbbf24 0 3px, transparent 3.5px), linear-gradient(160deg, transparent 56%, #4d9d52 57%), linear-gradient(#93c5fd, #dbeafe) !important; background-origin: content-box !important; background-clip: content-box !important; }
+  .thumb-picture[data-frame="double"] { --thin: 4px; }
+  .thumb-shape { background: #2563eb; border-radius: 3px; }
+  .thumb-drawing { background-image: linear-gradient(#1e3a8a, #1e3a8a), linear-gradient(#d97706, #d97706), linear-gradient(#0f766e, #0f766e); background-size: 8px 9px, 6px 3px, 8px 9px; background-position: 3px 50%, 50% 50%, calc(100% - 3px) 50%; background-repeat: no-repeat; }
 }
 
 /* Audio on a page (editor and reader) */

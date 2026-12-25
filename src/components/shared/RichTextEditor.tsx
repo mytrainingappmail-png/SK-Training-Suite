@@ -50,11 +50,13 @@ import ImageEditModal from './ImageEditModal';
 import ImageAnnotator, { type Annotation } from './ImageAnnotator';
 import ImageCropper from './ImageCropper';
 import BackgroundRemover from './BackgroundRemover';
-import { Diagram, DiagramShape, addShape, currentShape, duplicateShape, insertDiagram, orderShape, removeDiagram, removeShape, setShape, swapShape } from './diagramExtension';
+import { Diagram, DiagramShape, addShape, currentShape, duplicateShape, insertDiagram, orderShape, removeDiagram, removeShape, setDrawingFrame, setShape, swapShape } from './diagramExtension';
 import { cleanShapeHtml, textToShapeHtml } from './shapeFit';
 import { TextSizeKeys, stepTextSize } from './textSizeKeys';
 import { DIAGRAM_COLORS, READY_DIAGRAMS, SHAPE_KINDS, kindFromLabel, newShape } from './diagramData';
 import { PICTURE_EFFECTS, toggleEffect } from './pictureEffects';
+import FramePicker from './FramePicker';
+import { EDGE_EFFECTS, cleanFrame, effectsBesideFrame } from './frames';
 import { AudioClip } from './audioExtension';
 import AudioStudio from './AudioStudio';
 import { shrinkPicture } from '../../utils/imageAlpha';
@@ -113,6 +115,7 @@ const AnnotatableImage = ImageExtension.extend({
       const applyLook = (n: typeof node) => {
         const op = Number(n.attrs.opacity);
         if (n.attrs.fx) el.setAttribute('data-fx', String(n.attrs.fx)); else el.removeAttribute('data-fx');
+        if (n.attrs.frame) el.setAttribute('data-frame', String(n.attrs.frame)); else el.removeAttribute('data-frame');
         el.style.opacity = Number.isFinite(op) && op > 0 && op < 1 ? String(op) : '';
         el.style.width = n.attrs.width ? `${n.attrs.width}px` : '';
         el.style.height = n.attrs.height ? `${n.attrs.height}px` : '';
@@ -234,6 +237,12 @@ const AnnotatableImage = ImageExtension.extend({
         default: null,
         parseHTML: (el: HTMLElement) => el.getAttribute('data-fx'),
         renderHTML: (attrs: Record<string, unknown>) => (attrs.fx ? { 'data-fx': attrs.fx as string } : {}),
+      },
+      // a ready frame round the picture (frames.ts)
+      frame: {
+        default: null,
+        parseHTML: (el: HTMLElement) => cleanFrame('picture', el.getAttribute('data-frame')),
+        renderHTML: (attrs: Record<string, unknown>) => (attrs.frame ? { 'data-frame': attrs.frame as string } : {}),
       },
       annot: {
         default: null,
@@ -648,6 +657,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   const [improving, setImproving] = useState(false);
   const [storyOpen, setStoryOpen] = useState(false);
   const [pictureWords, setPictureWords] = useState<string | null>(null);
+  const [showFrames, setShowFrames] = useState(false); // the ready frames in the shape bar
   const [showBlocksMenu, setShowBlocksMenu] = useState(false);
   /** The range being improved line by line (a section or the whole page). */
   const [fullRange, setFullRange] = useState<{ from: number; to: number } | null>(null);
@@ -1858,8 +1868,9 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
             <button type="button" className={btn} onClick={() => setShape(editor, { turn: (Number(at.node.attrs.turn) - 15) % 360 })}>⟲ Tilt</button>
             <button type="button" className={btn} onClick={() => setShape(editor, { turn: (Number(at.node.attrs.turn) + 15) % 360 })}>⟳ Tilt</button>
             <button type="button" className={btn} onClick={() => swapShape(editor)}>⇄ Horizontal / Vertical</button>
-            <button type="button" aria-pressed={!!Number(at.node.attrs.shadow)} className={btn} onClick={() => setShape(editor, { shadow: Number(at.node.attrs.shadow) ? 0 : 1 })}>Shadow</button>
-            <button type="button" aria-pressed={!!Number(at.node.attrs.depth)} className={Number(at.node.attrs.depth) ? btnOn : btn} onClick={() => setShape(editor, { depth: Number(at.node.attrs.depth) ? 0 : 1 })}>3D</button>
+            <button type="button" aria-pressed={!!Number(at.node.attrs.shadow)} className={btn} onClick={() => setShape(editor, { shadow: Number(at.node.attrs.shadow) ? 0 : 1, frame: '' })}>Shadow</button>
+            <button type="button" aria-pressed={!!Number(at.node.attrs.depth)} className={Number(at.node.attrs.depth) ? btnOn : btn} onClick={() => setShape(editor, { depth: Number(at.node.attrs.depth) ? 0 : 1, frame: '' })}>3D</button>
+            <button type="button" aria-expanded={showFrames} className={showFrames ? btnOn : btn} onMouseDown={(e) => e.preventDefault()} onClick={() => setShowFrames((v) => !v)}>🖼 Frames</button>
             <button type="button" aria-pressed={!!Number(at.node.attrs.pin)} className={Number(at.node.attrs.pin) ? btnOn : btn} onClick={() => setShape(editor, { pin: Number(at.node.attrs.pin) ? 0 : 1 })}>📌 Pin</button>
             <button type="button" className={btn} onClick={() => orderShape(editor, 'front')}>To front</button>
             <button type="button" className={btn} onClick={() => orderShape(editor, 'back')}>To back</button>
@@ -1867,6 +1878,12 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
             <button type="button" className={`${btn} text-red-600`} onClick={() => removeShape(editor)}>Delete shape</button>
             <span className="mx-1 font-bold text-indigo-900">Diagram</span>
             <button type="button" className={`${btn} text-red-600`} onClick={() => { if (window.confirm('Delete the whole diagram?')) removeDiagram(editor); }}>Delete diagram</button>
+            {showFrames && (
+              <>
+                <FramePicker kind="shape" label="This shape" value={at.node.attrs.frame} onPick={(frame) => setShape(editor, { frame: frame ?? '', shadow: 0, depth: 0 })} />
+                <FramePicker kind="drawing" label="Whole drawing" value={at.diagram.attrs.frame} onPick={(frame) => setDrawingFrame(editor, frame)} />
+              </>
+            )}
           </div>
         );
       })()}
@@ -1922,6 +1939,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
                 ))}
                 <button type="button" onClick={() => set({ over: null, w: null, fit: null })} className={`${btn} ml-2`}>Put inside the box</button>
                 <button type="button" onClick={() => editor.chain().focus().deleteSelection().run()} className="rounded-md border border-red-300 bg-white px-2.5 py-1.5 font-semibold text-red-700 hover:bg-red-50">{shape ? 'Remove shape' : 'Remove picture'}</button>
+                {isOwner && !shape && <FramePicker kind="picture" label="Frames" value={p.frame} onPick={(frame) => set({ frame })} />}
               </div>
             </div>
           );
@@ -1995,6 +2013,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
                 <button type="button" onClick={() => { const img = selectedImageElement(); const cell = img?.closest<HTMLElement>('td, th'); if (!img || !cell) return; const r = img.getBoundingClientRect(); const c = cell.getBoundingClientRect(); set({ fit: null, over: formatOver({ x: 100, y: 50, w: (r.width / c.width) * 100, h: (r.height / c.width) * 100 }), ...(shape ? { src: stretchableShape(String(p.src)) } : {}) }); }} className={btn} title="Lift it out of the text so it can lie on a border, anywhere on the table">Move freely over the table</button>
               )}
               <button type="button" onClick={() => editor.chain().focus().deleteSelection().run()} className="rounded-md border border-red-300 bg-white px-2.5 py-1.5 font-semibold text-red-700 hover:bg-red-50">{shape ? 'Remove shape' : 'Remove picture'}</button>
+              {isOwner && !shape && <FramePicker kind="picture" label="Frames" value={p.frame} onPick={(frame) => set({ frame })} />}
             </div>
           </div>
         );
@@ -2027,11 +2046,14 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
                   {PICTURE_EFFECTS.map(([key, label]) => {
                     const on = String(img.fx ?? '').split(' ').includes(key);
                     return (
-                      <button key={key} type="button" aria-pressed={on} onClick={() => editor.chain().focus().updateAttributes('image', { fx: toggleEffect(img.fx, key) }).run()} className={`rounded-md border px-2.5 py-1.5 font-semibold ${on ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-indigo-50'}`}>{label}</button>
+                      <button key={key} type="button" aria-pressed={on} onClick={() => editor.chain().focus().updateAttributes('image', { fx: toggleEffect(img.fx, key), ...(EDGE_EFFECTS.includes(key) ? { frame: null } : {}) }).run()} className={`rounded-md border px-2.5 py-1.5 font-semibold ${on ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-indigo-50'}`}>{label}</button>
                     );
                   })}
                   <button type="button" onClick={() => editor.chain().focus().updateAttributes('image', { fx: null }).run()} className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-500 hover:bg-indigo-50">No effect</button>
                 </div>
+              )}
+              {isOwner && !shape && (
+                <FramePicker kind="picture" label="Frames" value={img.frame} onPick={(frame) => editor.chain().focus().updateAttributes('image', { frame, fx: effectsBesideFrame(img.fx) }).run()} />
               )}
               {!shape && isOwner && typeof img.src === 'string' && (
                 <button type="button" onClick={() => setPictureWords(String(img.src))} className="rounded-md bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700" title="The AI reads the words written inside this picture and adds them below it as normal text">
