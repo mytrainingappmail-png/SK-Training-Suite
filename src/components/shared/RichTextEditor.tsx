@@ -33,7 +33,7 @@ import { attachMoveGrip, nudgePicture, stretchableShape } from './imageDrag';
 import { ColorPanel, PagePanel } from './StyleMenus';
 import BoxMenu from './BoxMenu';
 import type { BoxStyle } from '../../services/platformTexts/boxStyleService';
-import { Callout, GOLD, GOLD_SHINE, GlitterHighlight, GlitterText, hasPageLook, joinPage, pageStyle, splitPage, type PageLook } from './textStyling';
+import { CALLOUTS, Callout, GOLD, GOLD_SHINE, GlitterHighlight, GlitterText, hasPageLook, joinPage, pageStyle, splitPage, type PageLook } from './textStyling';
 import { canJoinNextLine, joinNextLine, shapeIntoText, shapeOutOfText, textEndBefore } from './shapeInline';
 import { removeTableKeepContent } from './tableRemove';
 import { PICTURE_COLUMN_SIZES, columnPixels, fitTablePictures, hasPhoto, setColumnWidths, tableColumns } from './tableFit';
@@ -56,6 +56,8 @@ import { TextSizeKeys, stepTextSize } from './textSizeKeys';
 import { DIAGRAM_COLORS, READY_DIAGRAMS, SHAPE_KINDS, kindFromLabel, newShape } from './diagramData';
 import { PICTURE_EFFECTS, toggleEffect } from './pictureEffects';
 import FramePicker from './FramePicker';
+import { hasTools, useDoubleClickTools } from './useDoubleClickTools';
+import { withIcon } from './boxIcons';
 import { EDGE_EFFECTS, cleanFrame, effectsBesideFrame } from './frames';
 import { AudioClip } from './audioExtension';
 import AudioStudio from './AudioStudio';
@@ -846,6 +848,9 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     return () => dom.removeEventListener('mouseup', onUp);
   }, [editor]);
 
+  // the bars of a picture, shape, formula or table open on a double click
+  const toolsOpen = useDoubleClickTools(editor);
+
   // the colour panel of the little popup closes once the words are no longer selected
   useEffect(() => {
     if (!editor) return;
@@ -1215,6 +1220,15 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     setShowCalloutMenu(false);
   }
 
+  // a new icon for the box the cursor is in
+  function setBoxIcon(icon: string) {
+    if (!editor) return;
+    const now = editor.getAttributes('callout') as { kind?: string; title?: string | null; look?: string | null; color?: string | null };
+    const own = CALLOUTS.find((c) => c.id === now.kind);
+    const title = withIcon(now.title || own?.label || '', icon).trim();
+    editor.chain().focus().updateAttributes('callout', { title: title || null, look: now.look || 'side', color: now.color || own?.border || '#1E3A8A' }).run();
+  }
+
   function openFormulaDialog() {
     if (!editor) return;
     const sel = editor.state.selection as { node?: { type: { name: string }; attrs: Record<string, unknown> } };
@@ -1297,6 +1311,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   return (
     <div className="rounded-xl border border-slate-200 bg-white">
       <style>{`
+        .rte-content { touch-action: manipulation; }
         .rte-content { padding: 1rem; font-size: 0.875rem; color: #111111; min-height: ${minHeight}px; }
         .rte-paged .rte-content { color: inherit; }
         /* headings look like headings while writing, the same sizes as on the reading screen */
@@ -1593,7 +1608,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
             <span className="text-[11px] font-bold">💡 Box</span>
           </ToolbarButton>
           {showCalloutMenu && (
-            <BoxMenu isOwner={isOwner} inBox={editor.isActive('callout')} onPick={toggleCallout} onRemove={() => { editor.chain().focus().lift('callout').run(); setShowCalloutMenu(false); }} />
+            <BoxMenu isOwner={isOwner} inBox={editor.isActive('callout')} onPick={toggleCallout} title={String(editor.getAttributes('callout').title || CALLOUTS.find((c) => c.id === editor.getAttributes('callout').kind)?.label || '')} onIcon={setBoxIcon} onRemove={() => { editor.chain().focus().lift('callout').run(); setShowCalloutMenu(false); }} />
           )}
         </div>
         <ToolbarButton onClick={() => editor.chain().focus().insertContent(wrongRightHtml()).run()} title="Wrong vs Right box: what NOT to say and what to say instead">
@@ -1823,7 +1838,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           away, exactly as reported ("only shows at the top"). Nesting it one level in fixes
           that: the inner div is as tall as the actual content, so `inset-0` covers all of it
           and it scrolls along with the text underneath it. */}
-      {editor.isActive('math') && (
+      {toolsOpen && editor.isActive('math') && (
         <div className="flex flex-wrap items-center gap-2 border-b border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
           <span className="font-semibold">∑ Formula selected</span>
           <button type="button" onClick={openFormulaDialog} className="rounded-md bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700">✏️ Edit formula</button>
@@ -1842,7 +1857,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         />
       )}
 
-      {isOwner && (() => {
+      {toolsOpen && isOwner && (() => {
         const at = currentShape(editor);
         if (!at) return null;
         const btn = 'rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-indigo-50';
@@ -1888,8 +1903,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         );
       })()}
 
-      {/* shown as soon as the cursor is in a table, so taking the table away is never hidden inside a menu */}
-      {inTable && (
+      {/* taking the table away stays in plain sight here, not inside a menu */}
+      {toolsOpen && inTable && (
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700">
           <span className="font-semibold">▦ Table</span>
           <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { removeTableKeepContent(editor); editor.view.focus(); }} className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100" title="The table goes; the writing and pictures in it stay">No table (keep text and pictures)</button>
@@ -1910,7 +1925,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         </div>
       )}
 
-      {editor.isActive('inlinePicture') && (() => {
+      {toolsOpen && editor.isActive('inlinePicture') && (() => {
         const p = editor.getAttributes('inlinePicture') as Record<string, unknown>;
         const em = cleanInlineEm(p.em);
         const w = cleanInlineWidth(p.w);
@@ -2019,7 +2034,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         );
       })()}
 
-      {editor.isActive('image') && (() => {
+      {toolsOpen && editor.isActive('image') && (() => {
         const img = editor.getAttributes('image') as Record<string, unknown>;
         const shape = isShapeSrc(img.src) && !img.annot; // a saved drawing is a picture that can be drawn on again
         const opacityPct = Math.round((Number(img.opacity) > 0 && Number(img.opacity) < 1 ? Number(img.opacity) : 1) * 100);
@@ -2129,6 +2144,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         <span>
           {editor.storage.characterCount.words().toLocaleString()} words · {editor.storage.characterCount.characters().toLocaleString()} characters
         </span>
+        {!toolsOpen && hasTools(editor) && <span data-tools-hint className="font-semibold text-indigo-500">Double-click the picture, shape or table for its tools</span>}
         {draftSavedAt && <span>Saved locally {new Date(draftSavedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
       </div>
 
