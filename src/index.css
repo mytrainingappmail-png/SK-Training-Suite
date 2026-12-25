@@ -141,6 +141,21 @@ main [contenteditable="true"] td, main [contenteditable="true"] th, .prose td, .
   /* bullets and numbers of a list beside a picture stay visible: the whole list sits next to the picture */
   /* a picture fitted to its table box sits in the middle of it (the table designs say "top", so this has to insist) */
   :is(td, th):has(img[data-inline][data-fit]) { vertical-align: middle !important; }
+  /* a shape lying over a table (on a border, between columns...) is placed from the box it is kept in */
+  :is(td, th):has(img[data-over]) { position: relative; }
+  div:has(> table img[data-over]) { overflow: visible; }
+  /* on a phone a table with fitted pictures is read as cards - name, big picture, words - instead of three squeezed columns.
+     A table with a shape lying over it keeps its columns (the shape belongs to them), only tighter. Readers only. */
+  @media screen and (max-width: 520px) {
+    table:has(img[data-inline][data-fit]):not(:has(img[data-over]), .ProseMirror table) { display: block; border: 0; }
+    table:has(img[data-inline][data-fit]):not(:has(img[data-over]), .ProseMirror table) :is(colgroup) { display: none; }
+    table:has(img[data-inline][data-fit]):not(:has(img[data-over]), .ProseMirror table) tbody { display: block; }
+    table:has(img[data-inline][data-fit]):not(:has(img[data-over]), .ProseMirror table) tr { display: block; margin-bottom: 0.6rem; border: 1px solid #94A3B8; border-radius: 8px; overflow: hidden; }
+    table:has(img[data-inline][data-fit]):not(:has(img[data-over]), .ProseMirror table) :is(td, th) { display: block; width: auto !important; height: auto; border: 0 !important; padding: 0.5rem 0.75rem !important; }
+    table:has(img[data-inline][data-fit]):not(:has(img[data-over]), .ProseMirror table) :is(td, th):has(> p > img[data-fit]) { max-width: 80%; margin: 0 auto; }
+    table:has(img[data-over]):not(.ProseMirror table) :is(td, th) { padding: 0.35rem !important; font-size: 0.72rem; }
+  }
+  img[data-over]:not(:is(td, th) img, .inline-pic img) { position: static !important; transform: none !important; width: 6em !important; }
   /* "Stretch to fill box": it covers its table box, however tall the row is - pulled to shape, never cut */
   :is(td, th):has(img[data-inline][data-fit="stretch"]) { position: relative; height: 9rem; }
   :is(td, th) img[data-inline][data-fit="stretch"] { position: absolute !important; inset: 0; width: 100% !important; height: 100% !important; max-width: none !important; margin: 0 !important; object-fit: fill !important; border-radius: 0 !important; }

@@ -6,7 +6,8 @@
 import type { Editor } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
-import { isShapeSrc, shapeIntoText, textSpotAt } from './shapeInline';
+import { inLineEm, isShapeSrc, shapeIntoText, textSpotAt } from './shapeInline';
+import { cellNear, cellPosOf, formatOver, overFromRect, parseOver, putOver } from './overTable';
 import { stretchableShape } from './stretchableShape';
 
 export { stretchableShape };
@@ -159,6 +160,17 @@ export function attachMoveGrip(host: HTMLElement, picture: HTMLImageElement, edi
       if (from === undefined) return;
       const node = editor.state.doc.nodeAt(from);
       if (!node) return;
+      // a shape let go on a table stays exactly there, lying over it
+      if (canGoInText) {
+        const shown = { left: e.clientX - grabX, top: e.clientY - grabY, width: rect.width, height: rect.height };
+        const cell = cellNear(editor.view, shown.left + shown.width / 2, shown.top + shown.height / 2);
+        const cellPos = cell ? cellPosOf(editor.view, cell) : null;
+        if (cell && cellPos !== null) {
+          const fontPx = parseFloat(getComputedStyle(cell).fontSize);
+          const attrs = { src: stretchableShape(String(node.attrs.src)), alt: node.attrs.alt, opacity: node.attrs.opacity, em: inLineEm(rect.height, fontPx), over: formatOver(overFromRect(shown, cell.getBoundingClientRect())) };
+          if (putOver(editor, cellPos, attrs, { from, to: from + node.nodeSize })) return;
+        }
+      }
       const spot = canGoInText ? textSpotAt(editor.view, e.clientX, e.clientY) : null;
       if (spot) {
         const fontPx = parseFloat(getComputedStyle(editor.view.dom).fontSize);
@@ -197,6 +209,18 @@ export function attachMoveGrip(host: HTMLElement, picture: HTMLImageElement, edi
 export function nudgePicture(view: EditorView, event: KeyboardEvent): boolean {
   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return false;
   const sel = view.state.selection;
+  // a shape lying over a table moves a little with each press
+  if (sel instanceof NodeSelection && sel.node.type.name === 'inlinePicture') {
+    const over = parseOver(sel.node.attrs.over);
+    if (!over) return false;
+    const by = event.shiftKey ? 5 : 1;
+    const next = { ...over, x: over.x + (event.key === 'ArrowRight' ? by : event.key === 'ArrowLeft' ? -by : 0), y: over.y + (event.key === 'ArrowDown' ? by : event.key === 'ArrowUp' ? -by : 0) };
+    const moved = view.state.tr.setNodeMarkup(sel.from, undefined, { ...sel.node.attrs, over: formatOver(next) });
+    moved.setSelection(NodeSelection.create(moved.doc, sel.from));
+    view.dispatch(moved);
+    event.preventDefault();
+    return true;
+  }
   if (!(sel instanceof NodeSelection) || sel.node.type.name !== 'image' || sel.node.attrs.wrap) return false;
   const dom = view.nodeDOM(sel.from) as HTMLElement | null;
   const img = dom instanceof HTMLImageElement ? dom : dom?.querySelector('img');

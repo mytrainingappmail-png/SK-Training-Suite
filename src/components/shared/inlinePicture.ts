@@ -6,6 +6,8 @@
 
 import { Node, mergeAttributes } from '@tiptap/core';
 import { stretchableShape } from './stretchableShape';
+import { NodeSelection } from '@tiptap/pm/state';
+import { cellNear, cellPosOf, formatOver, overCss, overFromRect, overResize, parseOver, putOver } from './overTable';
 
 /** The sizes the admin can pick, as a multiple of the height of the text next to the picture. */
 export const INLINE_PICTURE_SIZES = [
@@ -87,6 +89,19 @@ function imgAttributes(attrs: Record<string, unknown>): Record<string, string> {
   const w = cleanInlineWidth(attrs.w);
   const line = cleanInlineLine(attrs.line);
   const fit = cleanInlineFit(attrs.fit);
+  const over = parseOver(attrs.over);
+  if (over) {
+    // lying over a table: it has its own place and takes no room in the text
+    return {
+      src: String(attrs.src ?? ''),
+      alt: String(attrs.alt ?? ''),
+      'data-inline': '1',
+      'data-em': String(em),
+      'data-over': formatOver(over),
+      'data-line': line,
+      style: `${overCss(over)}${attrs.opacity ? `;opacity:${Number(attrs.opacity)}` : ''}`,
+    };
+  }
   // a width set by hand stretches the picture; on a narrow screen both sides shrink together
   // ("stretch to fill" is finished by the style sheet, which knows the height of the box)
   const size = fit ? 'width:100%;height:auto'
@@ -128,6 +143,11 @@ export const InlinePicture = Node.create({
         default: null,
         parseHTML: (el: HTMLElement) => cleanInlineFit(el.getAttribute('data-fit')),
       },
+      // lying over a table: "x,y,w,h" (see overTable.ts). null = in the line of words
+      over: {
+        default: null,
+        parseHTML: (el: HTMLElement) => { const o = parseOver(el.getAttribute('data-over')); return o ? formatOver(o) : null; },
+      },
       line: {
         default: 'middle',
         parseHTML: (el: HTMLElement) => cleanInlineLine(el.getAttribute('data-line')),
@@ -160,9 +180,16 @@ export const InlinePicture = Node.create({
       box.appendChild(img);
       const draw = (attrs: Record<string, unknown>) => {
         const next = imgAttributes(attrs);
-        ['data-w', 'data-fit'].forEach((key) => { if (!(key in next)) img.removeAttribute(key); });
+        ['data-w', 'data-fit', 'data-over'].forEach((key) => { if (!(key in next)) img.removeAttribute(key); });
         Object.entries(next).forEach(([key, value]) => { if (img.getAttribute(key) !== value) img.setAttribute(key, value); });
         // the box stands in the line of text, the picture just fills it
+        const over = parseOver(attrs.over);
+        box.classList.toggle('is-over', !!over);
+        box.style.cssText = over ? overCss(over) : '';
+        if (over) {
+          img.style.cssText = `display:block;width:100%;height:100%;max-width:none;margin:0;object-fit:fill${attrs.opacity ? `;opacity:${Number(attrs.opacity)}` : ''}`;
+          return;
+        }
         box.style.verticalAlign = cleanInlineLine(attrs.line);
         img.style.margin = '0';
         img.style.display = 'block';
@@ -179,6 +206,25 @@ export const InlinePicture = Node.create({
           if (!editor.isEditable) return;
           down.preventDefault();
           down.stopPropagation();
+          const over = parseOver(current.attrs.over);
+          const cell = box.closest<HTMLElement>('td, th');
+          if (over && cell) {
+            const cellWidth = cell.getBoundingClientRect().width;
+            let next = over;
+            const move = (e: PointerEvent) => { next = overResize(side, over, e.clientX - down.clientX, e.clientY - down.clientY, cellWidth); draw({ ...current.attrs, over: formatOver(next) }); };
+            const up = () => {
+              window.removeEventListener('pointermove', move);
+              window.removeEventListener('pointerup', up);
+              window.removeEventListener('pointercancel', up);
+              const pos = getPos();
+              if (pos === undefined || next === over) { show(); return; }
+              editor.chain().setNodeSelection(pos).updateAttributes('inlinePicture', { over: formatOver(next) }).setNodeSelection(pos).run();
+            };
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up);
+            window.addEventListener('pointercancel', up);
+            return;
+          }
           const rect = img.getBoundingClientRect();
           const start = { width: rect.width, height: rect.height };
           const fontPx = parseFloat(getComputedStyle(img).fontSize);
@@ -207,6 +253,47 @@ export const InlinePicture = Node.create({
         box.appendChild(point);
       });
 
+      // over a table the picture itself is grabbed and put anywhere on it (mouse or finger)
+      img.draggable = false;
+      img.addEventListener('pointerdown', (down) => {
+        if (!parseOver(current.attrs.over) || !editor.isEditable || down.button !== 0) return;
+        down.preventDefault();
+        down.stopPropagation();
+        const start = getPos();
+        if (start === undefined) return;
+        editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, start)));
+        editor.view.focus();
+        const rect = box.getBoundingClientRect();
+        let dx = 0;
+        let dy = 0;
+        let moved = false;
+        const move = (e: PointerEvent) => {
+          dx = e.clientX - down.clientX;
+          dy = e.clientY - down.clientY;
+          if (!moved && Math.hypot(dx, dy) < 3) return;
+          moved = true;
+          box.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+        };
+        const up = () => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', up);
+          window.removeEventListener('pointercancel', up);
+          const pos = getPos();
+          if (!moved || pos === undefined) return;
+          const shown = { left: rect.left + dx, top: rect.top + dy, width: rect.width, height: rect.height };
+          const own = box.closest<HTMLElement>('td, th');
+          const target = cellNear(editor.view, shown.left + shown.width / 2, shown.top + shown.height / 2) ?? own;
+          if (!target) { show(); return; }
+          const attrs = { ...current.attrs, over: formatOver(overFromRect(shown, target.getBoundingClientRect())) };
+          const cellPos = cellPosOf(editor.view, target);
+          if (target !== own && cellPos !== null) { putOver(editor, cellPos, attrs, { from: pos, to: pos + 1 }); return; }
+          editor.chain().setNodeSelection(pos).updateAttributes('inlinePicture', { over: attrs.over }).setNodeSelection(pos).run();
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+        window.addEventListener('pointercancel', up);
+      });
+
       return {
         dom: box,
         update: (updated) => {
@@ -216,7 +303,7 @@ export const InlinePicture = Node.create({
           return true;
         },
         // pulling a point must not start dragging the picture to another place in the text
-        stopEvent: (event) => !!(event.target as HTMLElement | null)?.dataset?.pull,
+        stopEvent: (event) => !!(event.target as HTMLElement | null)?.dataset?.pull || (!!parseOver(current.attrs.over) && /^(mousedown|pointerdown|dragstart|touchstart)$/.test(event.type)),
         ignoreMutation: () => true,
       };
     };

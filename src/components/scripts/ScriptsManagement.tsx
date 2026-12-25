@@ -19,6 +19,7 @@ import { loadCompany } from '../../services/company/companyService';
 import { scriptService } from '../../services/script/scriptService';
 import { exportElementAsPdf } from '../../utils/scriptPdfExport';
 import { sanitizeHtml } from '../../utils/sanitizeHtml';
+import { fitTableColumns } from '../shared/TranslatableHtml';
 import { enhanceAudioLanguage } from '../../utils/audioLanguage';
 import RichTextEditor from '../shared/RichTextEditor';
 import SectionHeroBanner from '../learning/SectionHeroBanner';
@@ -229,6 +230,8 @@ function ScriptReader({ script, onClose }: { script: Script; onClose: () => void
             <h1 className="relative mb-4 text-2xl font-bold text-slate-800">{script.title}</h1>
             <div
               className="rte-content relative prose max-w-none text-sm text-slate-700"
+              // dragged column widths become proportions, so a wide table is never cut off on a phone
+              ref={(el) => { if (el) fitTableColumns(el); }}
               dangerouslySetInnerHTML={{ __html: sanitizeHtml(script.content) }}
             />
           </div>

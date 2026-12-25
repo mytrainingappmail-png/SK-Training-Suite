@@ -36,6 +36,8 @@ import type { BoxStyle } from '../../services/platformTexts/boxStyleService';
 import { Callout, GOLD, GOLD_SHINE, GlitterHighlight, GlitterText, hasPageLook, joinPage, pageStyle, splitPage, type PageLook } from './textStyling';
 import { canJoinNextLine, joinNextLine, shapeIntoText, shapeOutOfText, textEndBefore } from './shapeInline';
 import { removeTableKeepContent } from './tableRemove';
+import { PICTURE_COLUMN_SIZES, columnPixels, fitTablePictures, hasPhoto, setColumnWidths, tableColumns } from './tableFit';
+import { formatOver, parseOver, putOver } from './overTable';
 import { InlinePicture, INLINE_PICTURE_SIZES, INLINE_PICTURE_LINES, cleanInlineEm, cleanInlineLine, cleanInlineWidth, cleanInlineFit } from './inlinePicture';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { MathNode } from './mathExtension';
@@ -622,7 +624,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   const [showAudio, setShowAudio] = useState(false);
   const [shapeColor, setShapeColor] = useState(SHAPE_COLORS[0]);
   /** A new shape goes inside the line where the cursor is, or gets a line of its own. */
-  const [shapeInLine, setShapeInLine] = useState(true);
+  // where a new shape goes; null = not chosen, so: over the table when the cursor is in one, else in the text line
+  const [shapePlace, setShapePlace] = useState<'line' | 'own' | 'table' | null>(null);
   /** The Formula window: open for a new formula, or for editing the one at `pos`. */
   const [formulaDialog, setFormulaDialog] = useState<{ latex: string; display: boolean; pos: number | null } | null>(null);
 
@@ -898,12 +901,19 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     try {
       const url = await onImageUpload(file);
       if (inlinePickRef.current) editor.chain().focus().insertInlinePicture(url).run();
-      else editor.chain().focus().setImage({ src: url }).run();
+      else placePicture(url);
     } catch {
       // Upload failed — nothing inserted.
     } finally {
       setUploadingImage(false);
     }
+  }
+
+  /** A new big picture: on its own line, or - put into a table box - fitted to that box. */
+  function placePicture(url: string) {
+    if (!editor) return;
+    if (editor.isActive('tableCell') || editor.isActive('tableHeader')) editor.chain().focus().insertContent({ type: 'inlinePicture', attrs: { src: url, fit: 'width' } }).run();
+    else editor.chain().focus().setImage({ src: url }).run();
   }
 
   async function addPictures(files: File[], at?: number) {
@@ -914,7 +924,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         const url = await onImageUpload(await shrinkPicture(file));
         const chain = editor.chain().focus();
         if (at !== undefined) chain.setTextSelection(Math.min(at, editor.state.doc.content.size));
-        chain.setImage({ src: url }).run();
+        chain.run();
+        placePicture(url);
         // leave the cursor after the picture, so the next one (or typing) does not replace it
         const { selection, doc } = editor.state;
         if ('node' in selection) editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(doc.resolve(selection.to), 1)));
@@ -1025,37 +1036,11 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   function autoFitColumns() {
     const t = currentTable();
     if (!editor || !t) return;
-    const rows: { node: typeof t.node; offset: number }[] = [];
-    t.node.forEach((row, offset) => rows.push({ node: row, offset }));
-    const colCount = Math.max(0, ...rows.map((r) => { let n = 0; r.node.forEach((c) => { n += (c.attrs.colspan as number) || 1; }); return n; }));
-    if (colCount === 0) return;
-    const weight = new Array(colCount).fill(6);
-    for (const r of rows) {
-      let col = 0;
-      r.node.forEach((cell) => {
-        const span = (cell.attrs.colspan as number) || 1;
-        if (span === 1) {
-          const longestWord = Math.max(0, ...cell.textContent.split(/\s+/).map((w) => w.length));
-          const w = Math.min(46, Math.max(longestWord + 2, Math.min(34, cell.textContent.trim().length * 0.7)));
-          weight[col] = Math.max(weight[col], w);
-        }
-        col += span;
-      });
-    }
-    const total = weight.reduce((a, b) => a + b, 0);
+    const { weight, isPicture } = tableColumns(t.node);
+    if (weight.length === 0) return;
     const available = Math.max(300, Math.round(t.dom?.getBoundingClientRect().width || 640));
-    const px = weight.map((w) => Math.max(40, Math.round((w / total) * available)));
     const tr = editor.state.tr;
-    rows.forEach((r) => {
-      let col = 0;
-      let offset = t.pos + 1 + r.offset + 1;
-      r.node.forEach((cell) => {
-        const span = (cell.attrs.colspan as number) || 1;
-        tr.setNodeMarkup(tr.mapping.map(offset), undefined, { ...cell.attrs, colwidth: px.slice(col, col + span) });
-        col += span;
-        offset += cell.nodeSize;
-      });
-    });
+    setColumnWidths(tr, t.pos, columnPixels(weight, isPicture, available));
     editor.view.dispatch(tr);
     setShowTableMenu(false);
   }
@@ -1104,11 +1089,35 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     editor.chain().focus().insertContent([{ type: 'audioClip', attrs: { src, title, hiSrc: hiSrc ?? '' } }, ...lines, { type: 'paragraph' }]).run();
   }
 
+  function placeFor(): 'line' | 'own' | 'table' {
+    const inBox = !!editor && (editor.isActive('tableCell') || editor.isActive('tableHeader'));
+    if (shapePlace === 'table' || shapePlace === null) return inBox ? 'table' : 'line';
+    return shapePlace;
+  }
+
+  /** A new shape on the right-hand border of the box the cursor is in; from there it is dragged anywhere on the table. */
+  function putOverCurrentBox(src: string, label: string, viewBox: string): boolean {
+    if (!editor) return false;
+    const { $from } = editor.state.selection;
+    for (let d = $from.depth; d > 0; d -= 1) {
+      const name = $from.node(d).type.name;
+      if (name !== 'tableCell' && name !== 'tableHeader') continue;
+      const cellPos = $from.before(d);
+      const cellWidth = (editor.view.nodeDOM(cellPos) as HTMLElement | null)?.getBoundingClientRect().width || 200;
+      const [, , vw, vh] = viewBox.split(/\s+/).map(Number);
+      const w = (48 / cellWidth) * 100;
+      return putOver(editor, cellPos, { src: stretchableShape(src), alt: label, over: formatOver({ x: 100, y: 50, w, h: w * (vw && vh ? vh / vw : 1) }) });
+    }
+    return false;
+  }
+
   function insertShape(shape: { viewBox?: string; body: (c: string) => string }, label: string) {
     // while working in a diagram the gallery adds to it
     if (editor && currentShape(editor)) { addShape(editor, kindFromLabel(label), shapeColor); setShowShapesMenu(false); return; }
     const src = shapeDataUri(shape.body(shapeColor), shape.viewBox ?? '0 0 100 100');
-    if (shapeInLine) editor?.chain().focus().insertContent({ type: 'inlinePicture', attrs: { src, alt: label } }).run();
+    const place = placeFor();
+    if (place === 'table' && editor && putOverCurrentBox(src, label, shape.viewBox ?? '0 0 100 100')) { setShowShapesMenu(false); return; }
+    if (place === 'line') editor?.chain().focus().insertContent({ type: 'inlinePicture', attrs: { src, alt: label } }).run();
     else editor?.chain().focus().setImage({ src, alt: label }).run();
     setShowShapesMenu(false);
   }
@@ -1328,6 +1337,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         .rte-content .inline-pic [data-pull="width"] { right: -9px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
         .rte-content .inline-pic [data-pull="height"] { bottom: -9px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
         .rte-content .inline-pic [data-pull="both"] { right: -9px; bottom: -9px; cursor: nwse-resize; }
+        .rte-content .inline-pic.is-over { cursor: move; touch-action: none; }
+        .rte-content .tableWrapper:has(img[data-over]) { overflow: visible; }
         /* text running beside a picture: the picture floats, the lines after it flow along its side */
         .rte-content [data-resize-container][data-wrap="left"] { float: left; margin: 0.25rem 1rem 0.5rem 0; max-width: 50%; }
         .rte-content [data-resize-container][data-wrap="right"] { float: right; margin: 0.25rem 0 0.5rem 1rem; max-width: 50%; }
@@ -1693,13 +1704,13 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
               <div className="mb-3">
                 <p className="mb-1.5 text-xs font-semibold text-slate-400">Put the shape</p>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {([[true, 'In the text line'], [false, 'On its own line']] as const).map(([value, text]) => (
-                    <button key={text} type="button" aria-pressed={shapeInLine === value} onClick={() => setShapeInLine(value)} className={`rounded-lg border px-2 py-1.5 text-xs font-semibold ${shapeInLine === value ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 text-slate-600 hover:bg-indigo-50'}`}>
+                  {([['line', 'In the text line'], ['own', 'On its own line'], ...(editor.isActive('tableCell') || editor.isActive('tableHeader') ? [['table', 'Over the table (on a border)'] as const] : [])] as const).map(([value, text]) => (
+                    <button key={text} type="button" aria-pressed={placeFor() === value} onClick={() => setShapePlace(value)} className={`rounded-lg border px-2 py-1.5 text-xs font-semibold ${placeFor() === value ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 text-slate-600 hover:bg-indigo-50'}`}>
                       {text}
                     </button>
                   ))}
                 </div>
-                <p className="mt-1 text-[11px] text-slate-400">{shapeInLine ? 'Click in your text first: the shape goes exactly there.' : 'A bigger shape on a separate line, which you can drag about.'}</p>
+                <p className="mt-1 text-[11px] text-slate-400">{placeFor() === 'line' ? 'Click in your text first: the shape goes exactly there.' : placeFor() === 'table' ? 'The shape appears on the border of this box. Drag it anywhere on the table.' : 'A bigger shape on a separate line, which you can drag about.'}</p>
               </div>
               {SHAPE_GROUPS.map((group) => (
                 <div key={group.label} className="mb-2 last:mb-0">
@@ -1854,6 +1865,18 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700">
           <span className="font-semibold">▦ Table</span>
           <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { removeTableKeepContent(editor); editor.view.focus(); }} className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100" title="The table goes; the writing and pictures in it stay">No table (keep text and pictures)</button>
+          {(() => {
+            const t = currentTable();
+            if (!t || !hasPhoto(t.node)) return null;
+            return (
+              <span className="flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold text-slate-600">Pictures in this table:</span>
+                {PICTURE_COLUMN_SIZES.map((z) => (
+                  <button key={z.label} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { fitTablePictures(editor, t.pos, z.share); editor.view.focus(); }} className="rounded-md border border-indigo-300 bg-white px-2.5 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100" title="Every picture fits its box, the picture column gets this width and the words take the rest">{z.label}</button>
+                ))}
+              </span>
+            );
+          })()}
           <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => tableChain().deleteTable().run()} className="rounded-md border border-red-300 bg-white px-2.5 py-1.5 font-semibold text-red-700 hover:bg-red-50" title="The table and everything in it is removed">Delete table</button>
           <span className="text-slate-500">Changed your mind? Press Undo.</span>
         </div>
@@ -1872,6 +1895,26 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         const set = (attrs: Record<string, unknown>) => { const at = editor.state.selection.from; editor.chain().focus().updateAttributes('inlinePicture', attrs).setNodeSelection(at).run(); };
         const shape = isShapeSrc(p.src);
         const at = editor.state.selection.from;
+        const over = parseOver(p.over);
+        if (over) {
+          const scale = (by: number) => set({ over: formatOver({ ...over, w: over.w * by, h: over.h * by }) });
+          return (
+            <div className="space-y-2 border-b border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
+              <p><span className="font-semibold">{shape ? '🔷 Shape over the table' : '🖼 Picture over the table'}</span><span className="text-indigo-600"> — drag it anywhere on the table, also onto a border. Pull the round points to resize; arrow keys move it a little.</span></p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold">Size</span>
+                <button type="button" onClick={() => scale(0.85)} className={btn} title="Smaller">−</button>
+                <button type="button" onClick={() => scale(1.18)} className={btn} title="Bigger">+</button>
+                {shape && <span className="ml-2 font-semibold">Colour</span>}
+                {shape && SHAPE_COLORS.map((c) => (
+                  <button key={c} type="button" title={c} onClick={() => recolourShape(c, 'inlinePicture')} className="h-5 w-5 rounded-full ring-1 ring-inset ring-slate-300" style={{ backgroundColor: c }} />
+                ))}
+                <button type="button" onClick={() => set({ over: null, w: null, fit: null })} className={`${btn} ml-2`}>Put inside the box</button>
+                <button type="button" onClick={() => editor.chain().focus().deleteSelection().run()} className="rounded-md border border-red-300 bg-white px-2.5 py-1.5 font-semibold text-red-700 hover:bg-red-50">{shape ? 'Remove shape' : 'Remove picture'}</button>
+              </div>
+            </div>
+          );
+        }
         // one side at a time: the other side stays as it looks now
         // the size as it looks now, in text heights (a fitted picture has no saved size of its own)
         const shown = () => {
@@ -1937,6 +1980,9 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
                 </div>
               )}
               {shape && <button type="button" onClick={() => { shapeOutOfText(editor, at); editor.view.focus(); }} className={btn}>Put on its own line</button>}
+              {inBox && (
+                <button type="button" onClick={() => { const img = selectedImageElement(); const cell = img?.closest<HTMLElement>('td, th'); if (!img || !cell) return; const r = img.getBoundingClientRect(); const c = cell.getBoundingClientRect(); set({ fit: null, over: formatOver({ x: 100, y: 50, w: (r.width / c.width) * 100, h: (r.height / c.width) * 100 }), ...(shape ? { src: stretchableShape(String(p.src)) } : {}) }); }} className={btn} title="Lift it out of the text so it can lie on a border, anywhere on the table">Move freely over the table</button>
+              )}
               <button type="button" onClick={() => editor.chain().focus().deleteSelection().run()} className="rounded-md border border-red-300 bg-white px-2.5 py-1.5 font-semibold text-red-700 hover:bg-red-50">{shape ? 'Remove shape' : 'Remove picture'}</button>
             </div>
           </div>

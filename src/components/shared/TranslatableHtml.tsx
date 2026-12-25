@@ -19,7 +19,7 @@ const worthListening = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/
 
 /** A table whose columns were dragged / auto-fitted keeps those widths, but as percentages of the table — so on a phone the
  * same proportions simply get narrower instead of forcing sideways scrolling. */
-function fitTableColumns(root: HTMLElement) {
+export function fitTableColumns(root: HTMLElement) {
   root.querySelectorAll("table").forEach((table) => {
     const cols = Array.from(table.querySelectorAll<HTMLTableColElement>("colgroup > col"));
     const given = cols.map((c) => parseFloat(c.style.width));

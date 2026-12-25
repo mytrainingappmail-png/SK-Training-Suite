@@ -39,6 +39,12 @@ export function removeTableKeepContent(editor: Editor): boolean {
     return false;
   });
 
+  // a shape that lay over the table has no table to lie on any more: it goes back into the line of words
+  tr.doc.nodeAt(pos)!.descendants((node, at) => {
+    if (node.type.name === 'inlinePicture' && node.attrs.over) tr.setNodeMarkup(pos + 1 + at, undefined, { ...node.attrs, over: null });
+    return true;
+  });
+
   const now = tr.doc.nodeAt(pos)!;
   const blocks = tableContent(now);
   tr.replaceWith(pos, pos + now.nodeSize, blocks.length ? blocks : editor.schema.nodes.paragraph.create());
