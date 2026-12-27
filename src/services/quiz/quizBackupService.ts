@@ -8,6 +8,7 @@
 
 import type { HotspotZone } from "../../types/quiz";
 import * as quizRepo from "../../repositories/quiz/quizRepository";
+import type { CertEligibility } from "../../types/quiz";
 import { hindiOf, optionWithHindi, topicOf } from "../../repositories/quiz/quizRepository";
 import { listCategories, createCategory } from "../../repositories/quiz/quizCategoryRepository";
 import { listRoster, addRosterEntry } from "../../repositories/quiz/quizRosterRepository";
@@ -58,6 +59,9 @@ interface BackupQuiz {
   /** Absent in an older backup - restore leaves attempts uncounted. */
   track_attempts?: boolean;
   issue_certificate: boolean;
+  /** Absent in an older backup - restore follows the company default / the pass mark. */
+  cert_eligibility?: CertEligibility | null;
+  cert_min_pct?: number | null;
   /** Absent in a backup made before Exams existed - treated as a Live Quiz. */
   mode?: "live" | "exam";
   exam_duration_minutes?: number | null;
@@ -139,6 +143,8 @@ export async function exportBackup(companyId: string): Promise<QuizBackup> {
         pick_count: q.pick_count ?? null,
         track_attempts: q.track_attempts ?? false,
         issue_certificate: q.issue_certificate,
+        cert_eligibility: q.cert_eligibility ?? null,
+        cert_min_pct: q.cert_min_pct ?? null,
         mode: q.mode,
         exam_duration_minutes: q.exam_duration_minutes,
         reveal_answers: q.reveal_answers ?? null,
@@ -278,6 +284,8 @@ export async function importBackup(
       pick_count: quiz.pick_count ?? null,
       track_attempts: quiz.track_attempts ?? false,
       issue_certificate: quiz.issue_certificate ?? true,
+      cert_eligibility: quiz.cert_eligibility ?? null,
+      cert_min_pct: quiz.cert_min_pct ?? null,
       mode: quiz.mode ?? "live",
       exam_duration_minutes: quiz.exam_duration_minutes ?? null,
       reveal_answers: quiz.reveal_answers ?? null,

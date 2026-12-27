@@ -32,6 +32,7 @@ export interface QuizForm {
   paper_download?: boolean | null;
   /** Certificate rule for this quiz / exam: null / absent = follow the company default. */
   cert_eligibility?: CertEligibility | null;
+  cert_min_pct?: number | null;
   /** Background behind the questions on the trainee's screen: null / absent = follow the company default. */
   bg_kind?: QuizBackgroundKind | null;
   bg_image_url?: string | null;
@@ -212,10 +213,12 @@ export async function createQuiz(companyId: string, createdBy: string | null, fo
 export interface CertificateChoice {
   issue_certificate: boolean;
   cert_eligibility: CertEligibility | null;
+  cert_min_pct: number | null;
+  passing_score_pct: number;
 }
 
 export async function getCertificateChoice(quizId: string): Promise<CertificateChoice> {
-  const { data, error } = await supabaseQuiz.from("quizzes").select("issue_certificate, cert_eligibility").eq("id", quizId).single();
+  const { data, error } = await supabaseQuiz.from("quizzes").select("issue_certificate, cert_eligibility, cert_min_pct, passing_score_pct").eq("id", quizId).single();
   if (error) {
     console.error("[quizRepository] getCertificateChoice:", error);
     throw new Error(error.message);

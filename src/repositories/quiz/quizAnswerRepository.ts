@@ -198,3 +198,10 @@ export async function flagTabSwitch(sessionId: string): Promise<void> {
     console.error("[quizAnswerRepository] flagTabSwitch:", error);
   }
 }
+
+/** The calling trainee's own place in a finished session, worked out by the server the same way as the results. */
+export async function getMyRank(sessionId: string): Promise<number | null> {
+  const { data, error } = await supabaseQuizPlayer.rpc("get_my_quiz_rank", { p_session_id: sessionId });
+  if (error) throw new Error(error.message);
+  return typeof data === "number" ? data : null;
+}

@@ -4,6 +4,7 @@ import { ROUTES } from "../../constants/routes";
 
 import { getCurrentQuizAdmin, canEditQuizContent } from "../../services/quiz/quizAdminSession";
 import { getCompanySessionResults } from "../../repositories/quiz/quizAnalyticsRepository";
+import { listQuizzes } from "../../repositories/quiz/quizRepository";
 import { listFinalResults, deleteFinalResult, listFinalUploads } from "../../repositories/quiz/quizFinalResultRepository";
 import { getSettings } from "../../repositories/quiz/quizSettingsRepository";
 import {
@@ -39,6 +40,7 @@ export default function QuizFinalResultPage() {
   const [error, setError] = useState("");
 
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [certMinByQuiz, setCertMinByQuiz] = useState<Map<string, number>>(new Map());
 
   const [expandedFolder, setExpandedFolder] = useState<string | null>(null);
   const [showNewFolderForm, setShowNewFolderForm] = useState(false);
@@ -57,8 +59,10 @@ export default function QuizFinalResultPage() {
       listFoldersForCompany(admin.company_id),
       listFolderExamSessions(admin.company_id).catch(() => [] as FolderExamSession[]),
       listFinalUploads(admin.company_id).catch(() => [] as QuizFinalUpload[]),
+      listQuizzes(admin.company_id).catch(() => []),
     ])
-      .then(([fr, r, settings, f, ex, up]) => {
+      .then(([fr, r, settings, f, ex, up, quizList]) => {
+        setCertMinByQuiz(new Map(quizList.filter((q) => q.cert_min_pct).map((q) => [q.id, q.cert_min_pct as number])));
         setExamSessions(ex);
         setUploads(up);
         setFinals(fr);
@@ -316,6 +320,7 @@ export default function QuizFinalResultPage() {
                             onToggle={() => toggle(x.id)}
                             distribution={x.distribution}
                             certEligibility={certEligibility}
+                            certMinByQuiz={certMinByQuiz}
                             companyId={admin?.company_id ?? null}
                             certParticipantIds={livePids}
                             actions={

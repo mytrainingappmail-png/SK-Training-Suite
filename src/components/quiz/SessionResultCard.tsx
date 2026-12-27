@@ -19,6 +19,7 @@ export default function SessionResultCard({
   onToggle,
   distribution,
   certEligibility,
+  certMinByQuiz,
   companyId,
   actions,
   certParticipantIds,
@@ -29,6 +30,8 @@ export default function SessionResultCard({
   onToggle: () => void;
   distribution: AnswerDistributionQuestion[] | undefined;
   certEligibility: CertEligibility;
+  /** Quizzes that ask for more than the pass mark before a certificate: quiz id -> percentage. */
+  certMinByQuiz?: Map<string, number>;
   companyId: string | null;
   actions?: ReactNode;
   /** When given, the certificate button only shows for these participants (a Final Result copy outlives its session, so a participant may no longer exist). */
@@ -76,7 +79,7 @@ export default function SessionResultCard({
                     </span>
                   </span>
                   <GradeBadge grade={r.grade} rank={r.rank} isOpenLink={!!r.open_link_id} />
-                  {isCertEligible(r.rank, r.grade, certEligibility) && companyId && (!certParticipantIds || certParticipantIds.has(r.participant_id)) && (
+                  {isCertEligible(r.rank, r.grade, certEligibility) && Number(r.percent_correct) >= (certMinByQuiz?.get(r.quiz_id) ?? 0) && companyId && (!certParticipantIds || certParticipantIds.has(r.participant_id)) && (
                     <QuizAdminCertificateButton participantId={r.participant_id} companyId={companyId} />
                   )}
                 </div>

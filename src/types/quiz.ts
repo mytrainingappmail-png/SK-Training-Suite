@@ -133,6 +133,8 @@ export interface Quiz {
   paper_download?: boolean | null;
   /** Who gets a certificate for THIS quiz / exam: null = follow the company default (Quiz Settings). */
   cert_eligibility?: CertEligibility | null;
+  /** Certificate only from this percentage (null = from the pass mark). A number below the pass mark has no effect. */
+  cert_min_pct?: number | null;
   /** Background behind the questions on the trainee's screen: null = follow the company default, 'none', 'logo' or 'image' (bg_image_url). */
   bg_kind?: QuizBackgroundKind | null;
   bg_image_url?: string | null;
@@ -272,6 +274,8 @@ export interface QuizParticipant {
   stop_reason?: string | null;
   /** Set when this player pressed Next to get ahead of the host's question (the question number they are on). */
   my_index?: number | null;
+  /** This player's own random questions ("N of M each"); null = the whole quiz. */
+  question_ids?: string[] | null;
 }
 
 /** get_quiz_live_admin — one player's running numbers for the host. */

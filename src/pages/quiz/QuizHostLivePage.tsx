@@ -1,5 +1,5 @@
 import { ZoneOverlay, effectiveZones } from "../../components/quiz/hotspotZones";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { ROUTES } from "../../constants/routes";
@@ -16,7 +16,7 @@ import { getSettings } from "../../repositories/quiz/quizSettingsRepository";
 import { buildDetailedReportCsv } from "../../services/quiz/quizReportService";
 import { downloadCsvFile } from "../../services/quiz/quizCsvService";
 import { playTone } from "../../services/quiz/quizSoundService";
-import { rankByMarks, isCertEligible, marksOf, percentOfMarks, MEDALS } from "../../services/quiz/quizRankingService";
+import { rankByMarks, isCertEligible, marksOf, percentOfMarks, outOf, withOwnTotals, MEDALS } from "../../services/quiz/quizRankingService";
 import GradeBadge from "../../components/quiz/GradeBadge";
 import QuizSessionResultCardButton from "../../components/quiz/QuizSessionResultCardButton";
 import QuizAdminCertificateButton from "../../components/quiz/QuizAdminCertificateButton";
@@ -37,7 +37,7 @@ const PRESENCE_STALE_MS = 25000;
 export default function QuizHostLivePage() {
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
-  const { session, participants, connected } = useQuizSessionRealtime(sessionId ?? null);
+  const { session, participants: joined, connected } = useQuizSessionRealtime(sessionId ?? null);
   // Database time, so this screen's countdown can't be thrown off by the host PC's own clock.
   const serverNow = useServerClock(supabaseQuiz);
   const sessionRef = useRef(session);
@@ -46,6 +46,9 @@ export default function QuizHostLivePage() {
   const admin = getCurrentQuizAdmin();
 
   const [quiz, setQuiz] = useState<QuizWithQuestions | null>(null);
+  // "N random questions each": every player carries their own totals, so percentages and ranks match the server's
+  const participants = useMemo(() => withOwnTotals(joined, quiz?.questions ?? []), [joined, quiz]);
+  const ownPapers = participants.some((p) => p.question_ids);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [csvDownloading, setCsvDownloading] = useState(false);
   const [showConfetti, setShowConfetti] = useState(false);
@@ -570,7 +573,7 @@ export default function QuizHostLivePage() {
               <div className="flex items-center justify-between gap-4">
                 <div className="min-w-0">
                   <div className="text-xs uppercase tracking-widest text-slate-400 font-semibold">
-                    Q{session.current_question_index + 1} of {totalQuestions} <span className="text-slate-500">· {totalMarks} marks total</span>
+                    Q{session.current_question_index + 1} of {totalQuestions} <span className="text-slate-500">· {ownPapers ? "each player has their own questions" : `${totalMarks} marks total`}</span>
                     <span className="ml-3 text-emerald-400">{answeredCount}/{participants.length} answered</span>
                     {session.allow_early_next && (() => {
                       const ahead = participants.filter((p) => p.my_index != null && p.my_index > session.current_question_index && p.my_index < totalQuestions).length;
@@ -712,7 +715,7 @@ export default function QuizHostLivePage() {
 
                   {/* All Participants with grade + integrity */}
                   <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-                    <div className="text-sm font-bold text-white mb-3">👥 All Participants — ranked by marks <span className="text-slate-500 font-normal">(out of {totalMarks} total)</span></div>
+                    <div className="text-sm font-bold text-white mb-3">👥 All Participants — ranked by marks <span className="text-slate-500 font-normal">{ownPapers ? "(each on their own questions)" : `(out of ${totalMarks} total)`}</span></div>
                     <div className="space-y-1.5">
                       {rankByMarks(participants).map((p, i) => {
                           const grade = participantGrade(percentOfMarks(p, totalQuestions, totalMarks), quiz);
@@ -722,7 +725,7 @@ export default function QuizHostLivePage() {
                               <span className="font-mono text-xs text-slate-500 w-6 shrink-0">{MEDALS[i] ?? `#${i + 1}`}</span>
                               <span className="flex-1 truncate">{p.display_name}</span>
                               <span className="text-xs text-slate-400">
-                                {marksOf(p)}/{p.marks_earned == null ? totalQuestions : totalMarks} marks · {pct}%
+                                {marksOf(p)}/{outOf(p, totalQuestions, totalMarks)} marks · {pct}%
                               </span>
                               {p.tab_switch_count > 0 && (
                                 <span
@@ -772,7 +775,10 @@ export default function QuizHostLivePage() {
                   {(() => {
                     if (!certRule.loaded || !certRule.on) return null;
                     const ranked = rankByMarks(participants);
-                    const eligible = ranked.filter((p, i) => isCertEligible(i + 1, participantGrade(percentOfMarks(p, totalQuestions, totalMarks), quiz), certRule.who));
+                    const eligible = ranked.filter((p, i) => {
+                      const pct = percentOfMarks(p, totalQuestions, totalMarks);
+                      return pct >= certRule.minPct && isCertEligible(i + 1, participantGrade(pct, quiz), certRule.who);
+                    });
                     if (eligible.length === 0) return null;
                     return (
                       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">

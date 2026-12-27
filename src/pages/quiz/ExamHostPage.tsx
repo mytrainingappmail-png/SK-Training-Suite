@@ -298,7 +298,7 @@ export default function ExamHostPage() {
   const rankTitles = useRankTitleConfig();
   const certRule = useCertificateRule(session?.quiz_id, admin?.company_id);
   // while the setting is unknown the button stays (the server applies the rule anyway)
-  const canGetCertificate = (r: ExamResultRow) => !certRule.loaded || (certRule.on && isCertEligible(rankOfResult(r), "PASS", certRule.who));
+  const canGetCertificate = (r: ExamResultRow) => !certRule.loaded || (certRule.on && Math.round(shareOf(r) * 100) >= certRule.minPct && isCertEligible(rankOfResult(r), "PASS", certRule.who));
 
   // Attempts of the same person (same name) across the sessions of this exam, when the owner switched that on.
   useEffect(() => {

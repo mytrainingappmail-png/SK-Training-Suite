@@ -30,7 +30,7 @@ export function useCertificateRule(quizId: string | undefined, companyId: string
     return () => { live = false; };
   }, [quizId, companyId]);
 
-  const save = useCallback(async (patch: Partial<CertificateChoice>) => {
+  const save = useCallback(async (patch: Partial<Omit<CertificateChoice, "passing_score_pct">>) => {
     if (!quizId || !choice) return;
     const before = choice;
     setChoice({ ...choice, ...patch });
@@ -48,8 +48,13 @@ export function useCertificateRule(quizId: string | undefined, companyId: string
     }
   }, [quizId, choice]);
 
+  const passPct = choice?.passing_score_pct ?? 0;
+
   return {
     loaded: choice !== null,
+    passPct,
+    // the server never goes below the pass mark, so neither does the screen
+    minPct: Math.max(passPct, choice?.cert_min_pct ?? passPct),
     on: choice?.issue_certificate ?? false,
     who: choice?.cert_eligibility ?? companyWho,
     saving,
@@ -57,6 +62,7 @@ export function useCertificateRule(quizId: string | undefined, companyId: string
     error,
     setOn: (on: boolean) => void save({ issue_certificate: on }),
     setWho: (who: CertEligibility) => void save({ cert_eligibility: who }),
+    setMinPct: (value: number) => void save({ cert_min_pct: value > passPct ? value : null }),
   };
 }
 

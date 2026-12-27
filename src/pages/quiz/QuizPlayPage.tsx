@@ -20,7 +20,7 @@ import { QUIZ_AUTO_NEXT_PAUSE_SECONDS } from "../../constants/quizTiming";
 import { QUIZ_PAPER_WATCH_SECONDS, QUIZ_CERTIFICATE_RETRY_SECONDS } from "../../constants/quizPaperTiming";
 import { getSession } from "../../repositories/quiz/quizSessionRepository";
 import { issueMyCertificate } from "../../repositories/quiz/quizCertificateRepository";
-import { getMyAnswerReview, getMyResult, flagTabSwitch } from "../../repositories/quiz/quizAnswerRepository";
+import { getMyAnswerReview, getMyResult, getMyRank, flagTabSwitch } from "../../repositories/quiz/quizAnswerRepository";
 import { rankByMarks, MEDALS } from "../../services/quiz/quizRankingService";
 import QuizCertificateButton from "../../components/quiz/QuizCertificateButton";
 import QuizConfetti from "../../components/quiz/QuizConfetti";
@@ -73,6 +73,7 @@ export default function QuizPlayPage() {
   const [retryOpen, setRetryOpen] = useState(false);
   const [reviewSecondsLeft, setReviewSecondsLeft] = useState(DEFAULT_REVIEW_VISIBLE_SECONDS);
   const [myResult, setMyResult] = useState<MyQuizResult | null>(null);
+  const [myRank, setMyRank] = useState<number | null>(null);
   // the admin decides whether the answer paper may be downloaded (asked only while the paper is on screen)
   const [canDownloadPaper, setCanDownloadPaper] = useState(false);
   const [paperDownloading, setPaperDownloading] = useState(false);
@@ -351,6 +352,7 @@ export default function QuizPlayPage() {
     listParticipants(sessionId, supabaseQuizPlayer).then(setParticipants).catch(() => {});
 
     getMyResult(sessionId).then(setMyResult);
+    getMyRank(sessionId).then(setMyRank).catch(() => {});
 
     issueMyCertificate(sessionId)
       .then(setCertificate)
@@ -616,7 +618,8 @@ export default function QuizPlayPage() {
     // stays purely for fun and has no bearing on the trainee's actual result.
     const ranked = rankByMarks(participants);
     const myIndex = ranked.findIndex((p) => p.id === participantId);
-    const rank = myIndex + 1;
+    // the server's place is the true one (with random questions this device cannot work it out); the list order is the fallback
+    const rank = myRank ?? myIndex + 1;
     const reviewMins = Math.floor(reviewSecondsLeft / 60);
     const reviewSecs = reviewSecondsLeft % 60;
 

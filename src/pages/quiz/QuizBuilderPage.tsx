@@ -81,6 +81,7 @@ const DEFAULT_FORM: QuizForm = {
   paper_release_mode: null,
   paper_download: null,
   cert_eligibility: null,
+  cert_min_pct: null,
   bg_kind: null,
   bg_image_url: null,
   location_id: undefined, // new quiz: follows the location switch at the top until chosen here
@@ -175,6 +176,7 @@ export default function QuizBuilderPage({ mode = "live" }: { mode?: "live" | "ex
           paper_release_mode: quiz.paper_release_mode ?? null,
           paper_download: quiz.paper_download ?? null,
           cert_eligibility: quiz.cert_eligibility ?? null,
+          cert_min_pct: quiz.cert_min_pct ?? null,
           bg_kind: quiz.bg_kind ?? null,
           bg_image_url: quiz.bg_image_url ?? null,
           location_id: quiz.location_id ?? null,
@@ -1116,6 +1118,17 @@ It is removed from this screen only - nothing is permanent until you click Save 
               <option value="top3">Top 3 ranks</option>
             </select>
             <p className="text-xs text-slate-500">Chosen here for this {isExam ? "exam" : "quiz"} only — no need to open Settings each time. Ranks go by marks, with the faster player ahead on a tie. Save the {isExam ? "exam" : "quiz"} to apply it.</p>
+            <label className="block pt-1 text-xs font-semibold text-slate-400 uppercase tracking-wide">💯 Certificate from this percentage</label>
+            <input
+              type="number"
+              min={form.passing_score_pct}
+              max={100}
+              className="w-full sm:max-w-md rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-sm text-white outline-none focus:border-violet-500"
+              value={form.cert_min_pct ?? ""}
+              placeholder={`Same as the pass mark (${form.passing_score_pct}%)`}
+              onChange={(e) => setForm({ ...form, cert_min_pct: e.target.value === "" ? null : Math.min(100, Math.max(1, Math.round(Number(e.target.value)))) })}
+            />
+            <p className="text-xs text-slate-500">Leave empty to give it to everyone who passes. Example: pass mark 85%, certificate from 90%. A number below the pass mark has no effect.</p>
           </div>
         )}
         {!isExam && (

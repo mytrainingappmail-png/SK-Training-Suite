@@ -143,6 +143,8 @@ export async function duplicateQuiz(quizId: string, companyId: string, createdBy
     pick_count: source.pick_count ?? null,
     track_attempts: source.track_attempts ?? false,
     issue_certificate: source.issue_certificate,
+    cert_eligibility: source.cert_eligibility ?? null,
+    cert_min_pct: source.cert_min_pct ?? null,
     mode: source.mode,
     exam_duration_minutes: source.exam_duration_minutes,
     reveal_answers: source.reveal_answers ?? null,
