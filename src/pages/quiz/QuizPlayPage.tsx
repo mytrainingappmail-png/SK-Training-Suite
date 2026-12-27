@@ -17,7 +17,7 @@ import LiveTopCard from "../../components/quiz/LiveTopCard";
 import { applyQuizFavicon } from "../../services/quiz/quizBrandingRuntimeService";
 import { playTone } from "../../services/quiz/quizSoundService";
 import { QUIZ_AUTO_NEXT_PAUSE_SECONDS } from "../../constants/quizTiming";
-import { QUIZ_PAPER_WATCH_SECONDS } from "../../constants/quizPaperTiming";
+import { QUIZ_PAPER_WATCH_SECONDS, QUIZ_CERTIFICATE_RETRY_SECONDS } from "../../constants/quizPaperTiming";
 import { getSession } from "../../repositories/quiz/quizSessionRepository";
 import { issueMyCertificate } from "../../repositories/quiz/quizCertificateRepository";
 import { getMyAnswerReview, getMyResult, flagTabSwitch } from "../../repositories/quiz/quizAnswerRepository";
@@ -360,6 +360,15 @@ export default function QuizPlayPage() {
 
     return () => clearTimeout(confettiTimer);
   }, [sessionId, session?.phase]);
+
+  // The trainer may switch certificates on (or widen who gets them) after the quiz has ended: a passed trainee's screen asks again.
+  useEffect(() => {
+    if (!sessionId || session?.phase !== "ended" || certificate || myResult?.grade !== "PASS") return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") issueMyCertificate(sessionId).then(setCertificate).catch(() => {});
+    }, QUIZ_CERTIFICATE_RETRY_SECONDS * 1000 * (0.8 + Math.random() * 0.4));
+    return () => clearInterval(timer);
+  }, [sessionId, session?.phase, certificate, myResult?.grade]);
 
   // The answer paper: follow the trainer's release / hide (and the optional timer) while this result screen is open.
   useEffect(() => {

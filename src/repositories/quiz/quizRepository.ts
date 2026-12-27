@@ -208,6 +208,21 @@ export async function createQuiz(companyId: string, createdBy: string | null, fo
   return data;
 }
 
+/** One quiz's / exam's own certificate choice (null eligibility = follow the company default). */
+export interface CertificateChoice {
+  issue_certificate: boolean;
+  cert_eligibility: CertEligibility | null;
+}
+
+export async function getCertificateChoice(quizId: string): Promise<CertificateChoice> {
+  const { data, error } = await supabaseQuiz.from("quizzes").select("issue_certificate, cert_eligibility").eq("id", quizId).single();
+  if (error) {
+    console.error("[quizRepository] getCertificateChoice:", error);
+    throw new Error(error.message);
+  }
+  return data as CertificateChoice;
+}
+
 export async function updateQuizMeta(quizId: string, form: Partial<QuizForm>): Promise<Quiz> {
   const { data, error } = await supabaseQuiz
     .from("quizzes")

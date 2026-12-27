@@ -4,6 +4,9 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ROUTES } from "../../constants/routes";
 import QuizAdminCertificateButton from "../../components/quiz/QuizAdminCertificateButton";
 import GradeBadge from "../../components/quiz/GradeBadge";
+import CertificateControl from "../../components/quiz/CertificateControl";
+import { useCertificateRule } from "../../hooks/quiz/useCertificateRule";
+import { isCertEligible } from "../../services/quiz/quizRankingService";
 import { useRankTitleConfig } from "../../hooks/quiz/useRankTitleConfig";
 import { resultLabel } from "../../services/quiz/quizReportService";
 import { ZoneOverlay, pointInZone } from "../../components/quiz/hotspotZones";
@@ -293,6 +296,9 @@ export default function ExamHostPage() {
   // rank by the share of their own paper (same as total marks when everyone had the same paper), equal shares share a rank
   const rankOfResult = (r: ExamResultRow) => 1 + ranked.filter((o) => shareOf(o) > shareOf(r)).length;
   const rankTitles = useRankTitleConfig();
+  const certRule = useCertificateRule(session?.quiz_id, admin?.company_id);
+  // while the setting is unknown the button stays (the server applies the rule anyway)
+  const canGetCertificate = (r: ExamResultRow) => !certRule.loaded || (certRule.on && isCertEligible(rankOfResult(r), "PASS", certRule.who));
 
   // Attempts of the same person (same name) across the sessions of this exam, when the owner switched that on.
   useEffect(() => {
@@ -359,6 +365,8 @@ export default function ExamHostPage() {
   const live = session.status !== "finished";
 
   return (
+    // this screen has no admin layout around it, so it brings its own dark page
+    <div className="min-h-screen bg-slate-950">
     <div className="max-w-5xl mx-auto px-3 sm:px-4 py-6 space-y-6 pb-20 text-white">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="min-w-0">
@@ -376,6 +384,8 @@ export default function ExamHostPage() {
       </div>
 
       {error && <div className="text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">{error}</div>}
+
+      {!isPractice && <CertificateControl rule={certRule} kind="exam" canEdit={canEditQuizContent()} />}
 
       {live && (
         <div className="bg-gradient-to-br from-violet-900/40 to-slate-900 border border-violet-700/40 rounded-2xl p-6 sm:p-8 text-center space-y-3">
@@ -649,7 +659,7 @@ export default function ExamHostPage() {
                           )}
                         </td>
                         <td className="py-2 pr-3 text-xs">{r.pending_written > 0 ? <span className="text-amber-300">{r.pending_written} to mark</span> : <span className="text-slate-500">—</span>}</td>
-                        <td className="py-2 text-right whitespace-nowrap">{pass && admin && !isPractice && r.pending_written === 0 && <span className="mr-2 inline-block align-middle"><QuizAdminCertificateButton kind="exam" participantId={r.participant_id} companyId={admin.company_id} /></span>}<button onClick={() => void openDetail(r)} className="text-xs font-semibold text-violet-300 hover:text-violet-200">View / mark</button></td>
+                        <td className="py-2 text-right whitespace-nowrap">{pass && admin && !isPractice && r.pending_written === 0 && canGetCertificate(r) && <span className="mr-2 inline-block align-middle"><QuizAdminCertificateButton kind="exam" participantId={r.participant_id} companyId={admin.company_id} /></span>}<button onClick={() => void openDetail(r)} className="text-xs font-semibold text-violet-300 hover:text-violet-200">View / mark</button></td>
                       </tr>
                     );
                   })}
@@ -789,6 +799,7 @@ export default function ExamHostPage() {
           onClose={() => setTopicsOpen(false)}
         />
       )}
+    </div>
     </div>
   );
 }
