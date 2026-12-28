@@ -32,6 +32,7 @@ export async function listFolderExamSessions(companyId: string): Promise<FolderE
     .from("exam_sessions")
     .select("id, folder_id, created_at, finished_at, quizzes(title, passing_score_pct), exam_participants(count)")
     .eq("company_id", companyId)
+    .eq("is_practice", false) // "save result" can be switched off after a run was filed
     .not("folder_id", "is", null)
     .order("created_at", { ascending: false });
 

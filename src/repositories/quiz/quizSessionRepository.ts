@@ -158,6 +158,15 @@ export async function practiceLeave(kind: "quiz" | "exam", sessionId: string): P
   }
 }
 
+/** "Save result" switch of a running (or just finished) quiz / exam. OFF makes it a practice run: nothing is kept. */
+export async function setSessionSaveResult(kind: "quiz" | "exam", sessionId: string, save: boolean): Promise<void> {
+  const { error } = await supabaseQuiz.rpc("set_session_save_result", { p_kind: kind, p_session_id: sessionId, p_save: save });
+  if (error) {
+    console.error("[quizSessionRepository] setSessionSaveResult:", error);
+    throw new Error(error.message);
+  }
+}
+
 /** Deletes practice runs that are due (left a while ago, or older than a day). Never throws: it is housekeeping. */
 export async function purgePracticeSessions(): Promise<void> {
   try {

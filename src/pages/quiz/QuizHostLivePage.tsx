@@ -22,6 +22,7 @@ import QuizSessionResultCardButton from "../../components/quiz/QuizSessionResult
 import QuizAdminCertificateButton from "../../components/quiz/QuizAdminCertificateButton";
 import QuizPaperControl from "../../components/quiz/QuizPaperControl";
 import CertificateControl from "../../components/quiz/CertificateControl";
+import HostOptions from "../../components/quiz/HostOptions";
 import { useCertificateRule } from "../../hooks/quiz/useCertificateRule";
 import QuizConfetti from "../../components/quiz/QuizConfetti";
 import { HorizontalBars, type ChartPoint } from "../../components/quiz/QuizDashboardCharts";
@@ -358,14 +359,17 @@ export default function QuizHostLivePage() {
     }
   }
 
-  const isPractice = session?.is_practice === true;
+  // the switch answers at once; the live session row follows a moment later
+  const [savedChoice, setSavedChoice] = useState<{ id: string; practice: boolean } | null>(null);
+  useEffect(() => { setSavedChoice(null); }, [session?.is_practice]);
+  const isPractice = savedChoice && savedChoice.id === sessionId ? savedChoice.practice : session?.is_practice === true;
   const certRule = useCertificateRule(session?.quiz_id, admin?.company_id);
 
   /** Leaving a practice run closes it and schedules it for deletion; a real quiz just navigates. */
   async function handleLeave(to: string) {
     if (isPractice && sessionId) {
       const running = session?.phase !== "ended";
-      if (!confirm(running ? "Leave this practice? It ends for everyone and its results are deleted." : "Leave this practice? Its results will be deleted.")) return;
+      if (!confirm(running ? "Saving is OFF. Leave? It ends for everyone and its results are deleted." : "Saving is OFF. Leave? These results will be deleted.")) return;
       try { await practiceLeave("quiz", sessionId); } catch { /* it is also cleaned up automatically after 24 hours */ }
     }
     navigate(to);
@@ -480,11 +484,18 @@ export default function QuizHostLivePage() {
 
       <div className="relative grid grid-cols-1 lg:grid-cols-[1fr_300px] flex-1">
         <div className="p-4 sm:p-8">
-          {!isPractice && (
-            <div className="mb-5">
+          <div className="mb-5">
+            <HostOptions
+              kind="quiz"
+              sessionId={session.id}
+              saving={!isPractice}
+              showSaveSwitch={!session.open_link_id}
+              canEdit={canEdit}
+              onSaveChange={(save) => setSavedChoice({ id: session.id, practice: !save })}
+            >
               <CertificateControl rule={certRule} kind="quiz" canEdit={canEdit} />
-            </div>
-          )}
+            </HostOptions>
+          </div>
 
           {session.phase === "lobby" && (
             <div className="text-center space-y-6">
@@ -664,7 +675,7 @@ export default function QuizHostLivePage() {
                   />
                   {isPractice && (
                     <p className="w-full text-xs text-sky-300 bg-sky-500/10 border border-sky-500/30 rounded-lg px-3 py-2">
-                      🧪 This was a practice: the results are not saved. Press <b>Back</b> when you are done and they are deleted.
+                      🧪 Practice: the results are not saved. Press <b>Back</b> when you are done and they are deleted.
                     </p>
                   )}
                   {!isPractice && (<button

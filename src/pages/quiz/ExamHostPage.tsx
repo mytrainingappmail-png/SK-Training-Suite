@@ -5,6 +5,7 @@ import { ROUTES } from "../../constants/routes";
 import QuizAdminCertificateButton from "../../components/quiz/QuizAdminCertificateButton";
 import GradeBadge from "../../components/quiz/GradeBadge";
 import CertificateControl from "../../components/quiz/CertificateControl";
+import HostOptions from "../../components/quiz/HostOptions";
 import { useCertificateRule } from "../../hooks/quiz/useCertificateRule";
 import { isCertEligible } from "../../services/quiz/quizRankingService";
 import { useRankTitleConfig } from "../../hooks/quiz/useRankTitleConfig";
@@ -105,7 +106,7 @@ export default function ExamHostPage() {
   async function leaveExam() {
     if (isPractice && sessionId) {
       const running = session?.status !== "finished";
-      if (!confirm(running ? "Leave this practice? It ends for everyone and its results are deleted." : "Leave this practice? Its results will be deleted.")) return;
+      if (!confirm(running ? "Saving is OFF. Leave? It ends for everyone and its results are deleted." : "Saving is OFF. Leave? These results will be deleted.")) return;
       try { await practiceLeave("exam", sessionId); } catch { /* it is also cleaned up automatically after 24 hours */ }
     }
     navigate(ROUTES.QUIZ_ADMIN_EXAMS);
@@ -385,7 +386,18 @@ export default function ExamHostPage() {
 
       {error && <div className="text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">{error}</div>}
 
-      {!isPractice && <CertificateControl rule={certRule} kind="exam" canEdit={canEditQuizContent()} />}
+      {sessionId && (
+        <HostOptions
+          kind="exam"
+          sessionId={sessionId}
+          saving={!isPractice}
+          showSaveSwitch={!isOpenLink}
+          canEdit={canEditQuizContent()}
+          onSaveChange={(save) => setIsPractice(!save)}
+        >
+          <CertificateControl rule={certRule} kind="exam" canEdit={canEditQuizContent()} />
+        </HostOptions>
+      )}
 
       {live && (
         <div className="bg-gradient-to-br from-violet-900/40 to-slate-900 border border-violet-700/40 rounded-2xl p-6 sm:p-8 text-center space-y-3">
