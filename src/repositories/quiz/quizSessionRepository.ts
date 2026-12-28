@@ -167,6 +167,15 @@ export async function setSessionSaveResult(kind: "quiz" | "exam", sessionId: str
   }
 }
 
+/** "Result on trainee screen" switch of a quiz / exam run. */
+export async function setSessionShowResult(kind: "quiz" | "exam", sessionId: string, show: boolean): Promise<void> {
+  const { error } = await supabaseQuiz.rpc("set_session_show_result", { p_kind: kind, p_session_id: sessionId, p_show: show });
+  if (error) {
+    console.error("[quizSessionRepository] setSessionShowResult:", error);
+    throw new Error(error.message);
+  }
+}
+
 /** Deletes practice runs that are due (left a while ago, or older than a day). Never throws: it is housekeeping. */
 export async function purgePracticeSessions(): Promise<void> {
   try {

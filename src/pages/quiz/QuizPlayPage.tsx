@@ -351,17 +351,28 @@ export default function QuizPlayPage() {
 
     listParticipants(sessionId, supabaseQuizPlayer).then(setParticipants).catch(() => {});
 
+    return () => clearTimeout(confettiTimer);
+  }, [sessionId, session?.phase]);
+
+  // The result itself. The trainer may switch it off, or on again, even after the quiz has ended.
+  const resultHidden = session?.hide_trainee_result === true;
+  useEffect(() => {
+    if (!sessionId || session?.phase !== "ended") return;
+    if (resultHidden) {
+      setMyResult(null);
+      setMyRank(null);
+      setCertificate(null);
+      setRetryOpen(false);
+      return;
+    }
     getMyResult(sessionId).then(setMyResult);
     getMyRank(sessionId).then(setMyRank).catch(() => {});
-
     issueMyCertificate(sessionId)
       .then(setCertificate)
       .catch(() => {
         // not a passing score — no certificate to offer, that's fine
       });
-
-    return () => clearTimeout(confettiTimer);
-  }, [sessionId, session?.phase]);
+  }, [sessionId, session?.phase, resultHidden]);
 
   // The trainer may switch certificates on (or widen who gets them) after the quiz has ended: a passed trainee's screen asks again.
   useEffect(() => {
@@ -397,7 +408,7 @@ export default function QuizPlayPage() {
     return () => clearInterval(t);
   }, [paperExpiresAt]);
   void paperTick;
-  const paperVisible = session?.phase === "ended" && (paperMode === "auto" || (paperMode === "release" && !!paper?.released && (paperExpiresAt === null || serverNow() < paperExpiresAt)));
+  const paperVisible = session?.phase === "ended" && !session.hide_trainee_result && (paperMode === "auto" || (paperMode === "release" && !!paper?.released && (paperExpiresAt === null || serverNow() < paperExpiresAt)));
 
   useEffect(() => {
     if (!sessionId || session?.phase !== "ended") return;
@@ -608,6 +619,16 @@ export default function QuizPlayPage() {
           <div className="text-3xl mb-2">⏸</div>
           <div className="text-lg font-semibold text-white">Quiz paused by trainer</div>
         </div>
+      </div>
+    );
+  }
+
+  if (session.phase === "ended" && session.hide_trainee_result) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center gap-3 px-6 text-center" style={bgStyle}>
+        <div className="text-5xl">✅</div>
+        <div className="text-2xl font-extrabold text-white">Quiz complete</div>
+        <div className="text-sm text-slate-300 max-w-xs">Your answers have been submitted. Your trainer will share the result.</div>
       </div>
     );
   }
@@ -926,7 +947,7 @@ export default function QuizPlayPage() {
 
       <ExamCalculator open={showCalc} onClose={() => setShowCalc(false)} />
 
-      {sessionId && <LiveTopCard sessionId={sessionId} config={playerSettings?.live_top} />}
+      {sessionId && !session.hide_trainee_result && <LiveTopCard sessionId={sessionId} config={playerSettings?.live_top} />}
 
       <div className="flex-1 flex flex-col">
         <div className="px-6 py-8 text-center text-lg font-semibold text-white">{(hi && tr.question(question.question_id)) || question.question_text}</div>

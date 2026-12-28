@@ -162,9 +162,9 @@ export async function moveExamSessionToFolder(sessionId: string, folderId: strin
 }
 
 /** Is this exam session a practice run / a one-trainee attempt of an open link? (read straight from the table: the admin view function does not carry them) */
-export async function getExamSessionFlags(sessionId: string): Promise<{ practice: boolean; openLink: boolean }> {
-  const { data } = await supabaseQuiz.from("exam_sessions").select("is_practice, open_link_id").eq("id", sessionId).maybeSingle();
-  return { practice: data?.is_practice === true, openLink: !!data?.open_link_id };
+export async function getExamSessionFlags(sessionId: string): Promise<{ practice: boolean; openLink: boolean; releaseWhenFinished: boolean }> {
+  const { data } = await supabaseQuiz.from("exam_sessions").select("is_practice, open_link_id, release_when_finished").eq("id", sessionId).maybeSingle();
+  return { practice: data?.is_practice === true, openLink: !!data?.open_link_id, releaseWhenFinished: data?.release_when_finished === true };
 }
 
 /** Is "Count each person's attempts" switched on for this exam? (A missing column / unreadable row simply means no.) */

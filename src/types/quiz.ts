@@ -216,6 +216,8 @@ export type QuizJoinMode = "open" | "strict";
 
 export interface QuizSession {
   id: string;
+  /** "Result on trainee screen" switched off for this run. */
+  hide_trainee_result?: boolean;
   quiz_id: string;
   company_id: string;
   host_admin_id: string | null;

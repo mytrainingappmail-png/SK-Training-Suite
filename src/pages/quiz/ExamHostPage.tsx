@@ -98,9 +98,10 @@ export default function ExamHostPage() {
   // A practice run: plays like the real exam, but nothing is kept (see migration 20261021100000)
   const [isPractice, setIsPractice] = useState(false);
   const [isOpenLink, setIsOpenLink] = useState(false);
+  const [releaseWhenFinished, setReleaseWhenFinished] = useState(false);
   useEffect(() => {
     if (!sessionId) return;
-    void getExamSessionFlags(sessionId).then((f) => { setIsPractice(f.practice); setIsOpenLink(f.openLink); }).catch(() => {});
+    void getExamSessionFlags(sessionId).then((f) => { setIsPractice(f.practice); setIsOpenLink(f.openLink); setReleaseWhenFinished(f.releaseWhenFinished); }).catch(() => {});
   }, [sessionId]);
 
   async function leaveExam() {
@@ -391,7 +392,10 @@ export default function ExamHostPage() {
           kind="exam"
           sessionId={sessionId}
           saving={!isPractice}
-          showSaveSwitch={!isOpenLink}
+          showSwitches={!isOpenLink}
+          showResult={session.status === "finished" ? session.results_released : releaseWhenFinished}
+          onShowResultChange={(show) => { setReleaseWhenFinished(show); void refresh(); }}
+          confirmShow={() => session.status !== "finished" || pendingTotal === 0 || window.confirm(`${pendingTotal} written answer(s) are still unmarked and will show as 0. Share results anyway?`)}
           canEdit={canEditQuizContent()}
           onSaveChange={(save) => setIsPractice(!save)}
         >

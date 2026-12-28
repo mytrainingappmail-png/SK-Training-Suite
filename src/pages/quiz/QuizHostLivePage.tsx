@@ -364,6 +364,9 @@ export default function QuizHostLivePage() {
   useEffect(() => { setSavedChoice(null); }, [session?.is_practice]);
   const isPractice = savedChoice && savedChoice.id === sessionId ? savedChoice.practice : session?.is_practice === true;
   const certRule = useCertificateRule(session?.quiz_id, admin?.company_id);
+  const [shownChoice, setShownChoice] = useState<{ id: string; show: boolean } | null>(null);
+  useEffect(() => { setShownChoice(null); }, [session?.hide_trainee_result]);
+  const showResult = shownChoice && shownChoice.id === sessionId ? shownChoice.show : session?.hide_trainee_result !== true;
 
   /** Leaving a practice run closes it and schedules it for deletion; a real quiz just navigates. */
   async function handleLeave(to: string) {
@@ -489,7 +492,9 @@ export default function QuizHostLivePage() {
               kind="quiz"
               sessionId={session.id}
               saving={!isPractice}
-              showSaveSwitch={!session.open_link_id}
+              showSwitches={!session.open_link_id}
+              showResult={showResult}
+              onShowResultChange={(show) => setShownChoice({ id: session.id, show })}
               canEdit={canEdit}
               onSaveChange={(save) => setSavedChoice({ id: session.id, practice: !save })}
             >
