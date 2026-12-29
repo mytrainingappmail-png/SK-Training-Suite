@@ -681,7 +681,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
 
   const editor = useEditor({
     extensions: [
-      StarterKit,
+      // a click on a link while writing places the cursor; it does not open another window
+      StarterKit.configure({ link: { openOnClick: false } }),
       Underline,
       TextStyle,
       Color,

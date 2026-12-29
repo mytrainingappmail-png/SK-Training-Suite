@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import { videoEmbed } from '../../utils/videoLinks';
 
 interface FoundLink {
   from: number;
@@ -83,6 +84,7 @@ export default function RteLinksPanel({ editor }: { editor: Editor }) {
         <button type="button" onClick={() => setOpen((o) => !o)} className="rounded-md border border-amber-300 bg-white px-2 py-0.5 font-semibold hover:bg-amber-100">
           {open ? 'Hide list' : 'Show list'}
         </button>
+        {links.some((l) => videoEmbed(l.href)) && <span className="rounded-md bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">▶ Video links play as a player for the reader</span>}
         <span className="flex-1" />
         <button type="button" onClick={unlinkAll} title="Keep the words, remove only the links" className="rounded-md border border-amber-300 bg-white px-2 py-0.5 font-semibold hover:bg-amber-100">
           Unlink all (keep text)

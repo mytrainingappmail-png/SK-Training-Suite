@@ -450,3 +450,10 @@ ul[data-type="taskList"] > li[data-checked="true"] > div { text-decoration: line
   figure[data-audio] .audio-lang button { padding: 0.25rem 0.9rem; font-size: 0.8rem; font-weight: 600; color: #4338ca; }
   figure[data-audio] .audio-lang button[aria-pressed="true"] { background: #4338ca; color: #fff; }
 }
+
+/* A video link in written content plays right there (see utils/videoLinks.ts) */
+.video-link-player { display: block; width: 100%; max-width: 720px; aspect-ratio: 16 / 9; margin: 0.75rem 0; overflow: hidden; border-radius: 12px; background: #000; }
+.video-link-player > iframe, .video-link-player > video { display: block; width: 100% !important; height: 100% !important; margin: 0 !important; border: 0; }
+td > .video-link-player, th > .video-link-player { min-width: 180px; }
+@media (max-width: 520px) { td > .video-link-player, th > .video-link-player { min-width: 0; } } /* on a phone it fits the box */
+.video-link-title { font-weight: 600; }

@@ -52,7 +52,8 @@ import {
   deleteLesson,
 } from '../../../services/lessonBuilder/lessonBuilderService';
 import { loadLessonContent, uploadVideo, uploadDocument, uploadImage } from '../../../services/contentEditor/contentEditorService';
-import { sanitizeHtml } from '../../../utils/sanitizeHtml';
+import { videoEmbed } from '../../../utils/videoLinks';
+import { showHtml } from '../../../utils/showHtml';
 import { ColorPanel, PagePanel } from '../../shared/StyleMenus';
 import { GLITTERS, NO_PAGE, hasPageLook, joinPage, pageStyle, splitPage, type PageLook } from '../../shared/textStyling';
 import { PAGE_TEMPLATES, checklistHtml } from '../../shared/pageTemplates';
@@ -126,10 +127,6 @@ function stripHtml(value: string): string {
   return (div.textContent || div.innerText || '').replace(/\s+/g, ' ').trim();
 }
 
-function youtubeEmbedId(url: string): string | null {
-  const match = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
-  return match ? match[1] : null;
-}
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -434,7 +431,7 @@ function PreviewDialog({ html, onClose }: { html: string; onClose: () => void })
             <IconX className="h-4 w-4" />
           </button>
         </div>
-        <div className="prose max-w-none rounded-xl bg-white p-5 text-[15px] leading-relaxed text-slate-900" dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }} />
+        <div className="prose max-w-none rounded-xl bg-white p-5 text-[15px] leading-relaxed text-slate-900" dangerouslySetInnerHTML={{ __html: showHtml(html) }} />
       </div>
     </div>
   );
@@ -1065,13 +1062,13 @@ function VideoEditorPanel({
   onDurationChange: (minutes: number) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const isYouTube = !!youtubeEmbedId(lesson.video_url);
+  const embed = videoEmbed(lesson.video_url);
   return (
     <Card title="Video">
       {lesson.video_url ? (
         <div className="mb-4 overflow-hidden rounded-xl bg-black">
-          {isYouTube ? (
-            <iframe className="aspect-video w-full" src={`https://www.youtube.com/embed/${youtubeEmbedId(lesson.video_url)}`} title="Video preview" allowFullScreen />
+          {embed?.kind === 'frame' ? (
+            <iframe className="aspect-video w-full" src={embed.src} title="Video preview" allow="encrypted-media; picture-in-picture" allowFullScreen />
           ) : (
             <video controls className="aspect-video w-full" src={lesson.video_url} />
           )}

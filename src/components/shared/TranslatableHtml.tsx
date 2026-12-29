@@ -3,8 +3,8 @@
 // they open follows it. The button only appears when translation has been switched on for the platform and the text has
 // real words in it. The translated HTML is sanitised exactly like the original before it is shown.
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { sanitizeHtml } from "../../utils/sanitizeHtml";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { showHtml } from "../../utils/showHtml";
 import ListenButton from "./ListenButton";
 import LessonVideoPlayer from "./LessonVideoPlayer";
 import { speechSupported } from "../../utils/readAloud";
@@ -70,6 +70,9 @@ export default function TranslatableHtml({ html, className, ...rest }: Props) {
   const canListen = worthListening(source);
   const canWatch = canListen && speechSupported();
 
+  // the same object while the words are the same, so React does not write the content in again (a playing video would restart)
+  const inner = useMemo(() => ({ __html: showHtml(showing) }), [showing]);
+
   // after every render of the content (original or translated), turn dragged pixel widths into proportions - before the screen is
   // painted, so a wide table never pushes the page wider even for a moment
   // (on EVERY render: React can write the content in again after a state change - e.g. when the translation check finishes -
@@ -106,7 +109,7 @@ export default function TranslatableHtml({ html, className, ...rest }: Props) {
         </div>
       )}
       {videoOpen && <LessonVideoPlayer html={source} title="Lesson video" onClose={() => setVideoOpen(false)} />}
-      <div ref={contentRef} className={className} dangerouslySetInnerHTML={{ __html: sanitizeHtml(showing) }} {...rest} />
+      <div ref={contentRef} className={className} dangerouslySetInnerHTML={inner} {...rest} />
     </div>
   );
 }

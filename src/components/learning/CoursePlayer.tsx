@@ -16,6 +16,7 @@ import ThumbnailCard from '../shared/ThumbnailCard';
 import CardPagination from '../shared/CardPagination';
 import AssessmentPlayer from '../assessment/AssessmentPlayer';
 import ContentWatermark, { noCopyProps } from '../shared/ContentWatermark';
+import { videoEmbed } from '../../utils/videoLinks';
 import TranslatableHtml from '../shared/TranslatableHtml';
 import PartsReader from '../shared/PartsReader';
 import SummaryPanel from '../shared/SummaryPanel';
@@ -128,11 +129,6 @@ function Skeleton() {
   );
 }
 
-function youtubeEmbedId(url: string): string | null {
-  const match = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
-  return match ? match[1] : null;
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Lesson type icon
 // ─────────────────────────────────────────────────────────────────────────────
@@ -187,6 +183,22 @@ function ResourceItem({ resource }: { resource: CoursePlayerResource }) {
     other: 'text-slate-500',
   };
 
+  // a video plays here instead of opening another window (a Drive link only when it was added as a video)
+  const video = videoEmbed(resource.fileUrl);
+  if (video && (video.provider !== 'drive' || resource.resourceType === 'video')) {
+    return (
+      <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+        <p className="text-sm font-medium text-slate-800">{resource.resourceTitle}</p>
+        {resource.description && <p className="text-xs text-slate-500">{resource.description}</p>}
+        <div className="video-link-player !my-0">
+          {video.kind === 'file'
+            ? <video controls controlsList="nodownload" playsInline preload="metadata" onContextMenu={(e) => e.preventDefault()} src={video.src} />
+            : <iframe src={video.src} title={resource.resourceTitle} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen />}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <a
       href={resource.fileUrl}
@@ -240,7 +252,7 @@ function LessonContent({
 }) {
   const readableParts = lesson.lessonType === 'text' ? resolveParts(lesson.content, lesson.parts) : [];
   const primaryDownload = lesson.resources.find((r) => r.downloadable) ?? null;
-  const embedId = lesson.lessonType === 'video' ? youtubeEmbedId(lesson.videoUrl) : null;
+  const embed = lesson.lessonType === 'video' ? videoEmbed(lesson.videoUrl) : null;
 
   return (
     <div className="space-y-6">
@@ -252,11 +264,11 @@ function LessonContent({
       {/* Video — embedded YouTube iframe or native player */}
       {lesson.lessonType === 'video' && lesson.videoUrl && (
         <div className="overflow-hidden rounded-2xl bg-black shadow-md">
-          {embedId ? (
+          {embed?.kind === 'frame' ? (
             <iframe
               key={lesson.id}
               className="aspect-video w-full"
-              src={`https://www.youtube.com/embed/${embedId}`}
+              src={embed.src}
               title={lesson.lessonTitle}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowFullScreen

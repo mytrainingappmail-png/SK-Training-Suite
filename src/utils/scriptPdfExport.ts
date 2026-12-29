@@ -37,7 +37,17 @@ function redrawCutShapes(original: HTMLElement, clone: HTMLElement) {
 }
 
 export function captureForPdf(element: HTMLElement): Promise<HTMLCanvasElement> {
-  return html2canvas(element, { scale: 2, useCORS: true, backgroundColor: "#ffffff", onclone: (_doc: Document, clone: HTMLElement) => redrawCutShapes(element, clone) });
+  return html2canvas(element, { scale: 2, useCORS: true, backgroundColor: "#ffffff", onclone: (_doc: Document, clone: HTMLElement) => { writeVideoAddresses(clone); return redrawCutShapes(element, clone); } });
+}
+
+/** A PDF cannot play a video, so each player is written as its address. */
+function writeVideoAddresses(root: HTMLElement) {
+  root.querySelectorAll<HTMLElement>('.video-link-player').forEach((box) => {
+    const line = box.ownerDocument.createElement('p');
+    line.textContent = `▶ Video: ${box.getAttribute('data-video-url') ?? ''}`;
+    line.style.wordBreak = 'break-all';
+    box.replaceWith(line);
+  });
 }
 
 export async function exportElementAsPdf(element: HTMLElement, filename: string): Promise<void> {

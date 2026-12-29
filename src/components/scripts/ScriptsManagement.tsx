@@ -11,14 +11,14 @@
 // own toolbar (via its new toolbarExtra slot) and only ever renders for
 // the platform operator's own account — a client's scripts never show it.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { useAuthorization } from '../../hooks/useAuthorization';
 import { getCurrentUser } from '../../services/auth/session';
 import { loadRoles } from '../../services/role/roleService';
 import { loadCompany } from '../../services/company/companyService';
 import { scriptService } from '../../services/script/scriptService';
 import { exportElementAsPdf } from '../../utils/scriptPdfExport';
-import { sanitizeHtml } from '../../utils/sanitizeHtml';
+import { showHtml } from '../../utils/showHtml';
 import { fitTableColumns } from '../shared/TranslatableHtml';
 import { enhanceAudioLanguage } from '../../utils/audioLanguage';
 import RichTextEditor from '../shared/RichTextEditor';
@@ -196,6 +196,7 @@ function ScriptReader({ script, onClose }: { script: Script; onClose: () => void
   // a recording with a Hinglish version gets its English | Hinglish switch
   useEffect(() => { if (contentRef.current) enhanceAudioLanguage(contentRef.current, 'en'); }, [script.content]);
   const [downloading, setDownloading] = useState(false);
+  const inner = useMemo(() => ({ __html: showHtml(script.content) }), [script.content]); // unchanged = a playing video is left alone
 
   async function handleDownload() {
     if (!contentRef.current) return;
@@ -232,7 +233,7 @@ function ScriptReader({ script, onClose }: { script: Script; onClose: () => void
               className="rte-content relative prose max-w-none text-sm text-slate-700"
               // dragged column widths become proportions, so a wide table is never cut off on a phone
               ref={(el) => { if (el) fitTableColumns(el); }}
-              dangerouslySetInnerHTML={{ __html: sanitizeHtml(script.content) }}
+              dangerouslySetInnerHTML={inner}
             />
           </div>
         </div>
