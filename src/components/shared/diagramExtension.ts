@@ -8,6 +8,7 @@ import { TextSelection, type Transaction } from '@tiptap/pm/state';
 import type { ResolvedPos } from '@tiptap/pm/model';
 import { inkFor, newShape, outlineArt, type ShapeSpec } from './diagramData';
 import { cleanFrame } from './frames';
+import { boxCount, boxesFor, buildLayout, diagramLayout } from './diagramLayouts';
 import { SHAPE_TEXT_LONG, fitShape, hugDrawing, hugHeight, keepInside, isLongWriting, isWritingBox } from './shapeFit';
 import { Plugin } from '@tiptap/pm/state';
 
@@ -39,13 +40,14 @@ const shapeDom = (a: Record<string, unknown>): Record<string, string> => ({
   'data-fill': String(a.fill), 'data-turn': String(a.turn ?? 0), ...(Number(a.shadow) ? { 'data-shadow': '1' } : {}),
   ...(a.fill === 'none' ? { 'data-nofill': '1' } : {}), ...(HEX.test(String(a.edge)) ? { 'data-edge': String(a.edge), ...(outlineArt(String(a.kind), String(a.edge)) ? { 'data-art': '1' } : {}) } : {}),
   ...(Number(a.pin) ? { 'data-pin': '1' } : {}), ...(Number(a.depth) ? { 'data-depth': '1' } : {}),
+  ...(a.part ? { 'data-part': String(a.part) } : {}),
   ...(a.box ? { 'data-box': String(a.box) } : {}), ...(a.va ? { 'data-va': String(a.va) } : {}),
   ...(cleanFrame('shape', a.frame) ? { 'data-frame': String(a.frame) } : {}),
   ...(num(a.fs, 0) > 0 ? { 'data-fs': String(a.fs) } : {}), ...(num(a.size, 0) > 0 ? { 'data-size': String(a.size) } : {}), ...(num(a.min, 0) > 0 ? { 'data-min': String(a.min) } : {}), style: shapeStyle(a),
 });
 
 // the looks that can be taken off again - removed before painting, or they would stay on the shape in the editor
-const SWITCHED = ['shadow', 'nofill', 'edge', 'art', 'pin', 'depth', 'box', 'va', 'frame'];
+const SWITCHED = ['shadow', 'nofill', 'edge', 'art', 'pin', 'depth', 'box', 'va', 'frame', 'part'];
 
 const attr = (name: string, fallback: string | number) => ({
   default: fallback,
@@ -98,6 +100,8 @@ export const Diagram = Node.create({
     return {
       height: { default: 50, parseHTML: (el: HTMLElement) => num(el.getAttribute('data-diagram'), 50), renderHTML: () => ({}) },
       frame: { default: null, parseHTML: (el: HTMLElement) => cleanFrame('drawing', el.getAttribute('data-frame')), renderHTML: () => ({}) },
+      // which ready diagram this is ('' = drawn by hand), so boxes can be added and lined up again
+      layout: { default: '', parseHTML: (el: HTMLElement) => (diagramLayout(el.getAttribute('data-layout') ?? '') ? el.getAttribute('data-layout') : ''), renderHTML: () => ({}) },
     };
   },
   parseHTML() {
@@ -115,7 +119,8 @@ export const Diagram = Node.create({
   },
   renderHTML({ node }) {
     const frame = cleanFrame('drawing', node.attrs.frame);
-    return ['div', { 'data-diagram': String(node.attrs.height), ...(frame ? { 'data-frame': frame } : {}), style: `aspect-ratio:100/${node.attrs.height}` }, 0];
+    const layout = String(node.attrs.layout || '');
+    return ['div', { 'data-diagram': String(node.attrs.height), ...(frame ? { 'data-frame': frame } : {}), ...(layout ? { 'data-layout': layout } : {}), style: `aspect-ratio:100/${node.attrs.height}` }, 0];
   },
 });
 
@@ -132,7 +137,8 @@ export const DiagramShape = Node.create({
       x: attr('x', 0), y: attr('y', 0), w: attr('w', 26), h: attr('h', 14), fill: attr('fill', '#1E3A8A'), turn: attr('turn', 0), shadow: attr('shadow', 0),
       // edge = outline colour, pin / depth = a pin on it / a 3D look, va = 'top' keeps the writing at the top
       // box: '' = hugs a lot of writing, 'hug' = always hugs, 'own' = the height the writer pulled it to
-      edge: attr('edge', ''), pin: attr('pin', 0), depth: attr('depth', 0), box: attr('box', ''), va: attr('va', ''), frame: attr('frame', ''),
+      // part: 'item' = a box of a ready diagram, 'link' = its arrow or line, '' = added by hand
+      part: attr('part', ''), edge: attr('edge', ''), pin: attr('pin', 0), depth: attr('depth', 0), box: attr('box', ''), va: attr('va', ''), frame: attr('frame', ''),
       // fs = letter size in use; size = the size the writer chose (0 = fit the writing by itself)
       // min = the writer's own height, kept while the shape is grown to hold the writing
       fs: attr('fs', 0), size: attr('size', 0), min: attr('min', 0),
@@ -185,6 +191,7 @@ export const DiagramShape = Node.create({
       // after the writing (or the shape's size) changes: a written box takes exactly the height of its writing; other
       // shapes take smaller letters, then grow, so nothing spills out
       let waiting = 0;
+      let written = false; // the writing changed (not the size pulled by hand)
       const fit = () => {
         waiting = 0;
         const pos = getPos();
@@ -219,7 +226,10 @@ export const DiagramShape = Node.create({
         // a shape that was written in carries its letter size (an empty one keeps none)
         const fs = current.textContent ? size : num(current.attrs.fs, 0);
         if (fs === num(current.attrs.fs, 0) && Math.abs(tall - height) < 0.2 && min === num(current.attrs.min, 0)) return;
-        editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, fs, min, h: tall }).setMeta('addToHistory', false));
+        const tr = editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, fs, min, h: tall });
+        if (written && Math.abs(tall - height) >= 0.2 && current.attrs.part === 'item') reflow(tr, tr.doc.resolve(pos).before());
+        written = false;
+        editor.view.dispatch(tr.setMeta('addToHistory', false));
       };
       const fitSoon = () => { if (!waiting) waiting = requestAnimationFrame(fit); };
       // a box with a lot of writing saved earlier takes its right height as soon as the page is opened
@@ -272,6 +282,7 @@ export const DiagramShape = Node.create({
         update: (updated: PMNode) => {
           if (updated.type !== current.type) return false;
           const changed = !updated.content.eq(current.content) || ['w', 'h', 'size', 'fs', 'kind', 'box', 'pin', 'edge'].some((k) => updated.attrs[k] !== current.attrs[k]);
+          if (!updated.content.eq(current.content)) written = true;
           current = updated;
           paint();
           if (changed) fitSoon();
@@ -314,8 +325,8 @@ const content = (spec: ShapeSpec) => {
 };
 
 /** A new diagram at the cursor (or in place of `range`), with an empty line after it to carry on writing. */
-export function insertDiagram(editor: Editor, height: number, shapes: ShapeSpec[], range?: { from: number; to: number }) {
-  const node = editor.schema.nodeFromJSON({ type: 'diagram', attrs: { height }, content: shapes.map(content) });
+export function insertDiagram(editor: Editor, height: number, shapes: ShapeSpec[], range?: { from: number; to: number }, layout = '') {
+  const node = editor.schema.nodeFromJSON({ type: 'diagram', attrs: { height, layout }, content: shapes.map(content) });
   const { doc, selection } = editor.state;
   let from: number, to: number;
   if (range) ({ from, to } = range);
@@ -327,9 +338,92 @@ export function insertDiagram(editor: Editor, height: number, shapes: ShapeSpec[
     else from = to = $at.depth ? $at.after(1) : selection.to;
   }
   const tr = editor.state.tr.replaceWith(from, to, [node, editor.schema.nodes.paragraph.create()]);
-  // cursor at the end of the first shape
-  cursorNear(tr, from + 1 + node.firstChild!.nodeSize - 1);
+  // cursor at the end of the first box (arrows and lines are drawn first, behind)
+  let end = from + 1;
+  for (let i = 0; i < node.childCount; i += 1) {
+    end += node.child(i).nodeSize;
+    if (node.child(i).attrs.part !== 'link') break;
+  }
+  cursorNear(tr, end - 1);
   editor.view.dispatch(tr.scrollIntoView());
+  editor.view.focus();
+}
+
+/** A ready diagram with the chosen number of boxes. */
+export function insertLayout(editor: Editor, key: string, count: number) {
+  const { height, shapes } = buildLayout(key, count);
+  insertDiagram(editor, height, shapes, undefined, key);
+}
+
+const CONNECTORS = /^(arrow-|line$|tape$)/;
+
+/** The shapes of a diagram: its boxes, its arrows and lines, and whatever was added by hand. */
+function partsOf(diagram: PMNode, diagramPos: number) {
+  const all: { at: number; node: PMNode }[] = [];
+  diagram.forEach((node, offset) => all.push({ at: diagramPos + 1 + offset, node }));
+  const made = all.some((s) => s.node.attrs.part);
+  const items = all.filter((s) => (made ? s.node.attrs.part === 'item' : !CONNECTORS.test(String(s.node.attrs.kind))));
+  const links = all.filter((s) => (made ? s.node.attrs.part === 'link' : CONNECTORS.test(String(s.node.attrs.kind))));
+  return { items, links, extras: all.filter((s) => !items.includes(s) && !links.includes(s)) };
+}
+
+/** The height a box needs for what is written in it (0 = the layout's usual height will do). */
+const needs = (node: PMNode) => (num(node.attrs.min, 0) > 0 || isLongWriting(node.textContent, blockCount(node)) ? num(node.attrs.h, 0) : 0);
+
+/** Moves the boxes and arrows of a ready diagram back into line, keeping every box where it is in the page. */
+function reflow(tr: Transaction, diagramPos: number) {
+  const diagram = tr.doc.nodeAt(diagramPos);
+  const layout = diagram ? diagramLayout(String(diagram.attrs.layout)) : null;
+  if (!diagram || !layout) return;
+  const { items, links } = partsOf(diagram, diagramPos);
+  const made = buildLayout(layout.key, boxesFor(layout, items.length), items.map((s) => num(s.node.attrs.h, 0)));
+  const wanted = { item: made.shapes.filter((s) => s.part === 'item'), link: made.shapes.filter((s) => s.part === 'link') };
+  // something was added or taken away by hand: leave it to "Tidy up"
+  if (wanted.item.length !== items.length || wanted.link.length !== links.length) return;
+  // boxes only move (their size is what the writing or the writer made it); arrows and lines are drawn afresh
+  items.forEach(({ at, node }, i) => tr.setNodeMarkup(at, undefined, { ...node.attrs, x: wanted.item[i].x, y: wanted.item[i].y }));
+  links.forEach(({ at, node }, i) => {
+    const { x, y, w, h, turn } = wanted.link[i];
+    tr.setNodeMarkup(at, undefined, { ...node.attrs, x, y, w, h, turn });
+  });
+  tr.setNodeMarkup(diagramPos, undefined, { ...tr.doc.nodeAt(diagramPos)!.attrs, height: made.height });
+}
+
+/** How many boxes the diagram at the cursor has, and which ready diagram it is. */
+export function diagramBoxes(diagram: PMNode, diagramPos: number): { layout: string; count: number; shapes: number } {
+  const layout = diagramLayout(String(diagram.attrs.layout));
+  const shapes = partsOf(diagram, diagramPos).items.length;
+  return { layout: layout?.key ?? '', count: layout ? boxesFor(layout, shapes) : shapes, shapes };
+}
+
+/**
+ * Draws the diagram at the cursor again: as another ready diagram, with more or fewer boxes, or just neatly lined up.
+ * What is written in the boxes (and their colours) stays; boxes added by hand stay where they are.
+ */
+export function arrangeDiagram(editor: Editor, key: string, count: number) {
+  const at = currentShape(editor);
+  const layout = diagramLayout(key);
+  if (!at || !layout) return;
+  const { items, extras } = partsOf(at.diagram, at.diagramPos);
+  const n = boxCount(layout, count);
+  const same = at.diagram.attrs.layout === key;
+  const made = buildLayout(key, n, items.map((s) => needs(s.node)));
+  let box = 0;
+  const shapes = made.shapes.map((spec) => {
+    const old = spec.part === 'item' ? items[box++]?.node : undefined;
+    if (!old) return editor.schema.nodeFromJSON(content(spec));
+    const { x, y, w, h, turn } = spec;
+    const attrs = { ...old.attrs, part: 'item', x, y, w, h, turn, min: 0, box: spec.box ?? '', ...(same ? {} : { kind: spec.kind }) };
+    return old.type.create(attrs, old.content);
+  });
+  const height = Math.max(made.height, ...extras.map((s) => num(s.node.attrs.y, 0) + num(s.node.attrs.h, 0) + 1));
+  const node = at.diagram.type.create({ ...at.diagram.attrs, layout: key, height }, [...shapes, ...extras.map((s) => s.node)]);
+  const tr = editor.state.tr.replaceWith(at.diagramPos, at.diagramPos + at.diagram.nodeSize, node);
+  // the cursor goes to the first box, so the diagram's tools stay open
+  let first = at.diagramPos + 1;
+  for (const s of shapes) { if (s.attrs.part === 'item') break; first += s.nodeSize; }
+  cursorNear(tr, first + 2, 1);
+  editor.view.dispatch(tr);
   editor.view.focus();
 }
 

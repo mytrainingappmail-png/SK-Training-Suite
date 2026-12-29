@@ -50,10 +50,13 @@ import ImageEditModal from './ImageEditModal';
 import ImageAnnotator, { type Annotation } from './ImageAnnotator';
 import ImageCropper from './ImageCropper';
 import BackgroundRemover from './BackgroundRemover';
-import { Diagram, DiagramShape, addShape, currentShape, duplicateShape, insertDiagram, orderShape, removeDiagram, removeShape, setDrawingFrame, setShape, swapShape } from './diagramExtension';
+import { Diagram, DiagramShape, addShape, currentShape, arrangeDiagram, diagramBoxes, duplicateShape, insertDiagram, insertLayout, orderShape, removeDiagram, removeShape, setDrawingFrame, setShape, swapShape } from './diagramExtension';
 import { cleanShapeHtml, textToShapeHtml } from './shapeFit';
 import { TextSizeKeys, stepTextSize } from './textSizeKeys';
-import { DIAGRAM_COLORS, READY_DIAGRAMS, SHAPE_KINDS, kindFromLabel, newShape } from './diagramData';
+import { DIAGRAM_COLORS, SHAPE_KINDS, kindFromLabel, newShape } from './diagramData';
+import { DIAGRAM_LAYOUTS, boxCount, diagramLayout } from './diagramLayouts';
+import { SidePicture, PICTURE_MAX, PICTURE_MIN, addSidePicture, cleanPictureSize, currentSidePicture, removeSidePicture, setSidePicture, stepPictureHeight } from './sidePicture';
+import { CELLS, alignWriting, placeInCells } from './alignWriting';
 import { PICTURE_EFFECTS, toggleEffect } from './pictureEffects';
 import FramePicker from './FramePicker';
 import { hasTools, useDoubleClickTools } from './useDoubleClickTools';
@@ -448,6 +451,13 @@ function cellAttributes(parentAttrs: Record<string, unknown>) {
         return widths.every((w) => Number.isFinite(w) && w > 0) ? widths : null;
       },
     },
+    // writing at the top, middle or bottom of the box
+    valign: {
+      default: null,
+      parseHTML: (element: HTMLElement) => element.getAttribute('data-valign') || null,
+      renderHTML: (attributes: Record<string, unknown>) =>
+        ['top', 'middle', 'bottom'].includes(String(attributes.valign)) ? { 'data-valign': String(attributes.valign), style: `vertical-align: ${attributes.valign}` } : {},
+    },
     backgroundColor: {
       default: null,
       parseHTML: (element: HTMLElement) => element.style.backgroundColor || null,
@@ -590,7 +600,9 @@ function IconSpinner({ className = 'h-4 w-4' }: { className?: string }) {
 
 /** The little formatting popup is for selected TEXT only - not over a selected picture, shape or formula (they have their own bar).
  * Kept outside the component on purpose: a new function on every render would make the popup re-register for ever. */
-function showTextPopup({ editor, from, to }: { editor: { isActive: (name: string) => boolean }; from: number; to: number }) {
+function showTextPopup({ editor, from, to }: { editor: { isActive: (name: string) => boolean; state: { selection: object } }; from: number; to: number }) {
+  // a picture beside text that is picked is not selected writing
+  if ((editor.state.selection as { node?: { type: { name: string } } }).node?.type.name === 'sidePicture') return false;
   return from !== to && !editor.isActive('image') && !editor.isActive('inlinePicture') && !editor.isActive('math');
 }
 
@@ -625,6 +637,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
   /** True when the picture being added is the small one that sits inside a line of text (not the big block picture). */
   const inlinePickRef = useRef(false);
+  const sidePickRef = useRef(false); // the picture being picked goes beside the text
+  const [wantedBoxes, setWantedBoxes] = useState(4); // how many boxes a ready diagram gets
   const [showTextColors, setShowTextColors] = useState(false);
   const [showHighlights, setShowHighlights] = useState(false);
   const [showTableMenu, setShowTableMenu] = useState(false);
@@ -684,6 +698,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       InlinePicture,
       Diagram,
       DiagramShape,
+      SidePicture,
       AudioClip,
       ProgressBar,
       AnnotatableImage.configure({ inline: false, allowBase64: true }), // shapes are small inline SVG pictures - without this they vanished when the page was reopened
@@ -917,7 +932,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     setUploadingImage(true);
     try {
       const url = await onImageUpload(file);
-      if (inlinePickRef.current) editor.chain().focus().insertInlinePicture(url).run();
+      if (sidePickRef.current) addSidePicture(editor, url);
+      else if (inlinePickRef.current) editor.chain().focus().insertInlinePicture(url).run();
       else placePicture(url);
     } catch {
       // Upload failed — nothing inserted.
@@ -1591,10 +1607,13 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           </div>,
           document.body
         )}
-        <ToolbarButton onClick={() => { inlinePickRef.current = false; imageInputRef.current?.click(); }} title="Insert image">
+        <ToolbarButton onClick={() => { inlinePickRef.current = false; sidePickRef.current = false; imageInputRef.current?.click(); }} title="Insert image">
           {uploadingImage ? <IconSpinner /> : <IconImage />}
         </ToolbarButton>
-        <ToolbarButton onClick={() => { inlinePickRef.current = true; imageInputRef.current?.click(); }} title="Small picture inside the text - put the cursor in front of a word or line first. Good for icons, ticks and logos.">
+        <ToolbarButton onClick={() => { inlinePickRef.current = false; sidePickRef.current = true; imageInputRef.current?.click(); }} title="Picture beside the text - put the cursor in a heading or its points (or select the lines) first">
+          <span className="flex items-center gap-1 whitespace-nowrap text-[11px] font-bold"><IconImage className="h-3.5 w-3.5" />+ Text</span>
+        </ToolbarButton>
+        <ToolbarButton onClick={() => { inlinePickRef.current = true; sidePickRef.current = false; imageInputRef.current?.click(); }} title="Small picture inside the text - put the cursor in front of a word or line first. Good for icons, ticks and logos.">
           <span className="flex items-center gap-0.5 text-[11px] font-bold"><IconImage className="h-3.5 w-3.5" />Aa</span>
         </ToolbarButton>
         <div>
@@ -1691,11 +1710,24 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
             </ToolbarButton>
             {showDesignMenu && (
               <div className="absolute left-0 top-full z-20 mt-1 max-h-80 w-80 max-w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
-                <p className="mb-1.5 text-xs font-semibold text-slate-400">Ready diagrams</p>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-slate-400">Ready diagrams</p>
+                  <div className="flex items-center gap-1 text-xs font-semibold text-slate-600">
+                    <span>Boxes</span>
+                    <button type="button" aria-label="One box less" onClick={() => setWantedBoxes((v) => Math.max(2, v - 1))} className="h-7 w-7 rounded-md border border-slate-300 bg-white font-bold hover:bg-slate-100">−</button>
+                    <span data-box-count className="w-6 text-center tabular-nums">{wantedBoxes}</span>
+                    <button type="button" aria-label="One box more" onClick={() => setWantedBoxes((v) => Math.min(12, v + 1))} className="h-7 w-7 rounded-md border border-slate-300 bg-white font-bold hover:bg-slate-100">+</button>
+                  </div>
+                </div>
                 <div className="mb-3 grid grid-cols-2 gap-1.5">
-                  {READY_DIAGRAMS.map((d) => (
-                    <button key={d.key} type="button" onClick={() => { if (editor) insertDiagram(editor, d.height, d.shapes); setShowDesignMenu(false); }} className="rounded-lg border border-slate-200 px-2 py-2 text-left text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50">{d.label}</button>
-                  ))}
+                  {DIAGRAM_LAYOUTS.map((d) => {
+                    const n = boxCount(d, wantedBoxes);
+                    return (
+                      <button key={d.key} type="button" onClick={() => { if (editor) insertLayout(editor, d.key, n); setShowDesignMenu(false); }} className="rounded-lg border border-slate-200 px-2 py-2 text-left text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50">
+                        {d.label}{n !== wantedBoxes && <span className="font-normal text-slate-400"> ({n})</span>}
+                      </button>
+                    );
+                  })}
                 </div>
                 <p className="mb-1.5 text-xs font-semibold text-slate-400">One shape (click inside a diagram first to add to it)</p>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -1879,7 +1911,13 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
             <button type="button" className={btn} onMouseDown={(e) => e.preventDefault()} onClick={() => stepTextSize(editor, -1)} title="Smaller letters (Ctrl+[)">A−</button>
             <button type="button" className={btn} onMouseDown={(e) => e.preventDefault()} onClick={() => stepTextSize(editor, 1)} title="Bigger letters (Ctrl+])">A+</button>
             <button type="button" className={btn} onClick={() => setShape(editor, { size: 0, fs: 2.6, box: 'hug', min: 0 })} title="The box takes exactly the height of its writing">Fit box to text</button>
-            <button type="button" aria-pressed={at.node.attrs.va === 'top'} className={at.node.attrs.va === 'top' ? btnOn : btn} onClick={() => setShape(editor, { va: at.node.attrs.va === 'top' ? '' : 'top' })} title="Keep the writing at the top of the box">Text at top</button>
+            <span className="mx-1 font-bold text-indigo-900">Writing</span>
+            {(['left', 'center', 'right'] as const).map((side) => (
+              <button key={side} type="button" className={btn} onMouseDown={(e) => e.preventDefault()} onClick={() => alignWriting(editor, ['diagramShape'], side)}>{side === 'left' ? '⬅ Left' : side === 'center' ? '↔ Centre' : 'Right ➡'}</button>
+            ))}
+            {([['top', '⬆ Top'], ['', '↕ Middle'], ['bottom', '⬇ Bottom']] as const).map(([va, label]) => (
+              <button key={label} type="button" aria-pressed={String(at.node.attrs.va ?? '') === va} className={String(at.node.attrs.va ?? '') === va ? btnOn : btn} onMouseDown={(e) => e.preventDefault()} onClick={() => setShape(editor, { va })}>{label}</button>
+            ))}
             <button type="button" className={btn} onClick={() => setShape(editor, { turn: (Number(at.node.attrs.turn) - 15) % 360 })}>⟲ Tilt</button>
             <button type="button" className={btn} onClick={() => setShape(editor, { turn: (Number(at.node.attrs.turn) + 15) % 360 })}>⟳ Tilt</button>
             <button type="button" className={btn} onClick={() => swapShape(editor)}>⇄ Horizontal / Vertical</button>
@@ -1892,6 +1930,35 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
             <button type="button" className={btn} onClick={() => duplicateShape(editor)}>Copy shape</button>
             <button type="button" className={`${btn} text-red-600`} onClick={() => removeShape(editor)}>Delete shape</button>
             <span className="mx-1 font-bold text-indigo-900">Diagram</span>
+            {(() => {
+              const boxes = diagramBoxes(at.diagram, at.diagramPos);
+              const layout = diagramLayout(boxes.layout);
+              const arrange = (key: string, count: number) => {
+                const next = diagramLayout(key);
+                if (!next) return;
+                const fits = next.lead + boxCount(next, count) * next.per;
+                // never drop written boxes without asking
+                if (boxes.shapes > fits && !window.confirm(`Only ${boxCount(next, count)} boxes will stay, the others are removed. Continue?`)) return;
+                arrangeDiagram(editor, key, count);
+              };
+              return (
+                <>
+                  {layout && (
+                    <span className="flex items-center gap-1">
+                      <span className="font-semibold text-slate-600">Boxes</span>
+                      <button type="button" aria-label="Remove the last box" disabled={boxes.count <= layout.min} className={`${btn} disabled:opacity-40`} onMouseDown={(e) => e.preventDefault()} onClick={() => arrange(layout.key, boxes.count - 1)}>−</button>
+                      <span data-box-count className="w-5 text-center font-bold tabular-nums">{boxes.count}</span>
+                      <button type="button" aria-label="Add a box" disabled={boxes.count >= layout.max} className={`${btn} disabled:opacity-40`} onMouseDown={(e) => e.preventDefault()} onClick={() => arrange(layout.key, boxes.count + 1)}>+</button>
+                      <button type="button" className={btn} onMouseDown={(e) => e.preventDefault()} onClick={() => arrange(layout.key, boxes.count)} title="Line every box and arrow up again">✨ Tidy up</button>
+                    </span>
+                  )}
+                  <select aria-label="Change the diagram's shape" value="" onChange={(e) => { const next = diagramLayout(e.target.value); if (next) arrange(next.key, Math.ceil(Math.max(1, boxes.shapes - next.lead) / next.per)); }} className={btn}>
+                    <option value="">{layout ? 'Change shape…' : 'Line up as…'}</option>
+                    {DIAGRAM_LAYOUTS.map((d) => <option key={d.key} value={d.key}>{d.label}</option>)}
+                  </select>
+                </>
+              );
+            })()}
             <button type="button" className={`${btn} text-red-600`} onClick={() => { if (window.confirm('Delete the whole diagram?')) removeDiagram(editor); }}>Delete diagram</button>
             {showFrames && (
               <>
@@ -1920,10 +1987,53 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
               </span>
             );
           })()}
+          <span className="flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold text-slate-600" title="Drag over several boxes to change them together">Writing in box:</span>
+            {(['left', 'center', 'right'] as const).map((side) => (
+              <button key={side} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => alignWriting(editor, CELLS, side)} className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100">{side === 'left' ? '⬅ Left' : side === 'center' ? '↔ Centre' : 'Right ➡'}</button>
+            ))}
+            {([['top', '⬆ Top'], ['middle', '↕ Middle'], ['bottom', '⬇ Bottom']] as const).map(([place, label]) => (
+              <button key={place} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => placeInCells(editor, place)} className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100">{label}</button>
+            ))}
+          </span>
           <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => tableChain().deleteTable().run()} className="rounded-md border border-red-300 bg-white px-2.5 py-1.5 font-semibold text-red-700 hover:bg-red-50" title="The table and everything in it is removed">Delete table</button>
           <span className="text-slate-500">Changed your mind? Press Undo.</span>
         </div>
       )}
+
+      {toolsOpen && (() => {
+        const at = currentSidePicture(editor);
+        if (!at?.selected) return null;
+        const a = at.node.attrs as { side: string; size: number | string; fit: string; va: string; tall: number | string };
+        const size = cleanPictureSize(a.size);
+        const btn = 'rounded-md border border-indigo-300 bg-white px-2.5 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100';
+        const on = 'rounded-md border border-indigo-600 bg-indigo-600 px-2.5 py-1.5 font-semibold text-white';
+        const choice = (name: string, value: string, label: string, current: string) => (
+          <button key={value} type="button" aria-pressed={current === value} className={current === value ? on : btn} onMouseDown={(e) => e.preventDefault()} onClick={() => setSidePicture(editor, { [name]: value })}>{label}</button>
+        );
+        return (
+          <div data-sidepic-bar className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
+            <span className="font-semibold">🖼 Picture beside text</span>
+            <span className="flex items-center gap-1.5">{choice('side', 'left', '⬅ Picture left', a.side)}{choice('side', 'right', 'Picture right ➡', a.side)}</span>
+            <span className="flex items-center gap-1.5">
+              <span className="font-semibold">Width</span>
+              <button type="button" aria-label="Narrower picture" disabled={size <= PICTURE_MIN} className={`${btn} disabled:opacity-40`} onMouseDown={(e) => e.preventDefault()} onClick={() => setSidePicture(editor, { size: cleanPictureSize(size - 5) })}>−</button>
+              <span className="w-9 text-center tabular-nums">{size}%</span>
+              <button type="button" aria-label="Wider picture" disabled={size >= PICTURE_MAX} className={`${btn} disabled:opacity-40`} onMouseDown={(e) => e.preventDefault()} onClick={() => setSidePicture(editor, { size: cleanPictureSize(size + 5) })}>+</button>
+            </span>
+            <span className="flex flex-wrap items-center gap-1.5">
+              <span className="font-semibold">Height</span>
+              <button type="button" aria-label="Shorter picture" className={btn} onMouseDown={(e) => e.preventDefault()} onClick={() => stepPictureHeight(editor, -40)}>−</button>
+              <button type="button" aria-pressed={!Number(a.tall)} className={Number(a.tall) ? btn : on} onMouseDown={(e) => e.preventDefault()} onClick={() => setSidePicture(editor, { tall: 0 })}>Same as text</button>
+              <button type="button" aria-label="Taller picture" className={btn} onMouseDown={(e) => e.preventDefault()} onClick={() => stepPictureHeight(editor, 40)}>+</button>
+            </span>
+            <span className="flex items-center gap-1.5">{choice('fit', 'whole', 'Whole picture', a.fit)}{choice('fit', 'stretch', 'Stretch to fill', a.fit)}</span>
+            <span className="flex items-center gap-1.5">{choice('va', 'top', '⬆ Top', a.va)}{choice('va', 'middle', '↕ Middle', a.va)}{choice('va', 'bottom', '⬇ Bottom', a.va)}</span>
+            <button type="button" className={btn} onClick={() => { inlinePickRef.current = false; sidePickRef.current = true; imageInputRef.current?.click(); }}>Change picture</button>
+            <button type="button" className={`${btn} text-red-600`} onClick={() => removeSidePicture(editor)}>Remove picture (keep text)</button>
+          </div>
+        );
+      })()}
 
       {toolsOpen && editor.isActive('inlinePicture') && (() => {
         const p = editor.getAttributes('inlinePicture') as Record<string, unknown>;
@@ -2166,6 +2276,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         <ImageEditModal
           file={pendingImageFile}
           title="Resize & Frame Photo"
+          // beside text the picture starts whole: nothing of it is cut unless the writer picks a shape
+          defaultFrame={sidePickRef.current ? 'whole' : undefined}
           onCancel={() => { setPendingImageFile(null); inlinePickRef.current = false; }}
           onConfirm={handleEditedImageConfirm}
         />

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { READY_DIAGRAMS, SHAPE_KINDS, inkFor, kindFromLabel } from '../../components/shared/diagramData';
+import { SHAPE_KINDS, inkFor, kindFromLabel } from '../../components/shared/diagramData';
+import { DIAGRAM_LAYOUTS, boxesFor, buildLayout } from '../../components/shared/diagramLayouts';
 import { toggleEffect } from '../../components/shared/pictureEffects';
 import { fitShape, textToShapeHtml } from '../../components/shared/shapeFit';
 import { nextSize } from '../../components/shared/textSizeKeys';
@@ -7,15 +8,42 @@ import { customBoxStyle } from '../../components/shared/textStyling';
 import { mergeBoxes, storedBox } from '../../services/platformTexts/boxStyleService';
 
 describe('diagrams and picture effects', () => {
+  const kinds = new Set(SHAPE_KINDS.map((k) => k.kind));
+  /** every ready diagram with every number of boxes it offers, plain and with one very tall box */
+  const all = DIAGRAM_LAYOUTS.flatMap((l) => Array.from({ length: l.max - l.min + 1 }, (_, i) => l.min + i).flatMap((n) => [
+    { l, n, made: buildLayout(l.key, n), name: `${l.key} ${n}` },
+    { l, n, made: buildLayout(l.key, n, [0, 40]), name: `${l.key} ${n} tall` },
+  ]));
+
   it('keeps every ready diagram inside its own area, using known shapes', () => {
-    const kinds = new Set(SHAPE_KINDS.map((k) => k.kind));
-    for (const d of READY_DIAGRAMS) {
-      for (const s of d.shapes) {
+    for (const { made, name } of all) {
+      for (const s of made.shapes) {
         expect(kinds.has(s.kind), s.kind).toBe(true);
-        expect(s.x + s.w, `${d.key} width`).toBeLessThanOrEqual(100);
-        expect(s.y + s.h, `${d.key} height`).toBeLessThanOrEqual(d.height);
+        // a tilted line or arrow covers less than its width, turned about its middle
+        const half = (Math.abs(s.w * Math.cos(((s.turn ?? 0) * Math.PI) / 180)) + Math.abs(s.h * Math.sin(((s.turn ?? 0) * Math.PI) / 180))) / 2;
+        expect(s.x + s.w / 2 - half, `${name} left`).toBeGreaterThanOrEqual(-0.2);
+        expect(s.x + s.w / 2 + half, `${name} right`).toBeLessThanOrEqual(100.2);
+        expect(s.y + (s.turn ? s.h / 2 : s.h), `${name} height`).toBeLessThanOrEqual(made.height);
       }
     }
+  });
+
+  it('draws the number of boxes asked for, none lying on another', () => {
+    for (const { l, n, made, name } of all) {
+      const boxes = made.shapes.filter((s) => s.part === 'item');
+      expect(boxes.length, name).toBe(l.lead + n * l.per);
+      expect(boxesFor(l, boxes.length), name).toBe(n);
+      boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
+        const lies = a.x < b.x + b.w - 0.2 && b.x < a.x + a.w - 0.2 && a.y < b.y + b.h - 0.2 && b.y < a.y + a.h - 0.2;
+        // the centre circle's empty corners may reach a point's box, its round edge does not
+        if (!(l.key === 'hub' && i === 0)) expect(lies, `${name}: ${a.text} on ${b.text}`).toBe(false);
+      }));
+    }
+  });
+
+  it('keeps to the fewest and most boxes of a diagram', () => {
+    expect(buildLayout('steps', 50).shapes.filter((s) => s.part === 'item')).toHaveLength(12);
+    expect(buildLayout('cycle', 1).shapes.filter((s) => s.part === 'item')).toHaveLength(3);
   });
 
   it('matches the shape gallery names and keeps writing readable', () => {

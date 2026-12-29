@@ -16,12 +16,12 @@ export function isDoubleTap(first: Tap | null, second: Tap): boolean {
 /** The thing under the pointer that has tools of its own. */
 function toolTarget(el: Element | null): Element | null {
   if (!el?.closest) return null;
-  return el.closest('.inline-pic') ?? el.closest('[data-shape]') ?? el.closest('[data-resize-wrapper]') ?? el.closest('[data-math]') ?? el.closest('img') ?? el.closest('table');
+  return el.closest('[data-sidepic-pic]') ?? el.closest('.inline-pic') ?? el.closest('[data-shape]') ?? el.closest('[data-resize-wrapper]') ?? el.closest('[data-math]') ?? el.closest('img') ?? el.closest('table');
 }
 
 /** Is the cursor on something that has such a bar? */
 export function hasTools(editor: Editor): boolean {
-  return editor.isActive('image') || editor.isActive('inlinePicture') || editor.isActive('math') || !!currentShape(editor) || editor.can().deleteTable();
+  return editor.isActive('sidePicture') || editor.isActive('image') || editor.isActive('inlinePicture') || editor.isActive('math') || !!currentShape(editor) || editor.can().deleteTable();
 }
 
 export function useDoubleClickTools(editor: Editor | null): boolean {
