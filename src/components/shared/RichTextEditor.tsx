@@ -65,6 +65,7 @@ import { EDGE_EFFECTS, cleanFrame, effectsBesideFrame } from './frames';
 import { AudioClip } from './audioExtension';
 import AudioStudio from './AudioStudio';
 import { shrinkPicture } from '../../utils/imageAlpha';
+import { lightPicture } from '../../utils/lightPicture';
 import ContentWatermark, { noCopyProps, type WatermarkConfig } from './ContentWatermark';
 
 interface RichTextEditorProps {
@@ -927,12 +928,15 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     setPendingImageFile(file);
   }
 
+  /** Every picture this editor stores goes up light (see utils/lightPicture). */
+  const uploadPicture = async (file: File) => onImageUpload(await lightPicture(file));
+
   async function handleEditedImageConfirm(file: File) {
     setPendingImageFile(null);
     if (!editor) return;
     setUploadingImage(true);
     try {
-      const url = await onImageUpload(file);
+      const url = await uploadPicture(file);
       if (sidePickRef.current) addSidePicture(editor, url);
       else if (inlinePickRef.current) editor.chain().focus().insertInlinePicture(url).run();
       else placePicture(url);
@@ -955,7 +959,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     setUploadingImage(true);
     try {
       for (const file of files) {
-        const url = await onImageUpload(await shrinkPicture(file));
+        const light = await lightPicture(file, 1600);
+        const url = await uploadPicture(light === file ? await shrinkPicture(file) : light);
         const chain = editor.chain().focus();
         if (at !== undefined) chain.setTextSelection(Math.min(at, editor.state.doc.content.size));
         chain.run();
@@ -975,7 +980,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
 
   async function handleCutOutSave(file: File) {
     if (!editor) return;
-    const url = await onImageUpload(file); // a failure throws back into the remover, which stays open
+    const url = await uploadPicture(file); // a failure throws back into the remover, which stays open
     editor.chain().focus().updateAttributes('image', { src: url, orig: null, annot: null }).run();
     setCuttingOut(null);
   }
@@ -1025,7 +1030,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
 
   async function handleCroppedSave(file: File) {
     if (!editor) return;
-    const url = await onImageUpload(file); // a failure throws back into the cropper, which stays open
+    const url = await uploadPicture(file); // a failure throws back into the cropper, which stays open
     editor.chain().focus().updateAttributes('image', { src: url, orig: null, annot: null }).run();
     setCropping(null);
   }
@@ -1035,7 +1040,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     if (annotating.isNew) {
       // a new drawing board: put the finished drawing into the text (nothing drawn = nothing to add)
       if (annotations.length > 0) {
-        const url = await onImageUpload(file);
+        const url = await uploadPicture(file);
         // a picture that happens to be selected is not replaced: the new one goes after it
         const { selection, doc } = editor.state;
         if ('node' in selection) editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(doc.resolve(selection.to), 1)));
@@ -1045,7 +1050,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       // Everything was removed: go back to the plain original picture.
       editor.chain().focus().updateAttributes('image', { src: annotating.src, orig: null, annot: null }).run();
     } else {
-      const url = await onImageUpload(file); // a failure throws back into the annotator, which stays open
+      const url = await uploadPicture(file); // a failure throws back into the annotator, which stays open
       editor.chain().focus().updateAttributes('image', { src: url, orig: annotating.src, annot: JSON.stringify(annotations), ...(display ?? annotating.size) }).run();
     }
     setAnnotating(null);

@@ -7,6 +7,7 @@
 
 import { useRef, useState } from "react";
 import { uploadBrandingImage } from "../../repositories/quiz/quizBrandingUploadRepository";
+import { lightPicture } from "../../utils/lightPicture";
 import type { HotspotZone } from "../../types/quiz";
 import { HotspotZonePanel, legacyFromZones } from "./hotspotZones";
 
@@ -36,7 +37,7 @@ export default function HotspotZoneEditor({ companyId, imageUrl, zones, onChange
     setUploading(true);
     setUploadError("");
     try {
-      const { url } = await uploadBrandingImage(companyId, "question-image", file);
+      const { url } = await uploadBrandingImage(companyId, "question-image", await lightPicture(file));
       // A fresh image means any previously-marked area is meaningless —
       // force the admin to mark it again rather than silently keeping
       // areas that now point at unrelated content.

@@ -40,6 +40,7 @@ import {
   removeResource,
 } from '../../services/resource/resourceService';
 import { uploadDocument, uploadImage } from '../../services/contentEditor/contentEditorService';
+import { lightPicture } from '../../utils/lightPicture';
 import { getCurrentUser } from '../../services/auth/session';
 import { showHtml } from '../../utils/showHtml';
 import SectionHeroBanner from './SectionHeroBanner';
@@ -364,7 +365,7 @@ function AssignmentWorkspace({
     setUploading(true);
     try {
       const kind = classifyUploadType(file.name);
-      const result = kind === 'image' ? await uploadImage(file) : await uploadDocument(file);
+      const result = kind === 'image' ? await uploadImage(await lightPicture(file)) : await uploadDocument(file);
       setPendingFile({ file, url: result.url });
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Upload failed.');

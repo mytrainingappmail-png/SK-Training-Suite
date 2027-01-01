@@ -2,6 +2,10 @@ import { useRef, useState } from "react";
 
 import { uploadBrandingImage } from "../../repositories/quiz/quizBrandingUploadRepository";
 import type { BrandingImageKind } from "../../repositories/quiz/quizBrandingUploadRepository";
+import { lightPicture } from "../../utils/lightPicture";
+
+// big pictures shown on screens; logos, icons, signatures and certificate art are stored exactly as chosen
+const CONTENT_KINDS: BrandingImageKind[] = ["question-image", "screen-background", "login-background", "login-banner"];
 
 interface Props {
   label: string;
@@ -34,7 +38,7 @@ export default function QuizBrandingImageField({ label, hint, value, kind, compa
       // failed request, changed their mind) — the exact "logo used to
       // show, now it's just gone" bug. A little storage bloat from
       // unreferenced old images is a fine trade for never breaking a link.
-      const { url } = await uploadBrandingImage(companyId, kind, file);
+      const { url } = await uploadBrandingImage(companyId, kind, CONTENT_KINDS.includes(kind) ? await lightPicture(file) : file);
       onChange(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed.");

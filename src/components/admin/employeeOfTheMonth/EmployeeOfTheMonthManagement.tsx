@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { loadAll, saveEntry, editEntry, removeEntry } from '../../../services/employeeOfTheMonth/employeeOfTheMonthService';
 import { uploadImage } from '../../../services/contentEditor/contentEditorService';
+import { lightPicture } from '../../../utils/lightPicture';
 import { employeeService } from '../../../services/employee/employeeService';
 import type { EmployeeOfTheMonth, EmployeeOfTheMonthForm } from '../../../types/employeeOfTheMonth';
 import { MONTH_NAMES } from '../../../types/employeeOfTheMonth';
@@ -64,7 +65,7 @@ function EmployeeOfTheMonthManagement() {
     if (!file) return;
     setUploadingPhoto(true);
     try {
-      const { url } = await uploadImage(file);
+      const { url } = await uploadImage(await lightPicture(file));
       setDraft((d) => ({ ...d, photo_url: url }));
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to upload photo.');

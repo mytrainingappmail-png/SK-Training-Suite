@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { uploadToCourseContent } from "../../lib/mediaUpload";
+import { lightPicture } from "../../utils/lightPicture";
 import {
   loadQuestions,
   loadOptionsByQuestion,
@@ -497,7 +498,7 @@ function QuestionModal({
     setUploadingField("image_url");
     setUploadError("");
     try {
-      const url = await uploadToCourseContent(file, "images/questions", editing?.id ?? "new");
+      const url = await uploadToCourseContent(await lightPicture(file), "images/questions", editing?.id ?? "new");
       field("image_url", url);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : "Failed to upload image.");

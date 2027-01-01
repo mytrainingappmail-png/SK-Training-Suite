@@ -56,6 +56,7 @@ import { loadModules } from '../../../services/module/moduleService';
 import { loadCourses } from '../../../services/course/courseService';
 import { loadCategories } from '../../../services/category/categoryService';
 import { uploadImage } from '../../../services/contentEditor/contentEditorService';
+import { lightPicture } from '../../../utils/lightPicture';
 
 import type { Assessment, AssessmentForm, AssessmentType } from '../../../types/assessment';
 import type {
@@ -867,7 +868,7 @@ function AssessmentManagement() {
   async function handleUploadQuestionImage(file: File) {
     setUploadingImage(true);
     try {
-      const result = await uploadImage(file);
+      const result = await uploadImage(await lightPicture(file));
       updateQuestionModal({ image_url: result.url });
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Image upload failed.');
