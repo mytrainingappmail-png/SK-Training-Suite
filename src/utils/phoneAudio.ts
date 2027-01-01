@@ -57,12 +57,17 @@ export function joinSamples(pieces: Int16Array[], rate: number, gapSeconds = 0.3
   return all;
 }
 
-/** Several pieces of speech (one after another) as one .wav file. */
-export function joinedSoundFile(parts: { audio: string; mime: string }[], name: string): File {
+/** The sound of several pieces of speech, one after another, at the quality the voice service made it. */
+export function joinedSamples(parts: { audio: string; mime: string }[]): { samples: Int16Array; rate: number } {
   const decoded = parts.map((p) => readPcm(Uint8Array.from(atob(p.audio), (c) => c.charCodeAt(0)), p.mime));
   const rate = decoded[0].rate;
   if (decoded.some((d) => d.rate !== rate)) throw new Error('The voice parts did not match. Please try again.');
-  const all = joinSamples(decoded.map((d) => d.samples), rate);
+  return { samples: joinSamples(decoded.map((d) => d.samples), rate), rate };
+}
+
+/** Several pieces of speech (one after another) as one .wav file. */
+export function joinedSoundFile(parts: { audio: string; mime: string }[], name: string): File {
+  const { samples: all, rate } = joinedSamples(parts);
   return new File([toPhoneWav(all, rate) as BlobPart], `${name}.wav`, { type: 'audio/wav' });
 }
 

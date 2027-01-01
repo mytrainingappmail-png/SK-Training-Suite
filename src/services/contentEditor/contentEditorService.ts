@@ -9,6 +9,7 @@ import {
 import { getCurrentUser } from '../auth/session';
 import { getSettingNumber } from '../setting/settingService';
 import type { LessonContent, MediaUploadResult } from '../../types/contentEditor';
+import { lightAudio } from '../../utils/mp3Sound';
 
 const IMAGE_EXTENSIONS    = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
 const VIDEO_EXTENSIONS    = ['mp4'];
@@ -99,7 +100,8 @@ export async function uploadDocument(file: File): Promise<MediaUploadResult> {
   return await uploadContentMedia('document', file, employeeId);
 }
 
-export async function uploadAudio(file: File): Promise<MediaUploadResult> {
+export async function uploadAudio(chosen: File): Promise<MediaUploadResult> {
+  const file = await lightAudio(chosen); // a heavy .wav is stored as MP3; anything else as it is
   const ext = getExtension(file.name);
   if (!AUDIO_EXTENSIONS.includes(ext)) {
     throw new Error('Unsupported audio type. Allowed: MP3, WAV, OGG, M4A, WEBM, AAC.');

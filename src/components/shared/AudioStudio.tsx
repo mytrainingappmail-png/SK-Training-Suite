@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { callAudio } from '../../services/callAudio';
 import VoiceSample from './VoiceSample';
 import { uploadAudio } from '../../services/contentEditor/contentEditorService';
-import { joinedSoundFile } from '../../utils/phoneAudio';
+import { mp3SoundFile } from '../../utils/mp3Sound';
 import { VOICES } from '../../utils/voices';
 import { HINGLISH_BATCH, MAX_SCRIPT_CHARS, batchesOf, genderOfName, readScript, splitForSpeech } from '../../utils/longScript';
 
@@ -93,7 +93,7 @@ export default function AudioStudio({ onAdd, onClose }: {
     }
     // all made: the next press gives a fresh take
     keys.forEach((k) => madeParts.current.delete(k));
-    return joinedSoundFile(sounds, name);
+    return mp3SoundFile(sounds, name);
   }
 
   const makeAudio = () => work('Making audio… (up to a minute)', async () => {
