@@ -19,6 +19,7 @@ import CoursePlayerPreview from './CoursePlayerPreview';
 import LessonExtras from './LessonExtras';
 import ChapterBoxControl from './ChapterBoxControl';
 import CourseTestRules from './CourseTestRules';
+import CourseLockSwitch from './CourseLockSwitch';
 import { chapterBoxStyle, useChapterBox } from './chapterBox';
 import SectionPartsEditor from '../../components/shared/SectionPartsEditor';
 import { addPart, cleanParts, partsText, readParts, readingHtmls } from '../../types/sectionParts';
@@ -86,6 +87,7 @@ export default function SimpleCourses() {
   const [newDesc, setNewDesc] = useState('');
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
+  const { isLocked } = useLockedRoots();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -179,8 +181,8 @@ export default function SimpleCourses() {
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((c) => (
-            <button key={c.id} type="button" onClick={() => setOpenId(c.id)}
-              className="rounded-2xl bg-white p-5 text-left shadow-sm ring-1 ring-slate-200 transition hover:ring-slate-400">
+            <div key={c.id} className="flex flex-col rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 transition hover:ring-slate-400">
+            <button type="button" onClick={() => setOpenId(c.id)} className="flex-1 rounded-t-2xl p-5 pb-3 text-left">
               <div className="flex items-start justify-between gap-3">
                 <p className="text-base font-bold text-slate-900">{c.course_name}</p>
                 <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${c.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
@@ -190,6 +192,13 @@ export default function SimpleCourses() {
               {c.short_description && <p className="mt-1 line-clamp-2 text-sm text-slate-500">{c.short_description}</p>}
               <p className="mt-3 text-xs text-slate-500">{c.chapters} chapter{c.chapters === 1 ? '' : 's'} · {c.lessons} lesson{c.lessons === 1 ? '' : 's'}</p>
             </button>
+            <div className="px-3 pb-3">
+              <CourseLockSwitch
+                courseId={c.id} courseName={c.course_name} on={!!c.test_compulsory_after_module} ownerLocked={isLocked('course', c.id)}
+                onChanged={(on) => setCourses((list) => list.map((x) => (x.id === c.id ? { ...x, test_compulsory_after_module: on } : x)))}
+              />
+            </div>
+            </div>
           ))}
         </div>
       )}

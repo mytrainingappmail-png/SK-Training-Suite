@@ -64,6 +64,8 @@ export interface SimpleCourse {
   thumbnail: string | null;
   active: boolean;
   created_at: string;
+  /** Next chapter only after passing the test (the switch on the course card). */
+  test_compulsory_after_module: boolean | null;
   chapters: number;
   lessons: number;
 }
@@ -81,7 +83,7 @@ function randomCode(prefix: string): string {
 export async function listCourses(companyId: string): Promise<SimpleCourse[]> {
   const { data: courses, error } = await supabase
     .from("courses")
-    .select("id, course_code, course_name, short_description, thumbnail, active, created_at")
+    .select("id, course_code, course_name, short_description, thumbnail, active, created_at, test_compulsory_after_module")
     .eq("company_id", companyId)
     .order("created_at", { ascending: false });
   if (error) fail("listCourses", error);

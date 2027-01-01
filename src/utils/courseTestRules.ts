@@ -60,6 +60,20 @@ export function describeRules(r: CourseTestRules, lock: boolean): string[] {
   return out;
 }
 
+/** The "are you sure?" question of the chapter-lock switch on the course list. */
+export function lockQuestion(courseName: string, lock: boolean, tests: number, empty: number): string {
+  if (!lock) return `Turn the lock OFF for “${courseName}”?\n\nThe next chapter will open even without passing the test. Tests and results stay as they are.`;
+  const lines = tests === 0
+    ? ['This course has no chapter tests yet. The lock starts working when you add them.']
+    : [
+        `${tests} chapter test${tests === 1 ? ' becomes' : 's become'} compulsory (shown in Reports → Pending tests)`,
+        'People who moved ahead without passing are held back until they pass',
+        'Attempts, time and pass mark stay as they are',
+      ];
+  if (empty > 0) lines.push(`${empty} test${empty === 1 ? ' has' : 's have'} no questions: ${empty === 1 ? 'it does' : 'they do'} not lock anything`);
+  return `Lock “${courseName}”?\n\nThe next chapter will open only after the test before it is passed.\n• ${lines.join('\n• ')}`;
+}
+
 export interface GateLesson { lessonType: string; displayOrder: number; assessmentId: string | null; testRequired: boolean }
 
 /**

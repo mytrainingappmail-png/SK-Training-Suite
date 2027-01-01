@@ -8,6 +8,7 @@ export interface CourseTest {
   lessonId: string;
   assessmentId: string;
   lessonTitle: string;
+  lessonType: string;
   required: boolean;
   mustPass: boolean;
   attempts: number;
@@ -53,7 +54,7 @@ export async function loadCourseTestSetup(courseId: string): Promise<CourseTestS
       const a = Array.isArray(l.assessments) ? l.assessments[0] : l.assessments;
       if (!a || (l.lesson_type === 'quiz' && (l.display_order ?? 1) >= FINAL_TEST_ORDER)) continue;
       tests.push({
-        lessonId: l.id, assessmentId: a.id, lessonTitle: l.lesson_title, required: l.test_required !== false, mustPass: !!a.must_pass,
+        lessonId: l.id, assessmentId: a.id, lessonTitle: l.lesson_title, lessonType: l.lesson_type, required: l.test_required !== false, mustPass: !!a.must_pass,
         attempts: a.maximum_attempts ?? 1, minutes: a.duration_minutes ?? 0, passPercent: a.passing_percentage ?? 0,
       });
     }
@@ -77,6 +78,29 @@ export async function getCourseTestRules(courseId: string): Promise<CourseTestRu
 /** A database rule can silently change nothing, so the number of rows really changed is checked. */
 function allChanged(changed: unknown[] | null, expected: number, what: string): void {
   if ((changed?.length ?? 0) < expected) throw new Error(`Only ${changed?.length ?? 0} of ${expected} ${what} could be changed. Check that your role may edit this course.`);
+}
+
+/**
+ * The chapter-lock switch of the course list. ON also makes every chapter test compulsory; attempts, time and pass mark of
+ * each test are left alone. OFF must really open the course, so a separate test lesson (which can also lock on its own
+ * through "must pass") stops being compulsory too.
+ */
+export async function setCourseTestLock(courseId: string, lock: boolean, setup: CourseTestSetup): Promise<void> {
+  const changing = lock ? setup.tests : setup.tests.filter((t) => t.lessonType === 'quiz' && t.mustPass);
+  if (changing.length > 0) {
+    const { data, error } = await supabase.from('assessments').update({ must_pass: lock }).in('id', changing.map((t) => t.assessmentId)).select('id');
+    if (error) throw new Error(error.message);
+    allChanged(data, changing.length, 'tests');
+  }
+  if (lock && setup.tests.length > 0) {
+    const { data, error } = await supabase.from('lessons').update({ test_required: true }).in('id', setup.tests.map((t) => t.lessonId)).select('id');
+    if (error) throw new Error(error.message);
+    allChanged(data, setup.tests.length, 'lessons');
+  }
+  const rules = lock ? { test_rules: { ...(setup.rules ?? NO_RULES), required: true } } : {};
+  const { data, error } = await supabase.from('courses').update({ ...rules, test_compulsory_after_module: lock }).eq('id', courseId).select('id');
+  if (error) throw new Error(error.message);
+  allChanged(data, 1, 'course');
 }
 
 export async function applyCourseTestRules(courseId: string, rules: CourseTestRules, lock: boolean, tests: CourseTest[]): Promise<void> {

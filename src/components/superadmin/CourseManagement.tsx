@@ -2,6 +2,7 @@ import CoursePlayerPreview from "../../modules/courses/CoursePlayerPreview";
 import PreviewModal from "../shared/PreviewModal";
 import MyCourses from "../learning/MyCourses";
 import { CourseContentEditor } from "../../modules/courses/SimpleCourses";
+import CourseLockSwitch from "../../modules/courses/CourseLockSwitch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
@@ -1639,6 +1640,12 @@ export default function CourseManagement() {
                             {course.active ? "🙈 Hide" : "👁 Show"}
                           </button>
                           {course.company_id === ownCompanyId() && <OwnerLockSwitch kind="course" id={course.id} compact />}
+                        </div>
+                        <div className="mt-2 w-44">
+                          <CourseLockSwitch
+                            label="Test lock" courseId={course.id} courseName={course.course_name} on={!!course.test_compulsory_after_module} ownerLocked={isLocked("course", course.id)}
+                            onChanged={(on) => setCourses((prev) => prev.map((c) => c.id === course.id ? { ...c, test_compulsory_after_module: on } : c))}
+                          />
                         </div>
                       </td>
 

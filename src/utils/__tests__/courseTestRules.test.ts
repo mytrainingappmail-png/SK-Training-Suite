@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FINAL_TEST_ORDER, NO_RULES, assessmentPatch, cleanRules, describeRules, testPending } from '../courseTestRules';
+import { FINAL_TEST_ORDER, NO_RULES, assessmentPatch, cleanRules, describeRules, lockQuestion, testPending } from '../courseTestRules';
 import type { GateLesson } from '../courseTestRules';
 
 const lesson = (over: Partial<GateLesson> = {}): GateLesson => ({ lessonType: 'text', displayOrder: 1, assessmentId: 'a', testRequired: true, ...over });
@@ -28,5 +28,17 @@ describe('course test rules', () => {
     expect(testPending(lesson({ lessonType: 'quiz', displayOrder: FINAL_TEST_ORDER }), none, null)).toBe(false);
     expect(testPending(lesson(), none, new Set())).toBe(false);
     expect(testPending(lesson({ assessmentId: null }), none, null)).toBe(false);
+  });
+});
+
+describe('chapter lock switch question', () => {
+  it('says what switching on does, and names tests that cannot lock', () => {
+    const q = lockQuestion('Sales', true, 12, 1);
+    expect(q).toContain('12 chapter tests become compulsory');
+    expect(q).toContain('1 test has no questions: it does not lock anything');
+  });
+  it('a course without tests, and switching off', () => {
+    expect(lockQuestion('Sales', true, 0, 0)).toContain('no chapter tests yet');
+    expect(lockQuestion('Sales', false, 12, 0)).toContain('even without passing');
   });
 });
