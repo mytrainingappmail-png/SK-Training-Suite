@@ -171,7 +171,7 @@ export default function AudioStudio({ onAdd, onClose }: {
         </label>
         <button type="button" onClick={() => void writeScript()} disabled={!!busy || !prompt.trim()} className={main}>✨ Write script</button>
 
-        <label className="block text-xs font-semibold text-slate-500">2. Script <span className="font-normal">(paste your own from ChatGPT or anywhere, or correct the one written above - each line starts with who is speaking, like “Salesperson:”, “Husband:”, “Wife:”)</span>
+        <label className="block text-xs font-semibold text-slate-500">2. Script <span className="font-normal">(paste your own, or correct the one written above - each line starts with who is speaking, like “Salesperson:”, “Husband:”, “Wife:”)</span>
           <textarea value={script} onChange={(e) => { setScript(e.target.value); setSound(null); }} rows={8} maxLength={MAX_SCRIPT_CHARS} className={`${INPUT} mt-1`} placeholder={'Salesperson: Good morning…\nClient: Yes, speaking.'} />
           <span className="mt-0.5 block text-[11px] font-normal text-slate-400">{script.length} / {MAX_SCRIPT_CHARS} letters - a long script is spoken in parts and joined into one audio (about a minute of waiting per part).</span>
         </label>
