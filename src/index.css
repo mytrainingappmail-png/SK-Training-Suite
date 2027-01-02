@@ -205,6 +205,21 @@ main [contenteditable="true"] td, main [contenteditable="true"] th, .prose td, .
 [data-paper="night"] :is(img, video, iframe) { filter: invert(1) hue-rotate(180deg) var(--fx-colour, ) var(--fx-depth, ); }
 /* the watermark is dark lettering: on a dark page it is turned light so it can still be seen */
 [data-watermark]:has(~ div > [data-paper="night"]), div:has(> [data-paper="night"]) ~ [data-watermark] { filter: invert(1); }
+/* Ready heading designs (editor "Heading" menu). --th is the lesson theme colour; navy when no theme is chosen. */
+:is(h1, h2, h3)[data-hs="underline"] { color: var(--th, #1E3A8A); border-bottom: 3px solid var(--th-line, #D4AF37); padding-bottom: 0.2em; }
+:is(h1, h2, h3)[data-hs="side"] { color: var(--th, #1E3A8A); border-left: 6px solid var(--th, #1E3A8A); padding-left: 0.55em; }
+:is(h1, h2, h3)[data-hs="band"] { color: var(--th-ink, #FFFFFF); background: var(--th, #1E3A8A); border-radius: 10px; padding: 0.35em 0.7em; }
+:is(h1, h2, h3)[data-hs="centre"] { color: var(--th, #1E3A8A); text-align: center; }
+:is(h1, h2, h3)[data-hs="centre"]::after { content: ''; display: block; width: 3.5em; height: 4px; margin: 0.3em auto 0; border-radius: 4px; background: var(--th-line, #D4AF37); }
+
+/* Lesson theme: one colour for headings, table tops, the app's own boxes, dividers and bullets. Colours the writer
+   gave to words, cells or their own boxes stay as chosen. */
+[data-page-theme] :is(h1, h2, h3):not([data-hs="band"]) { color: var(--th); }
+[data-page-theme] th:not([style*="background-color"]) { background: var(--th) !important; color: var(--th-ink) !important; }
+[data-page-theme] [data-callout]:not([data-look]) { border-left-color: var(--th) !important; background-color: var(--th-soft) !important; }
+[data-page-theme] hr { border: 0; border-top: 3px solid var(--th); }
+[data-page-theme] li::marker { color: var(--th); }
+
 /* pictures in writing open big on a tap */
 [data-reading] img:not([src^="data:image/svg"]) { cursor: zoom-in; }
 @media print {

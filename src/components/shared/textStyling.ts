@@ -117,8 +117,14 @@ export const Callout = Node.create({
 });
 
 // ── Page colour and page border ──────────────────────────────────────────────
-export interface PageLook { color: string; border: string; borderColor: string }
-export const NO_PAGE: PageLook = { color: '', border: 'none', borderColor: '' };
+export interface PageLook { color: string; border: string; borderColor: string; theme: string }
+export const NO_PAGE: PageLook = { color: '', border: 'none', borderColor: '', theme: '' };
+
+/** Ready lesson themes: one colour for headings, table tops, boxes and bullets. The writer may also pick their own. */
+export const THEMES: [color: string, name: string][] = [
+  ['#1E3A8A', 'Navy & gold'], ['#2563EB', 'Royal blue'], ['#047857', 'Emerald'], ['#0F766E', 'Teal'],
+  ['#9F1239', 'Maroon'], ['#6D28D9', 'Purple'], ['#C2410C', 'Orange'], ['#334155', 'Slate'],
+];
 
 export const PAGE_COLORS = ['#FFFBEB', '#FEF9C3', '#ECFDF5', '#EFF6FF', '#FDF2F8', '#F5F3FF', '#F1F5F9', '#0F172A'];
 export const PAGE_BORDERS = [
@@ -132,8 +138,16 @@ export const PAGE_BORDERS = [
 
 const isColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
+const hasPaper = (look: PageLook) => isColor(look.color) || look.border !== 'none';
+
 export function hasPageLook(look: PageLook): boolean {
-  return isColor(look.color) || look.border !== 'none';
+  return hasPaper(look) || isColor(look.theme);
+}
+
+/** The theme colour with its soft shade, the lettering on it and the line under headings. */
+export function themeVars(color: string): Record<'--th' | '--th-soft' | '--th-ink' | '--th-line', string> {
+  const c = isColor(color) ? color.toUpperCase() : THEMES[0][0];
+  return { '--th': c, '--th-soft': tint(c), '--th-ink': inkOn(c), '--th-line': c === THEMES[0][0] ? '#D4AF37' : tint(c, 0.45) };
 }
 
 const isDark = (hex: string) => {
@@ -143,8 +157,8 @@ const isDark = (hex: string) => {
 
 /** The look as plain style values (the editor paints its writing area with the same ones the reader gets). */
 export function pageStyle(look: PageLook): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!hasPageLook(look)) return out;
+  const out: Record<string, string> = isColor(look.theme) ? themeVars(look.theme) : {};
+  if (!hasPaper(look)) return out;
   if (isColor(look.color)) {
     out.backgroundColor = look.color;
     out.color = isDark(look.color) ? '#F8FAFC' : '#0F172A'; // always set, so the words show on any surface
@@ -164,7 +178,8 @@ export function joinPage(inner: string, look: PageLook): string {
   const style = Object.entries(pageStyle(look)).map(([k, v]) => `${kebab(k)}:${v}`).join(';');
   const color = isColor(look.color) ? look.color : '';
   const borderColor = isColor(look.borderColor) ? look.borderColor : '';
-  return `<div data-page="1" data-page-color="${color}" data-page-border="${look.border}" data-page-bcolor="${borderColor}" style="${style}">${inner}</div>`;
+  const theme = isColor(look.theme) ? ` data-page-theme="${look.theme}"` : '';
+  return `<div data-page="1" data-page-color="${color}" data-page-border="${look.border}" data-page-bcolor="${borderColor}"${theme} style="${style}">${inner}</div>`;
 }
 
 export function splitPage(html: string): { inner: string; look: PageLook } {
@@ -178,6 +193,7 @@ export function splitPage(html: string): { inner: string; look: PageLook } {
       color: page.getAttribute('data-page-color') ?? '',
       border: page.getAttribute('data-page-border') || 'none',
       borderColor: page.getAttribute('data-page-bcolor') ?? '',
+      theme: page.getAttribute('data-page-theme') ?? '',
     },
   };
 }

@@ -33,7 +33,13 @@ import { attachMoveGrip, nudgePicture, stretchableShape } from './imageDrag';
 import { ColorPanel, PagePanel } from './StyleMenus';
 import BoxMenu from './BoxMenu';
 import type { BoxStyle } from '../../services/platformTexts/boxStyleService';
-import { CALLOUTS, Callout, GOLD, GOLD_SHINE, GlitterHighlight, GlitterText, hasPageLook, joinPage, pageStyle, splitPage, type PageLook } from './textStyling';
+import { CALLOUTS, Callout, GOLD, GOLD_SHINE, GlitterHighlight, GlitterText, joinPage, pageStyle, splitPage, type PageLook } from './textStyling';
+import { HeadingLook } from './headingLook';
+import { HeadingMenu, ThemePanel } from './DesignMenus';
+import AutoDesignDialog from './AutoDesignDialog';
+import MyDesignsMenu from './MyDesignsMenu';
+import PhonePreview from './PhonePreview';
+import { blockRange } from './blockRange';
 import { canJoinNextLine, joinNextLine, shapeIntoText, shapeOutOfText, textEndBefore } from './shapeInline';
 import { removeTableKeepContent } from './tableRemove';
 import { PICTURE_COLUMN_SIZES, columnPixels, fitTablePictures, hasPhoto, setColumnWidths, tableColumns } from './tableFit';
@@ -679,6 +685,13 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
   /** The range being improved line by line (a section or the whole page). */
   const [fullRange, setFullRange] = useState<{ from: number; to: number } | null>(null);
   const [popupPanel, setPopupPanel] = useState<'text' | 'highlight' | null>(null);
+  /** Which of the design menus is open, the range being designed and the page shown in the phone view. */
+  const [designTool, setDesignTool] = useState<'heading' | 'theme' | 'mine' | null>(null);
+  const [designRange, setDesignRange] = useState<{ from: number; to: number } | null>(null);
+  const [phoneHtml, setPhoneHtml] = useState<string | null>(null);
+  const designMenuRef = useRef<HTMLDivElement>(null);
+  // on a phone the menu opens below a tall toolbar: bring it into sight
+  useEffect(() => { if (designTool) designMenuRef.current?.scrollIntoView({ block: 'nearest' }); }, [designTool]);
 
   const editor = useEditor({
     extensions: [
@@ -692,6 +705,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       GlitterHighlight.configure({ multicolor: true }),
       GlitterText,
       Callout,
+      HeadingLook,
       TaskList,
       TaskItem,
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
@@ -1277,7 +1291,19 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
     setFormulaDialog(null);
   }
 
+  // opening any other menu shuts the heading / theme / designs menu
+  useEffect(() => {
+    if (showPageMenu || showCalloutMenu || showBlocksMenu || showTemplateMenu || showTableMenu || showDesignMenu || showShapesMenu) setDesignTool(null);
+  }, [showPageMenu, showCalloutMenu, showBlocksMenu, showTemplateMenu, showTableMenu, showDesignMenu, showShapesMenu]);
+
   if (!editor) return null;
+
+  // one menu at a time: opening a design menu shuts the others
+  const openDesignTool = (tool: 'heading' | 'theme' | 'mine') => {
+    setDesignTool((v) => (v === tool ? null : tool));
+    setShowPageMenu(false); setShowCalloutMenu(false); setShowBlocksMenu(false); setShowTemplateMenu(false);
+    setShowTableMenu(false); setShowDesignMenu(false); setShowShapesMenu(false);
+  };
 
   const closeTableMenus = () => { setShowTableMenu(false); setCtxMenu(null); };
   const tableChain = () => editor.chain().focus();
@@ -1409,6 +1435,8 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       {editor && pictureWords && <PictureWordsPanel editor={editor} src={pictureWords} onClose={() => setPictureWords(null)} />}
       {editor && storyOpen && <StoryPanel editor={editor} onClose={() => setStoryOpen(false)} />}
       {editor && fullRange && <ImproveFullText editor={editor} from={fullRange.from} to={fullRange.to} onClose={() => setFullRange(null)} />}
+      {editor && designRange && <AutoDesignDialog editor={editor} from={designRange.from} to={designRange.to} useAi={isOwner} page={page} onClose={() => setDesignRange(null)} />}
+      {phoneHtml !== null && <PhonePreview html={phoneHtml} onClose={() => setPhoneHtml(null)} />}
       {editor && (
         <BubbleMenu editor={editor} shouldShow={showTextPopup} className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-1 shadow-xl">
           <ToolbarButton onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive('bold')} title="Bold"><IconBold /></ToolbarButton>
@@ -1517,6 +1545,30 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
         {/* line break: Table, Image, Shapes and the watermark lock sit on their own second row */}
         <div className="h-0 basis-full" />
 
+        <ToolbarButton onClick={() => openDesignTool('heading')} active={editor.isActive('heading') || designTool === 'heading'} title="Heading: make this line a title or heading, with a ready design">
+          <span className="whitespace-nowrap text-[11px] font-bold">🔠 Heading</span>
+        </ToolbarButton>
+        <ToolbarButton onClick={() => openDesignTool('theme')} active={!!page.theme || designTool === 'theme'} title="Lesson theme: one colour for headings, tables and boxes">
+          <span className="flex items-center gap-1 whitespace-nowrap text-[11px] font-bold"><span className="inline-block h-3.5 w-3.5 rounded-full border border-slate-300" style={{ background: page.theme || 'conic-gradient(#1E3A8A, #047857, #C2410C, #6D28D9, #1E3A8A)' }} />Theme</span>
+        </ToolbarButton>
+        <ToolbarButton onClick={() => { setDesignTool(null); setDesignRange(editor.state.selection.empty ? { from: 0, to: editor.state.doc.content.size } : blockRange(editor.state)); }} title="Design this page: plain lines become headings, lists, boxes, steps and tables. Your words stay the same.">
+          <span className="whitespace-nowrap text-[11px] font-bold">✨ Design page</span>
+        </ToolbarButton>
+        <ToolbarButton onClick={() => openDesignTool('mine')} active={designTool === 'mine'} title="My designs: save a box or table you made and use it again">
+          <span className="whitespace-nowrap text-[11px] font-bold">⭐ My designs</span>
+        </ToolbarButton>
+        <ToolbarButton onClick={() => { setDesignTool(null); setPhoneHtml(joinPage(editor.getHTML(), pageRef.current)); }} title="See how this page looks on a phone">
+          <span className="whitespace-nowrap text-[11px] font-bold">📱 Phone view</span>
+        </ToolbarButton>
+        {designTool && (
+          <div ref={designMenuRef} className="absolute left-2 top-full z-20 mt-1 max-h-[65vh] max-w-[calc(100%-1rem)] overflow-y-auto">
+            {designTool === 'heading' && <HeadingMenu editor={editor} />}
+            {designTool === 'theme' && <ThemePanel value={page.theme} onPick={(theme) => changePage({ ...pageRef.current, theme })} />}
+            {designTool === 'mine' && <MyDesignsMenu editor={editor} onClose={() => setDesignTool(null)} />}
+          </div>
+        )}
+        <div className="h-0 basis-full" />
+
         <div>
           <ToolbarButton onClick={() => setShowTableMenu((v) => !v)} title="Table options"><IconTable /></ToolbarButton>
           {showTableMenu && (
@@ -1623,7 +1675,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
           <span className="flex items-center gap-0.5 text-[11px] font-bold"><IconImage className="h-3.5 w-3.5" />Aa</span>
         </ToolbarButton>
         <div>
-          <ToolbarButton onClick={() => { setShowPageMenu((v) => !v); setShowCalloutMenu(false); }} active={hasPageLook(page)} title="Page colour & page border">
+          <ToolbarButton onClick={() => { setShowPageMenu((v) => !v); setShowCalloutMenu(false); }} active={!!page.color || page.border !== 'none'} title="Page colour & page border">
             <span className="flex items-center gap-1 text-[11px] font-bold"><span className="inline-block h-4 w-3.5 rounded-sm border-2 border-slate-600 bg-amber-100" />Page</span>
           </ToolbarButton>
           {showPageMenu && <div className="absolute left-0 top-full z-20 mt-1 max-h-[65vh] overflow-y-auto"><PagePanel look={page} onChange={changePage} /></div>}
@@ -2248,7 +2300,7 @@ function RichTextEditor({ value, onChange, onImageUpload, minHeight = 300, reset
       })()}
 
       <div className="max-h-[70vh] overflow-y-auto">
-        <div className={`relative ${hasPageLook(page) ? 'rte-paged m-2' : ''}`} style={pageStyle(page)}>
+        <div className={`relative ${page.color || page.border !== 'none' ? 'rte-paged m-2' : ''}`} data-page-theme={page.theme || undefined} style={pageStyle(page)}>
           <EditorContent editor={editor} {...(showProtectControl ? noCopyProps(!!noCopy) : {})} />
           {showProtectControl && <ContentWatermark config={watermark!} />}
         </div>

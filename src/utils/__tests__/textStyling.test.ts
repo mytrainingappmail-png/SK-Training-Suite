@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { NO_PAGE, joinPage, pageStyle, splitPage } from '../../components/shared/textStyling';
+import { NO_PAGE, joinPage, pageStyle, splitPage, themeVars } from '../../components/shared/textStyling';
 
-const gold = { color: '#FFFBEB', border: 'gold', borderColor: '' };
+const gold = { ...NO_PAGE, color: '#FFFBEB', border: 'gold' };
 
 describe('page colour and border', () => {
   it('adds nothing when there is no page look or nothing written', () => {
@@ -27,5 +27,19 @@ describe('page colour and border', () => {
 
   it('leaves content without a page as it is', () => {
     expect(splitPage('<p>a</p>')).toEqual({ inner: '<p>a</p>', look: NO_PAGE });
+  });
+});
+
+describe('lesson theme', () => {
+  it('is kept with the page, without adding a page colour or border', () => {
+    const html = joinPage('<h2>Hello</h2>', { ...NO_PAGE, theme: '#047857' });
+    expect(html).toContain('data-page-theme="#047857"');
+    expect(html).toContain('--th:#047857');
+    expect(html).not.toContain('padding');
+  });
+
+  it('gives navy its gold line and ignores what is not a colour', () => {
+    expect(themeVars('#1E3A8A')['--th-line']).toBe('#D4AF37');
+    expect(joinPage('<p>a</p>', { ...NO_PAGE, theme: '"><script>' })).toBe('<p>a</p>');
   });
 });

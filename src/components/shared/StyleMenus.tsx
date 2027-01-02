@@ -115,7 +115,7 @@ export function PagePanel({ look, onChange }: { look: PageLook; onChange: (look:
           Border colour
         </label>
       )}
-      <button type="button" onMouseDown={keep(() => onChange(NO_PAGE))} className="mt-2 w-full rounded-md px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100">Remove page style</button>
+      <button type="button" onMouseDown={keep(() => onChange({ ...NO_PAGE, theme: look.theme }))} className="mt-2 w-full rounded-md px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100">Remove page style</button>
     </div>
   );
 }
