@@ -197,6 +197,22 @@ main [contenteditable="true"] td, main [contenteditable="true"] th, .prose td, .
   }
 }
 
+/* The reader's own page colour ("Aa Reading style"). Outside the layers so it beats the box's own background class.
+   Night turns the whole page over - dark words become light whatever colour the writer gave them - and turns
+   pictures and videos back again so they look as they are. */
+[data-paper="cream"] { background-color: #fbf1dc !important; border-radius: 12px; }
+[data-paper="night"] { background-color: #fff !important; border-radius: 12px; filter: invert(0.9) hue-rotate(180deg); }
+[data-paper="night"] :is(img, video, iframe) { filter: invert(1) hue-rotate(180deg) var(--fx-colour, ) var(--fx-depth, ); }
+/* the watermark is dark lettering: on a dark page it is turned light so it can still be seen */
+[data-watermark]:has(~ div > [data-paper="night"]), div:has(> [data-paper="night"]) ~ [data-watermark] { filter: invert(1); }
+/* pictures in writing open big on a tap */
+[data-reading] img:not([src^="data:image/svg"]) { cursor: zoom-in; }
+@media print {
+  [data-paper] { filter: none !important; background-color: transparent !important; }
+  [data-paper="night"] :is(img, video, iframe) { filter: var(--fx-colour, ) var(--fx-depth, ); }
+  [data-reading] { zoom: 1 !important; }
+}
+
 /* On a phone there is no room for text beside a picture: it goes back to its own line, full width (important beats the saved style). */
 @media (max-width: 520px) {
   img[data-wrap], [data-wrap] { float: none !important; max-width: 100% !important; margin: 0.5rem auto !important; }

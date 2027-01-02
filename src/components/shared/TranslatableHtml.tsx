@@ -7,6 +7,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { showHtml } from "../../utils/showHtml";
 import ListenButton from "./ListenButton";
 import LessonVideoPlayer from "./LessonVideoPlayer";
+import { ReadingStyleButton, ReadingStylePanel, useReadingPanel } from "./ReadingStyleControls";
+import { usePictureZoom } from "./PictureZoom";
+import { hasPhotos, useReadingStyle } from "../../utils/readingStyle";
 import { speechSupported } from "../../utils/readAloud";
 import { enhanceAudioLanguage } from "../../utils/audioLanguage";
 import { isTranslationAvailable, translateToHinglish, setContentLang, useContentLang } from "../../services/translate/hinglishService";
@@ -70,6 +73,12 @@ export default function TranslatableHtml({ html, className, ...rest }: Props) {
   const canListen = worthListening(source);
   const canWatch = canListen && speechSupported();
 
+  // how this reader likes it: letter size and page colour (their own choice, on their own device)
+  const style = useReadingStyle();
+  const panel = useReadingPanel();
+  const { onPictureClick, viewer } = usePictureZoom();
+  const photos = useMemo(() => hasPhotos(source), [source]);
+
   // the same object while the words are the same, so React does not write the content in again (a playing video would restart)
   const inner = useMemo(() => ({ __html: showHtml(showing) }), [showing]);
 
@@ -101,6 +110,9 @@ export default function TranslatableHtml({ html, className, ...rest }: Props) {
           >
             🌐 {lang === "hinglish" ? "Read in English" : "Read in Hinglish"}
           </button>}
+          {canListen && <ReadingStyleButton open={panel.open} onToggle={panel.toggle} />}
+          {canListen && panel.open && <ReadingStylePanel />}
+          {canListen && photos && <span className="text-[11px] text-slate-400">🔍 Tap a picture to see it bigger</span>}
           {busy && <span className="text-xs text-slate-500">Translating to Hinglish…</span>}
           {error && <span className="text-xs text-amber-700">{error}</span>}
           {wantHinglish && !busy && !error && translated?.for === source && (
@@ -109,7 +121,17 @@ export default function TranslatableHtml({ html, className, ...rest }: Props) {
         </div>
       )}
       {videoOpen && <LessonVideoPlayer html={source} title="Lesson video" onClose={() => setVideoOpen(false)} />}
-      <div ref={contentRef} className={className} dangerouslySetInnerHTML={inner} {...rest} />
+      <div
+        ref={contentRef}
+        className={className}
+        dangerouslySetInnerHTML={inner}
+        {...rest}
+        data-reading=""
+        data-paper={style.paper === "white" ? undefined : style.paper}
+        style={style.size === 1 ? rest.style : { ...rest.style, zoom: style.size }}
+        onClick={(e) => { rest.onClick?.(e); onPictureClick(e); }}
+      />
+      {viewer}
     </div>
   );
 }

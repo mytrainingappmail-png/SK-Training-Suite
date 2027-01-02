@@ -34,6 +34,7 @@ function BrandWatermarkOverlay({ text }: { text: string }) {
   return (
     <div
       aria-hidden="true"
+      data-watermark=""
       style={{
         position: "absolute",
         inset: 0,

@@ -24,6 +24,9 @@ import { enhanceAudioLanguage } from '../../utils/audioLanguage';
 import RichTextEditor from '../shared/RichTextEditor';
 import SectionHeroBanner from '../learning/SectionHeroBanner';
 import BrandWatermarkOverlay from '../shared/BrandWatermarkOverlay';
+import { ReadingStyleButton, ReadingStylePanel, useReadingPanel } from '../shared/ReadingStyleControls';
+import { usePictureZoom } from '../shared/PictureZoom';
+import { USUAL_STYLE, hasPhotos, useReadingStyle } from '../../utils/readingStyle';
 import type { Script, ScriptForm } from '../../types/script';
 
 function IconSearch({ className = 'h-5 w-5' }: { className?: string }) {
@@ -197,11 +200,17 @@ function ScriptReader({ script, onClose }: { script: Script; onClose: () => void
   useEffect(() => { if (contentRef.current) enhanceAudioLanguage(contentRef.current, 'en'); }, [script.content]);
   const [downloading, setDownloading] = useState(false);
   const inner = useMemo(() => ({ __html: showHtml(script.content) }), [script.content]); // unchanged = a playing video is left alone
+  const chosen = useReadingStyle();
+  const style = downloading ? USUAL_STYLE : chosen;
+  const panel = useReadingPanel();
+  const { onPictureClick, viewer } = usePictureZoom();
 
   async function handleDownload() {
     if (!contentRef.current) return;
     setDownloading(true);
     try {
+      // the PDF is always made in the usual look: wait for the reader's own letter size and page colour to come off
+      await new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
       const filename = `${script.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'script'}.pdf`;
       await exportElementAsPdf(contentRef.current, filename);
     } finally {
@@ -225,18 +234,28 @@ function ScriptReader({ script, onClose }: { script: Script; onClose: () => void
           </button>
         </div>
 
-        <div className="max-h-[75vh] overflow-y-auto p-6">
-          <div ref={contentRef} className="relative rounded-xl bg-white p-6">
+        <div className="flex flex-wrap items-center gap-2 px-4 pt-3 sm:px-6">
+          <ReadingStyleButton open={panel.open} onToggle={panel.toggle} />
+          {panel.open && <ReadingStylePanel />}
+          {hasPhotos(script.content ?? '') && <span className="text-[11px] text-slate-400">🔍 Tap a picture to see it bigger</span>}
+        </div>
+
+        <div className="max-h-[75vh] overflow-y-auto p-4 sm:p-6">
+          <div ref={contentRef} data-paper={style.paper === 'white' ? undefined : style.paper} className="relative rounded-xl bg-white p-4 sm:p-6">
             {script.watermark_enabled && <BrandWatermarkOverlay text={script.watermark_text || ''} />}
             <h1 className="relative mb-4 text-2xl font-bold text-slate-800">{script.title}</h1>
             <div
+              data-reading=""
               className="rte-content relative prose max-w-none text-sm text-slate-700"
+              style={style.size === 1 ? undefined : { zoom: style.size }}
+              onClick={onPictureClick}
               // dragged column widths become proportions, so a wide table is never cut off on a phone
               ref={(el) => { if (el) fitTableColumns(el); }}
               dangerouslySetInnerHTML={inner}
             />
           </div>
         </div>
+        {viewer}
       </div>
     </div>
   );

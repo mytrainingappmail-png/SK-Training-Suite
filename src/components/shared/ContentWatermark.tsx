@@ -35,6 +35,7 @@ export default function ContentWatermark({ config }: { config: WatermarkConfig }
   return (
     <div
       aria-hidden
+      data-watermark=""
       className="pointer-events-none absolute inset-0 z-10"
       style={{ backgroundImage: watermarkBackground(text, config.orientation, config.opacity), backgroundRepeat: "repeat" }}
     />
